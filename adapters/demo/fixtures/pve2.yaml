@@ -1,0 +1,60 @@
+# Fake lab: Proxmox-like node pve2. It also runs vm/105, so its GlobalId
+# differs from pve1's only by the instance part.
+health:
+  status: up
+
+entities:
+  - native_id: node/pve2
+    kind: node
+    name: pve2
+    attributes:
+      address: 10.10.0.12
+      version: "8.2"
+  - native_id: vm/102
+    kind: vm
+    name: docs-1
+    attributes:
+      cores: 2
+      memory_mb: 4096
+      state: running
+  - native_id: vm/105
+    kind: vm
+    name: media-2
+    attributes:
+      cores: 4
+      memory_mb: 8192
+      state: running
+  - native_id: storage/local-lvm
+    kind: storage
+    name: local-lvm
+    attributes:
+      size_gb: 500
+
+states:
+  node/pve2:
+    status: online
+    uptime_hours: 401
+  vm/102:
+    status: running
+    cpu: 0.07
+  vm/105:
+    status: running
+    cpu: 0.16
+  storage/local-lvm:
+    status: active
+    used_gb: 88.0
+
+metrics:
+  - name: cpu_usage
+    value: 0.11
+    unit: ratio
+    native_id: node/pve2
+  - name: memory_used
+    value: 6.2
+    unit: GiB
+    native_id: node/pve2
+
+checks:
+  - id: node-reachable
+    name: Node responds
+    description: The node answers its management API.

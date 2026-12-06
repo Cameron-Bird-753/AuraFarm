@@ -1,0 +1,57 @@
+# Fake lab: storage box with a degraded pool.
+health:
+  status: degraded
+  reason: degraded
+  detail: "pool tank: scrub found 2 checksum errors"
+
+entities:
+  - native_id: pool/tank
+    kind: pool
+    name: tank
+    attributes:
+      address: 10.10.0.30
+      state: degraded
+  - native_id: dataset/tank/media
+    kind: dataset
+    name: media
+    attributes:
+      used_gb: 812
+  - native_id: disk/sda
+    kind: disk
+    name: sda
+    attributes:
+      size_gb: 4000
+      model: Generic
+  - native_id: service/smb
+    kind: service
+    name: smb
+    attributes:
+      port: 445
+
+states:
+  pool/tank:
+    status: degraded
+    checksum_errors: 2
+  dataset/tank/media:
+    status: online
+    used_gb: 812
+  disk/sda:
+    status: online
+    temperature_c: 41
+  service/smb:
+    status: running
+
+metrics:
+  - name: pool_used
+    value: 812
+    unit: GiB
+    native_id: pool/tank
+  - name: disk_temperature
+    value: 41
+    unit: Celsius
+    native_id: disk/sda
+
+checks:
+  - id: scrub-status
+    name: Pool scrub result
+    description: Read the last scrub result for the tank pool.

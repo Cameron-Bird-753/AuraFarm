@@ -1,0 +1,67 @@
+# Fake lab: router with a WAN uplink, a LAN interface and three VLANs.
+health:
+  status: up
+
+entities:
+  - native_id: interface/wan
+    kind: interface
+    name: wan
+    attributes:
+      address: 192.0.2.2/24
+      gateway: 192.0.2.1
+  - native_id: interface/lan
+    kind: interface
+    name: lan
+    attributes:
+      address: 10.10.0.1/24
+      address6: 2001:db8:10::1/64
+  - native_id: vlan/10
+    kind: vlan
+    name: users
+    attributes:
+      vid: 10
+      subnet: 10.10.10.0/24
+  - native_id: vlan/20
+    kind: vlan
+    name: services
+    attributes:
+      vid: 20
+      subnet: 10.10.20.0/24
+  - native_id: vlan/30
+    kind: vlan
+    name: guests
+    attributes:
+      vid: 30
+      subnet: 10.10.30.0/24
+
+states:
+  interface/wan:
+    status: up
+    speed_mbit: 1000
+  interface/lan:
+    status: up
+    speed_mbit: 10000
+  vlan/10:
+    status: up
+    dhcp: enabled
+  vlan/20:
+    status: up
+    dhcp: disabled
+  vlan/30:
+    status: up
+    dhcp: enabled
+
+metrics:
+  - name: wan_in
+    value: 1.8
+    unit: Mbit/s
+    native_id: interface/wan
+  - name: wan_out
+    value: 0.4
+    unit: Mbit/s
+    native_id: interface/wan
+
+checks:
+  - id: gateway-ping
+    name: WAN gateway responds
+    description: Ping the upstream gateway from the WAN interface.
