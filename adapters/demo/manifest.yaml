@@ -1,0 +1,17 @@
+id: demo
+name: Demo homelab
+version: 0.1.0
+contract: 1
+entrypoint: adapter:DemoAdapter
+category:
+  - demo
+multi_instance: true
+secrets:
+  - api_key
+network: []
+capabilities:
+  - health
+  - discover
+  - state
+  - metrics
+  - checks

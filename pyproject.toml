@@ -9,6 +9,6 @@ select = ["E", "F", "I", "B", "UP"]
 
 [tool.pytest.ini_options]
 pythonpath = ["hub/src", "sdk/src"]
-testpaths = ["hub/tests", "sdk/tests"]
+testpaths = ["hub/tests", "sdk/tests", "adapters"]
 asyncio_mode = "auto"
 addopts = "-q --import-mode=importlib"
