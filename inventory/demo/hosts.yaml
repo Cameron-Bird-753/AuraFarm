@@ -1,0 +1,41 @@
+# Demo lab hosts: the five instances the demo adapter serves.
+# `entity` points at the instance's own discovered entity where the fixture has one.
+- id: pve1
+  name: pve1
+  kind: hypervisor
+  entity: demo:pve1:node/pve1
+  addresses:
+    - ip: 10.10.10.11
+      vlan: users
+    - ip: 2001:db8:10::11
+      vlan: users
+- id: pve2
+  name: pve2
+  kind: hypervisor
+  entity: demo:pve2:node/pve2
+  addresses:
+    - ip: 10.10.10.12
+      vlan: users
+- id: opnsense
+  name: opnsense
+  kind: router
+  addresses:
+    - ip: 10.10.10.1
+      vlan: users
+    - ip: 10.10.20.1
+      vlan: services
+    - ip: 10.10.30.1
+      vlan: guests
+- id: truenas
+  name: truenas
+  kind: storage
+  entity: demo:truenas:pool/tank
+  addresses:
+    - ip: 10.10.20.10
+      vlan: services
+- id: homeassistant
+  name: homeassistant
+  kind: automation
+  addresses:
+    - ip: 10.10.30.10
+      vlan: guests

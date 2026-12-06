@@ -1,0 +1,58 @@
+# Demo lab services. media -> media-share -> storage is a dependency chain
+# three levels deep; every `entity` is one the demo adapter discovers.
+- id: dns
+  name: DNS
+  host: pve1
+  category: network
+  entity: demo:pve1:vm/101
+  ports:
+    - 53
+- id: media
+  name: Media server
+  host: pve2
+  category: media
+  entity: demo:pve2:vm/105
+  ports:
+    - 8096
+  depends_on:
+    - media-share
+- id: media-share
+  name: Media share
+  host: truenas
+  category: storage
+  entity: demo:truenas:dataset/tank/media
+  ports:
+    - 445
+  depends_on:
+    - storage
+    - dns
+- id: storage
+  name: Storage
+  host: truenas
+  category: storage
+  entity: demo:truenas:service/smb
+  ports:
+    - 445
+- id: docs
+  name: Docs
+  host: pve2
+  category: docs
+  entity: demo:pve2:vm/102
+  ports:
+    - 3000
+  depends_on:
+    - dns
+- id: home
+  name: Home automation
+  host: homeassistant
+  category: automation
+  entity: demo:homeassistant:light/kitchen
+  ports:
+    - 8123
+  depends_on:
+    - dns
+- id: firewall
+  name: Firewall
+  host: opnsense
+  category: network
+  entity: demo:opnsense:interface/wan
