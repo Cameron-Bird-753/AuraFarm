@@ -7,7 +7,9 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "test": "vitest run --passWithNoTests"
+    "dev": "vite --configLoader runner",
+    "build": "vite build --configLoader runner",
+    "test": "eslint . --max-warnings=0 && tsc --noEmit && vitest run --passWithNoTests --configLoader runner"
   },
   "dependencies": {
     "react": "19.3.1",
