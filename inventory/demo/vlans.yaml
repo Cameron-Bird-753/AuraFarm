@@ -1,0 +1,18 @@
+# Demo lab VLANs: users (10), services (20) and guests (30).
+# One VLAN carries an IPv6 subnet from the documentation range 2001:db8::/32.
+- id: users
+  name: Users
+  vid: 10
+  subnets:
+    - 10.10.10.0/24
+    - 2001:db8:10::/64
+- id: services
+  name: Services
+  vid: 20
+  subnets:
+    - 10.10.20.0/24
+- id: guests
+  name: Guests
+  vid: 30
+  subnets:
+    - 10.10.30.0/24
