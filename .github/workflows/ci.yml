@@ -1,5 +1,4 @@
-# Example CI for a Python repository (pytest + ruff). NOT part of repo-template/ (see README.md: add it via the GitHub web UI).
-# pytest and ruff are installed on the GitHub runner only, not on CT 200 (no approvals-register entry needed for CT 200).
+# CI for AuraFarm: Python hub/sdk/adapters + React UI in one job named `test` (autopilot auto-merge reads this job).
 name: ci
 on:
   pull_request:
@@ -10,19 +9,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      # ---- Python ----
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'        # match your project (pyproject.toml requires-python); verify
+          python-version: '3.12'
       - run: python -m pip install --upgrade pip
-      - name: Install project dependencies (skipped until the project has a manifest)
+      - name: Install pinned Python dependencies
         run: |
-          if [ -f pyproject.toml ]; then pip install -e ".[test]"
-          elif [ -f requirements.txt ]; then pip install -r requirements.txt
-          else echo "no pyproject.toml or requirements.txt yet: nothing to install"; fi
-      - run: pip install pytest ruff     # pin versions once the project settles (e.g. ruff==<x.y.z>; verify)
+          if [ -f requirements.txt ]; then pip install -r requirements.txt
+          else pip install pytest ruff; fi
       - run: ruff check .
       - run: ruff format --check .
-      - name: Tests (strict once a tests/ folder exists)
+      - name: Python tests (skipped until tests exist)
         run: |
-          if [ -d tests ]; then pytest -q
-          else echo "no tests/ folder yet: skipping pytest"; fi
+          if [ -n "$(find . -path ./ui -prune -o -name 'test_*.py' -print -quit)" ]; then
+            python -m pytest -q
+          else echo "no Python tests yet"; fi
+
+      # ---- UI ----
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: UI install and tests (skipped until ui/package-lock.json exists)
+        run: |
+          if [ -f ui/package-lock.json ]; then
+            cd ui && npm ci && npm test
+          else echo "no ui/package-lock.json yet"; fi

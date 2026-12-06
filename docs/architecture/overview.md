@@ -1,30 +1,35 @@
 # Overview
 
-<!-- Keep this page short (about 1,500 tokens, one screen or two). It is the first thing an agent reads. Update it when a
-module is added, moved or removed; details belong in area pages (docs/architecture/<area>.md) and decisions in
-docs/decisions/. For symbols and files, agents run `repo-map`; do not copy its output here. -->
+AuraFarm is a homelab command center: one hub that knows what exists in the lab (inventory), talks to every service through adapters (Proxmox, OPNsense, TrueNAS, Home Assistant, Docker), and serves a web UI and, later, an MCP server. The full product plan and milestone list is `docs/architecture/roadmap.md`; this page describes what is built and where it lives.
 
-## What this repository is
+## Principles
+- One core, several front doors: all service connectors live in the hub; the UI (REST) and later MCP use the same tools. Dashboards never depend on an LLM.
+- Read-only first: no write actions until roles, confirmations and the audit log exist.
+- One vocabulary: inventory names are the labels used everywhere else.
+- Demo mode: everything runs on recorded fixtures of a fake homelab, so tests, CI and agents never need a real lab or network.
+- Data from services (names, log lines) is untrusted input.
 
-One or two sentences: what it does and for whom.
+## Shape (repo layout)
+| Path | What |
+|---|---|
+| `hub/src/aurafarm_hub/` | FastAPI app: config, API routes, adapter registry, inventory loader, secret providers |
+| `hub/tests/` | pytest tests for the hub |
+| `sdk/src/aurafarm_sdk/` | Adapter contract v1: models, `Adapter` protocol, manifest schema, global IDs, error codes |
+| `sdk/tests/` | Contract tests, run against every adapter's fixtures |
+| `adapters/<id>/` | One adapter per service: `manifest.yaml`, code, `fixtures/`. First: `demo` |
+| `inventory/` | YAML inventory (hosts, VLANs, services, dependencies); `inventory/demo/` is the fake homelab |
+| `ui/` | React 19 + TypeScript + Vite web UI |
+| `agent/` | Rescue agent (later) |
+| `docs/` | architecture, decisions, work items |
 
-## Module map
+Python code is not installed as a package: pytest finds it through `pythonpath` in the root `pyproject.toml`. Pinned Python dependencies are in the root `requirements.txt`; UI dependencies in `ui/package-lock.json`.
 
-| Path | Responsibility | Talks to |
-|---|---|---|
-| `src/<module>/` | what it owns | which modules or services |
-| `tests/` | test projects and what they cover | |
+## Running and testing
+- Hub: `python -m aurafarm_hub` (binds 127.0.0.1 by default), demo mode by default until real adapters exist.
+- Tests: `python -m pytest -q` and `ruff check .`, `ruff format --check .` from the repo root; UI: `cd ui && npm test`. CI job `test` runs all of them.
 
-## Main flows
+## Decisions
+`docs/decisions/stack.md`, `docs/decisions/sqlite-first.md`, `docs/decisions/yaml-inventory.md`.
 
-1. A request or job enters at ... and goes through ... to ...
-
-## Boundaries and rules
-
-- What must not depend on what; where data is owned; external services and how they are reached.
-
-## Where to look next
-
-- Area pages: `docs/architecture/<area>.md`
-- Decisions: `docs/decisions/README.md` (index)
-- Map of files and symbols: `repo-map --repo <repo> --path <area>/`
+## Phases
+`docs/work-items/PHASE-foundation.md` (current).

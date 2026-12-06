@@ -1,1 +1,1 @@
-{"base": "main", "test": ["dotnet", "test"], "test_timeout": 1800, "review_default": true}
+{"base": "main", "test": ["bash", "-c", "/opt/dev/venvs/AuraFarm/bin/python -m pytest -q && /opt/dev/venvs/AuraFarm/bin/ruff check . && npm --prefix ui test"], "test_timeout": 1800, "review_default": true}

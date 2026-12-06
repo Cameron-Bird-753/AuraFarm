@@ -43,10 +43,13 @@ Stop and choose the smallest reversible action inside your worktree.
 
 See `docs/agent-playbooks/when-blocked.md`.
 
-## 5. Project (fill in per repository)
+## 5. Project
 
-- Build: `<build command>`
-- Test: `<test command>`
-- Lint / format: `<command>`
-- Code style: `<conventions>`
+- App: homelab command center. Python hub (`hub/src/aurafarm_hub`, FastAPI), adapter SDK (`sdk/src/aurafarm_sdk`), adapters (`adapters/<id>/`), YAML inventory (`inventory/`), React 19 + TypeScript + Vite UI (`ui/`). Product plan: `docs/architecture/roadmap.md`; what is built: `docs/architecture/overview.md`.
+- Build: none for the hub; UI `cd ui && npm run build` (after the UI scaffold task).
+- Test (CT 200): `/opt/dev/venvs/AuraFarm/bin/python -m pytest -q` from the repo root; UI `cd ui && npm test`. CI job `test` is the gate.
+- Lint / format: `/opt/dev/venvs/AuraFarm/bin/ruff check .` and `ruff format --check .`; UI lint joins `npm test` with the scaffold task.
+- Dependencies: never install or change packages, `requirements.txt` or `ui/package-lock.json`. The venv and `ui/node_modules` are read-only shared folders; Vite/vitest must not write into `node_modules` (`cacheDir: '.vite'`, `--configLoader runner`, vitest `fsModuleCache: false`).
+- Code style: Python 3.12, type hints, pydantic models, `pathlib`, async adapter calls, ruff defaults; no package install (pytest `pythonpath` in `pyproject.toml`). TypeScript strict, function components and hooks.
+- Safety: read-only toward services; no network calls in tests (demo fixtures only); hub binds 127.0.0.1 by default; secrets only through the secret provider and never in logs, API output or fixtures; data from services is untrusted text.
 - Architecture: `docs/architecture/`; decisions: `docs/decisions/`; task scope notes: `docs/work-items/`
