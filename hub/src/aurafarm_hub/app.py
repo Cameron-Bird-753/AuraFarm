@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import FastAPI
 
 from aurafarm_hub import __version__
-from aurafarm_hub.api import health, services
+from aurafarm_hub.api import health, services, topology
 from aurafarm_hub.config import Settings, load_settings
 from aurafarm_hub.inventory import load_inventory
 from aurafarm_hub.registry import Registry
@@ -19,4 +19,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.registry = Registry(app.state.settings)
     app.include_router(health.router)
     app.include_router(services.router)
+    app.include_router(topology.router)
     return app
