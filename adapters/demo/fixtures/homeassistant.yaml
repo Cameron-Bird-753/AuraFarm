@@ -1,0 +1,43 @@
+# Fake lab: home automation hub, recorded while it was unreachable.
+health:
+  status: down
+  reason: unreachable
+
+entities:
+  - native_id: light/kitchen
+    kind: light
+    name: Kitchen light
+    attributes:
+      address: 10.10.40.21
+  - native_id: sensor/outdoor_temperature
+    kind: sensor
+    name: Outdoor temperature
+    attributes:
+      unit: Celsius
+  - native_id: switch/garage
+    kind: switch
+    name: Garage socket
+    attributes:
+      address: 10.10.40.22
+
+states:
+  light/kitchen:
+    status: unavailable
+  sensor/outdoor_temperature:
+    status: unavailable
+  switch/garage:
+    status: unavailable
+
+metrics:
+  - name: outdoor_temperature
+    value: 7.5
+    unit: Celsius
+    native_id: sensor/outdoor_temperature
+  - name: entities_online
+    value: 0
+    unit: count
+
+checks:
+  - id: api-reachable
+    name: API responds
+    description: Request the hub's API root over the network.

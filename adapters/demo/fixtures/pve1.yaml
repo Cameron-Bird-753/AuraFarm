@@ -1,0 +1,59 @@
+# Fake lab: Proxmox-like node pve1, running two VMs.
+health:
+  status: up
+
+entities:
+  - native_id: node/pve1
+    kind: node
+    name: pve1
+    attributes:
+      address: 10.10.0.11
+      version: "8.2"
+  - native_id: vm/101
+    kind: vm
+    name: dns-1
+    attributes:
+      cores: 2
+      memory_mb: 2048
+      state: running
+  - native_id: vm/105
+    kind: vm
+    name: media-1
+    attributes:
+      cores: 4
+      memory_mb: 8192
+      state: running
+  - native_id: storage/local-lvm
+    kind: storage
+    name: local-lvm
+    attributes:
+      size_gb: 500
+
+states:
+  node/pve1:
+    status: online
+    uptime_hours: 812
+  vm/101:
+    status: running
+    cpu: 0.04
+  vm/105:
+    status: running
+    cpu: 0.21
+  storage/local-lvm:
+    status: active
+    used_gb: 132.5
+
+metrics:
+  - name: cpu_usage
+    value: 0.18
+    unit: ratio
+    native_id: node/pve1
+  - name: memory_used
+    value: 9.4
+    unit: GiB
+    native_id: node/pve1
+
+checks:
+  - id: node-reachable
+    name: Node responds
+    description: The node answers its management API.
