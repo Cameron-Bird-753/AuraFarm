@@ -1,24 +1,30 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ServiceDetail, ServiceSummary } from '../api/types'
 import servicesFixtureText from '../test/fixtures/services.json?raw'
 import { ServicesPage } from './ServicesPage'
+import { NOT_IN_INVENTORY_TEXT } from './ServiceDetailPanel'
 
 const SERVICES = JSON.parse(servicesFixtureText) as ServiceSummary[]
 
-function jsonResponse(body: unknown): Response {
+function jsonResponse(body: unknown, status = 200): Response {
   return {
-    ok: true,
-    status: 200,
-    statusText: '',
+    ok: status >= 200 && status < 300,
+    status,
+    statusText: status === 404 ? 'Not Found' : '',
     json: async () => body,
   } as unknown as Response
 }
 
+beforeEach(() => {
+  window.history.replaceState(null, '', '/')
+})
+
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe('ServicesPage', () => {
@@ -200,5 +206,124 @@ describe('ServicesPage', () => {
 
     expect(screen.queryByText('No dependencies recorded')).toBeNull()
     expect(document.activeElement).toBe(trigger)
+  })
+
+  it('puts the encoded service id in the URL hash when the panel opens', async () => {
+    const user = userEvent.setup()
+    const shared: ServiceSummary = { ...SERVICES[0], id: 'media/share', name: 'Media share' }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string) => {
+        if (path === '/api/services') {
+          return jsonResponse([shared])
+        }
+        return jsonResponse({ ...shared, dependencies: [] } satisfies ServiceDetail)
+      }),
+    )
+
+    render(<ServicesPage />)
+
+    await user.click(await screen.findByRole('button', { name: 'Media share' }))
+
+    expect(window.location.hash).toBe('#/service/media%2Fshare')
+    expect(await screen.findByText('No dependencies recorded')).toBeDefined()
+  })
+
+  it('clears the URL hash when the panel closes', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string) => {
+        if (path === '/api/services') {
+          return jsonResponse(SERVICES)
+        }
+        return jsonResponse({ ...SERVICES[0], dependencies: [] } satisfies ServiceDetail)
+      }),
+    )
+
+    render(<ServicesPage />)
+
+    await user.click(await screen.findByRole('button', { name: 'DNS' }))
+    expect(await screen.findByText('No dependencies recorded')).toBeDefined()
+    expect(window.location.hash).toBe('#/service/dns')
+
+    await user.keyboard('{Escape}')
+
+    expect(window.location.hash).toBe('')
+  })
+
+  it('opens the panel when the page loads with a service hash', async () => {
+    window.history.replaceState(null, '', '#/service/dns')
+    const fetchMock = vi.fn(async (path: string) => {
+      if (path === '/api/services') {
+        return jsonResponse(SERVICES)
+      }
+      return jsonResponse({ ...SERVICES[0], dependencies: [] } satisfies ServiceDetail)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<ServicesPage />)
+
+    expect(await screen.findByText('No dependencies recorded')).toBeDefined()
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/services/dns',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    )
+  })
+
+  it('shows the 404 state for an unknown id in the hash', async () => {
+    window.history.replaceState(null, '', '#/service/missing')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string) => {
+        if (path === '/api/services') {
+          return jsonResponse(SERVICES)
+        }
+        return jsonResponse({ detail: 'unknown service' }, 404)
+      }),
+    )
+
+    render(<ServicesPage />)
+
+    expect(await screen.findByText(NOT_IN_INVENTORY_TEXT)).toBeDefined()
+  })
+
+  it('follows hashchange while mounted', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string) => {
+        if (path === '/api/services') {
+          return jsonResponse(SERVICES)
+        }
+        return jsonResponse({ ...SERVICES[0], dependencies: [] } satisfies ServiceDetail)
+      }),
+    )
+
+    render(<ServicesPage />)
+    expect(await screen.findByText('DNS')).toBeDefined()
+
+    act(() => {
+      window.history.replaceState(null, '', '#/service/dns')
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    expect(await screen.findByText('No dependencies recorded')).toBeDefined()
+
+    act(() => {
+      window.history.replaceState(null, '', '/')
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    expect(screen.queryByText('No dependencies recorded')).toBeNull()
+  })
+
+  it('removes the hashchange listener on unmount', async () => {
+    const removeSpy = vi.spyOn(window, 'removeEventListener')
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(SERVICES)))
+
+    const { unmount } = render(<ServicesPage />)
+    expect(await screen.findByText('DNS')).toBeDefined()
+
+    unmount()
+
+    expect(removeSpy).toHaveBeenCalledWith('hashchange', expect.any(Function))
   })
 })

@@ -9,6 +9,42 @@ import { ServiceDetailPanel } from './ServiceDetailPanel'
 /** Order the summary line uses; zero counts are omitted. */
 const HEALTH_ORDER: readonly HealthKey[] = ['up', 'degraded', 'down', 'unknown']
 
+/** Prefix of the URL hash that names the open service. */
+const SERVICE_HASH_PREFIX = '#/service/'
+
+/**
+ * The service id in a `#/service/<encoded id>` hash, or null when the hash is
+ * not a service hash (or cannot be decoded).
+ */
+export function serviceIdFromHash(hash: string): string | null {
+  if (!hash.startsWith(SERVICE_HASH_PREFIX)) {
+    return null
+  }
+  const encoded = hash.slice(SERVICE_HASH_PREFIX.length)
+  if (encoded === '') {
+    return null
+  }
+  try {
+    return decodeURIComponent(encoded)
+  } catch {
+    return null
+  }
+}
+
+/** Replace the current URL hash without adding a history entry. */
+function replaceHash(hash: string) {
+  if (window.location.hash !== hash) {
+    window.history.replaceState(null, '', hash)
+  }
+}
+
+/** Clear the URL hash without adding a history entry. */
+function clearHash() {
+  if (window.location.hash !== '') {
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
+  }
+}
+
 type LoadState =
   | { state: 'loading' }
   | { state: 'error'; message: string }
@@ -57,14 +93,27 @@ function groupServices(services: ServiceSummary[], grouping: Grouping): ServiceG
  * unmount) and show loading, error with Retry, empty or the grouped service
  * list. The summary line counts every health value above the groups. A card's
  * name opens the detail panel; Close and Escape close it and return focus to
- * that card's name button.
+ * that card's name button. The open service id lives in the URL hash, so a
+ * reload reopens the panel and a hashchange opens or closes it.
  */
 export function ServicesPage() {
   const [reloadKey, setReloadKey] = useState(0)
   const [grouping, setGrouping] = useState<Grouping>('host')
   const [load, setLoad] = useState<LoadState>({ state: 'loading' })
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(() =>
+    serviceIdFromHash(window.location.hash),
+  )
   const nameButtons = useRef(new Map<string, HTMLButtonElement>())
+
+  useEffect(() => {
+    function handleHashChange() {
+      setSelectedId(serviceIdFromHash(window.location.hash))
+    }
+    window.addEventListener('hashchange', handleHashChange)
+    return () => {
+      window.removeEventListener('hashchange', handleHashChange)
+    }
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -88,10 +137,12 @@ export function ServicesPage() {
 
   function openService(serviceId: string) {
     setSelectedId(serviceId)
+    replaceHash(`${SERVICE_HASH_PREFIX}${encodeURIComponent(serviceId)}`)
   }
 
   function closeService() {
     setSelectedId(null)
+    clearHash()
     if (selectedId !== null) {
       nameButtons.current.get(selectedId)?.focus()
     }
