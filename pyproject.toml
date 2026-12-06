@@ -1,3 +1,14 @@
 [tool.ruff]
+line-length = 100
+target-version = "py312"
 # Markdown docs hold sketch code (e.g. the roadmap's Adapter protocol); ruff format would rewrite it.
 extend-exclude = ["docs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+pythonpath = ["hub/src", "sdk/src"]
+testpaths = ["hub/tests", "sdk/tests"]
+asyncio_mode = "auto"
+addopts = "-q --import-mode=importlib"
