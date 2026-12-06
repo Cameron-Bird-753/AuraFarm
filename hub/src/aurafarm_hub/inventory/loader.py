@@ -110,6 +110,34 @@ def _check_references(vlans: list[Vlan], hosts: list[Host], services: list[Servi
                 )
 
 
+def _check_cycles(services: list[Service]) -> None:
+    """Reject dependency cycles, naming the services that form the cycle."""
+    depends_on = {service.id: service.depends_on for service in services}
+
+    def visit(service_id: str, state: dict[str, int], stack: list[str]) -> list[str] | None:
+        state[service_id] = 1
+        stack.append(service_id)
+        for dependency in depends_on[service_id]:
+            mark = state.get(dependency, 0)
+            if mark == 1:
+                return [*stack[stack.index(dependency) :], dependency]
+            if mark == 0:
+                cycle = visit(dependency, state, stack)
+                if cycle is not None:
+                    return cycle
+        stack.pop()
+        state[service_id] = 2
+        return None
+
+    state: dict[str, int] = {}
+    stack: list[str] = []
+    for service in services:
+        if state.get(service.id, 0) == 0:
+            cycle = visit(service.id, state, stack)
+            if cycle is not None:
+                raise InventoryError(f"{SERVICE_FILE}: dependency cycle: {' -> '.join(cycle)}")
+
+
 def load_inventory(directory: Path) -> Inventory:
     """Load ``vlans.yaml``, ``hosts.yaml`` and ``services.yaml`` from ``directory``."""
     directory = Path(directory)
@@ -121,5 +149,6 @@ def load_inventory(directory: Path) -> Inventory:
     _check_unique(hosts, HOST_FILE, "host")
     _check_unique(services, SERVICE_FILE, "service")
     _check_references(vlans, hosts, services)
+    _check_cycles(services)
 
     return Inventory(vlans=vlans, hosts=hosts, services=services)

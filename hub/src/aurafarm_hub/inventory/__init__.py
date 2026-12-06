@@ -7,6 +7,7 @@ source of truth for what exists in the lab. See
 
 from __future__ import annotations
 
+from .dependencies import dependencies
 from .loader import InventoryError, load_inventory
 from .models import Address, Host, Inventory, Service, Vlan
 
@@ -17,5 +18,6 @@ __all__ = [
     "InventoryError",
     "Service",
     "Vlan",
+    "dependencies",
     "load_inventory",
 ]
