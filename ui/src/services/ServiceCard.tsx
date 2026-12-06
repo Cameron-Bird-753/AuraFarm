@@ -21,7 +21,7 @@ export function ServiceCard({ service }: ServiceCardProps) {
   return (
     <article className="service-card">
       <header className="service-card-header">
-        <h3 className="service-card-title">{service.name}</h3>
+        <h4 className="service-card-title">{service.name}</h4>
         <HealthBadge status={health?.status ?? null} />
       </header>
       <dl className="service-card-meta">

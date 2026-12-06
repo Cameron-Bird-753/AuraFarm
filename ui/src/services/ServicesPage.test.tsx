@@ -82,6 +82,39 @@ describe('ServicesPage', () => {
     expect(await screen.findByText('No services in the inventory')).toBeDefined()
   })
 
+  it('groups by host by default, sorting groups and services by name', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(SERVICES)))
+
+    render(<ServicesPage />)
+
+    expect(await screen.findByText('DNS')).toBeDefined()
+    expect((screen.getByLabelText('Group by') as HTMLSelectElement).value).toBe('host')
+    expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual(
+      ['homeassistant', 'opnsense', 'pve1', 'pve2', 'truenas'],
+    )
+    expect(screen.getAllByRole('heading', { level: 4 }).map((heading) => heading.textContent)).toEqual(
+      ['Home automation', 'Firewall', 'DNS', 'Docs', 'Media server', 'Media share', 'Storage'],
+    )
+  })
+
+  it('regroups by category when the select changes', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(SERVICES)))
+    const user = userEvent.setup()
+
+    render(<ServicesPage />)
+
+    expect(await screen.findByText('DNS')).toBeDefined()
+    await user.selectOptions(screen.getByLabelText('Group by'), 'category')
+
+    expect((screen.getByLabelText('Group by') as HTMLSelectElement).value).toBe('category')
+    expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual(
+      ['automation', 'docs', 'media', 'network', 'storage'],
+    )
+    expect(screen.getAllByRole('heading', { level: 4 }).map((heading) => heading.textContent)).toEqual(
+      ['Home automation', 'Docs', 'Media server', 'DNS', 'Firewall', 'Media share', 'Storage'],
+    )
+  })
+
   it('aborts the request on unmount', () => {
     let signal: AbortSignal | undefined
     const fetchMock = vi.fn((_path: string, init?: RequestInit) => {

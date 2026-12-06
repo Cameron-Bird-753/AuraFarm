@@ -13,6 +13,13 @@ type LoadState =
   | { state: 'error'; message: string }
   | { state: 'ready'; services: ServiceSummary[] }
 
+type Grouping = 'host' | 'category'
+
+interface ServiceGroup {
+  name: string
+  services: ServiceSummary[]
+}
+
 /** Count each health value across `services`, in a stable order, skipping zeros. */
 export function summaryText(services: ServiceSummary[]): string {
   const counts: Record<HealthKey, number> = { up: 0, degraded: 0, down: 0, unknown: 0 }
@@ -24,12 +31,34 @@ export function summaryText(services: ServiceSummary[]): string {
     .join(' · ')
 }
 
+/** Group services by `grouping`; group names and services are sorted by name. */
+function groupServices(services: ServiceSummary[], grouping: Grouping): ServiceGroup[] {
+  const groups = new Map<string, ServiceSummary[]>()
+  for (const service of services) {
+    const name = service[grouping]
+    const existing = groups.get(name)
+    if (existing === undefined) {
+      groups.set(name, [service])
+    } else {
+      existing.push(service)
+    }
+  }
+  return [...groups.entries()]
+    .map(([name, items]) => ({
+      name,
+      services: [...items].sort((left, right) => left.name.localeCompare(right.name)),
+    }))
+    .sort((left, right) => left.name.localeCompare(right.name))
+}
+
 /**
  * The services screen: load `GET /api/services` once on mount (abort on
- * unmount) and show loading, error with Retry, empty or the service list.
+ * unmount) and show loading, error with Retry, empty or the grouped service
+ * list. The summary line counts every health value above the groups.
  */
 export function ServicesPage() {
   const [reloadKey, setReloadKey] = useState(0)
+  const [grouping, setGrouping] = useState<Grouping>('host')
   const [load, setLoad] = useState<LoadState>({ state: 'loading' })
 
   useEffect(() => {
@@ -74,13 +103,31 @@ export function ServicesPage() {
   return (
     <div className="services-page">
       <p className="services-summary">{summaryText(load.services)}</p>
-      <ul className="service-list">
-        {load.services.map((service) => (
-          <li className="service-list-item" key={service.id}>
-            <ServiceCard service={service} />
-          </li>
+      <div className="services-controls">
+        <label htmlFor="services-group-by">Group by</label>
+        <select
+          id="services-group-by"
+          value={grouping}
+          onChange={(event) => setGrouping(event.target.value as Grouping)}
+        >
+          <option value="host">host</option>
+          <option value="category">category</option>
+        </select>
+      </div>
+      <div className="service-groups">
+        {groupServices(load.services, grouping).map((group) => (
+          <section className="service-group" key={group.name}>
+            <h3 className="service-group-title">{group.name}</h3>
+            <ul className="service-list">
+              {group.services.map((service) => (
+                <li className="service-list-item" key={service.id}>
+                  <ServiceCard service={service} />
+                </li>
+              ))}
+            </ul>
+          </section>
         ))}
-      </ul>
+      </div>
     </div>
   )
 }
