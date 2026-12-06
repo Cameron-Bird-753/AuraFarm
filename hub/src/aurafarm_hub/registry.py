@@ -1,0 +1,173 @@
+"""The adapter registry: one adapter object per configured instance.
+
+The instances file (``<inventory_dir>/instances.yaml``) names each adapter
+folder and its configuration. Every adapter folder is loaded once through
+``aurafarm_sdk.loader.load_adapter``; each instance entry then becomes one
+adapter object, keyed ``<adapter>:<instance>``.
+
+``health`` is called through this registry so a slow or broken adapter cannot
+stall the dashboard: results are cached for ``max_age`` seconds and a single
+call is bounded by a hub-side timeout. See
+``docs/architecture/hub-foundation-spec.md`` section 5.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import re
+from collections.abc import Mapping
+from datetime import UTC, datetime
+from pathlib import Path
+from time import monotonic
+from types import MappingProxyType
+from typing import Any
+
+import yaml
+from aurafarm_sdk.adapter import Adapter
+from aurafarm_sdk.ids import SLUG_PATTERN
+from aurafarm_sdk.loader import load_adapter
+from aurafarm_sdk.models import ErrorCode, Health, HealthStatus
+from aurafarm_sdk.secrets import SecretReader
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+
+from aurafarm_hub.config import Settings
+
+#: Name of the instances file inside the inventory directory.
+INSTANCES_FILE = "instances.yaml"
+
+_SLUG_RE = re.compile(SLUG_PATTERN)
+
+
+class RegistryError(ValueError):
+    """The instances file is missing, malformed or inconsistent."""
+
+
+class Instance(BaseModel):
+    """One configured adapter instance from ``instances.yaml``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    adapter: str
+    instance: str
+    config: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("adapter", "instance")
+    @classmethod
+    def _validate_slug(cls, value: str) -> str:
+        if not _SLUG_RE.fullmatch(value):
+            raise ValueError(f"must match {SLUG_PATTERN}")
+        return value
+
+
+class _UnavailableSecrets(SecretReader):
+    """Secret reader used until the secret providers exist (af-1005)."""
+
+    def get(self, name: str) -> str:
+        raise RuntimeError("secrets are not available in this hub build")
+
+
+def instance_key(adapter: str, instance: str) -> str:
+    """Return the registry key of the adapter instance ``adapter``/``instance``."""
+    return f"{adapter}:{instance}"
+
+
+def load_instances(path: Path) -> list[Instance]:
+    """Read and validate ``path`` (a top-level list) as adapter instances."""
+    path = Path(path)
+    if not path.is_file():
+        raise RegistryError(f"{path.name}: file not found in {path.parent}")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise RegistryError(f"{path.name}: cannot read file: {exc}") from None
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        raise RegistryError(f"{path.name}: invalid YAML: {exc}") from None
+    if data is None:
+        return []
+    if not isinstance(data, list):
+        raise RegistryError(f"{path.name}: expected a top-level list of instances")
+    instances: list[Instance] = []
+    for index, item in enumerate(data):
+        if not isinstance(item, dict):
+            raise RegistryError(f"{path.name}: instance at index {index}: expected a mapping")
+        name = item.get("instance")
+        label = f"instance {name!r}" if isinstance(name, str) else f"instance at index {index}"
+        try:
+            instances.append(Instance.model_validate(item))
+        except ValidationError as exc:
+            error = exc.errors()[0]
+            field = ".".join(str(part) for part in error.get("loc", ())) or "(root)"
+            raise RegistryError(f"{path.name}: {label}: {field}: {error['msg']}") from None
+    return instances
+
+
+class Registry:
+    """Holds the adapter objects and serves their health with a cache and timeout."""
+
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        max_age: float = 30.0,
+        timeout: float = 5.0,
+    ) -> None:
+        self._settings = settings
+        self._max_age = max_age
+        self._timeout = timeout
+        self._adapters: dict[str, Adapter] = {}
+        self._health_cache: dict[str, tuple[float, Health]] = {}
+        self._load(settings)
+
+    @property
+    def instances(self) -> Mapping[str, Adapter]:
+        """Read-only view of the adapter objects, keyed ``<adapter>:<instance>``."""
+        return MappingProxyType(self._adapters)
+
+    def _load(self, settings: Settings) -> None:
+        """Load every adapter folder once, then create one object per instance."""
+        instances = load_instances(settings.inventory_dir / INSTANCES_FILE)
+        classes: dict[str, type] = {}
+        for item in instances:
+            key = instance_key(item.adapter, item.instance)
+            if key in self._adapters:
+                raise RegistryError(f"{INSTANCES_FILE}: duplicate instance {key!r}")
+            if item.adapter not in classes:
+                _, classes[item.adapter] = load_adapter(settings.adapters_dir / item.adapter)
+            secrets = _UnavailableSecrets()
+            self._adapters[key] = classes[item.adapter](item.instance, item.config, secrets)
+
+    def _adapter(self, key: str) -> Adapter:
+        try:
+            return self._adapters[key]
+        except KeyError:
+            raise KeyError(f"unknown adapter instance {key!r}") from None
+
+    async def _check(self, adapter: Adapter) -> Health:
+        """Call ``adapter.health()`` with the hub-side timeout, mapping failures."""
+        try:
+            return await asyncio.wait_for(adapter.health(), timeout=self._timeout)
+        except TimeoutError:
+            return Health(
+                status=HealthStatus.DOWN,
+                reason=ErrorCode.TIMEOUT,
+                checked_at=datetime.now(UTC),
+            )
+        except Exception as exc:
+            return Health(
+                status=HealthStatus.DOWN,
+                reason=ErrorCode.UNREACHABLE,
+                detail=type(exc).__name__,
+                checked_at=datetime.now(UTC),
+            )
+
+    async def health(self, key: str) -> Health:
+        """Return the health of ``key``, reusing a cached result within ``max_age``."""
+        now = monotonic()
+        cached = self._health_cache.get(key)
+        if cached is not None and now - cached[0] < self._max_age:
+            return cached[1]
+        health = await self._check(self._adapter(key))
+        self._health_cache[key] = (monotonic(), health)
+        return health

@@ -1,0 +1,22 @@
+# Demo lab adapter instances: one adapter object per entry, keyed adapter:instance.
+# The demo adapter reads fixtures/<fixture>.yaml, so fixture matches the instance.
+- adapter: demo
+  instance: pve1
+  config:
+    fixture: pve1
+- adapter: demo
+  instance: pve2
+  config:
+    fixture: pve2
+- adapter: demo
+  instance: opnsense
+  config:
+    fixture: opnsense
+- adapter: demo
+  instance: truenas
+  config:
+    fixture: truenas
+- adapter: demo
+  instance: homeassistant
+  config:
+    fixture: homeassistant
