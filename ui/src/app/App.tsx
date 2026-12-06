@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { getJson } from '../api/client'
 import type { HubHealth } from '../api/types'
+import { ServicesPage } from '../services/ServicesPage'
 import './app.css'
 
 type HubStatus =
@@ -51,6 +52,7 @@ export function App() {
       </header>
       <main className="app-main">
         <h2>Services</h2>
+        <ServicesPage />
       </main>
     </div>
   )

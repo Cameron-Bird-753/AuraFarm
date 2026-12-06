@@ -1,0 +1,95 @@
+[
+  {
+    "id": "dns",
+    "name": "DNS",
+    "host": "pve1",
+    "category": "network",
+    "url": null,
+    "entity": "demo:pve1:vm/101",
+    "health": {
+      "status": "up",
+      "reason": null,
+      "detail": null,
+      "checked_at": "2026-12-06T00:00:00+00:00"
+    }
+  },
+  {
+    "id": "docs",
+    "name": "Docs",
+    "host": "pve2",
+    "category": "docs",
+    "url": "http://10.10.10.12:3000",
+    "entity": "demo:pve2:vm/102",
+    "health": {
+      "status": "up",
+      "reason": null,
+      "detail": null,
+      "checked_at": "2026-12-06T00:00:00+00:00"
+    }
+  },
+  {
+    "id": "firewall",
+    "name": "Firewall",
+    "host": "opnsense",
+    "category": "network",
+    "url": "https://10.10.10.1",
+    "entity": "demo:opnsense:interface/wan",
+    "health": null
+  },
+  {
+    "id": "home",
+    "name": "Home automation",
+    "host": "homeassistant",
+    "category": "automation",
+    "url": "http://10.10.30.10:8123",
+    "entity": "demo:homeassistant:light/kitchen",
+    "health": {
+      "status": "down",
+      "reason": "timeout",
+      "detail": "homeassistant did not answer in 5 s",
+      "checked_at": "2026-12-06T00:00:00+00:00"
+    }
+  },
+  {
+    "id": "media",
+    "name": "Media server",
+    "host": "pve2",
+    "category": "media",
+    "url": "http://10.10.10.12:8096",
+    "entity": "demo:pve2:vm/105",
+    "health": {
+      "status": "up",
+      "reason": null,
+      "detail": null,
+      "checked_at": "2026-12-06T00:00:00+00:00"
+    }
+  },
+  {
+    "id": "media-share",
+    "name": "Media share",
+    "host": "truenas",
+    "category": "storage",
+    "url": null,
+    "entity": "demo:truenas:dataset/tank/media",
+    "health": {
+      "status": "degraded",
+      "reason": "slow disk",
+      "detail": "read latency 120 ms",
+      "checked_at": "2026-12-06T00:00:00+00:00"
+    }
+  },
+  {
+    "id": "storage",
+    "name": "Storage",
+    "host": "truenas",
+    "category": "storage",
+    "url": null,
+    "entity": "demo:truenas:service/smb",
+    "health": {
+      "status": "up",
+      "reason": null,
+      "detail": null,
+      "checked_at": "2026-12-06T00:00:00+00:00"
+    }
+  }
+]
