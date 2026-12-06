@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from aurafarm_hub.app import create_app
+from aurafarm_hub.config import load_settings
+from aurafarm_hub.registry import instance_key
 from aurafarm_hub.secrets import (
     ChainProvider,
     EnvProvider,
@@ -16,7 +20,9 @@ from aurafarm_hub.secrets import (
     SecretProvider,
     redact,
 )
+from aurafarm_sdk.models import ErrorCode, Health, HealthStatus
 from aurafarm_sdk.secrets import SecretReader
+from fastapi.testclient import TestClient
 
 
 class _StubProvider:
@@ -143,3 +149,40 @@ def test_redact_replaces_long_values_and_leaves_short_ones() -> None:
 
 def test_redact_ignores_duplicates_and_empty_values() -> None:
     assert redact("value=abcd", ["abcd", "abcd", ""]) == "value=[redacted]"
+
+
+# --- API redaction --------------------------------------------------------
+
+
+def test_secret_marker_never_appears_in_api_responses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    marker = "s3cr3t-marker-value"
+    monkeypatch.setenv("AURAFARM_SECRET_API_KEY", marker)
+    app = create_app(load_settings(env={}))
+    registry = app.state.registry
+    adapter = registry.instances[instance_key("demo", "truenas")]
+    # The adapter reads its secret, so the hub now knows the value to hide.
+    assert adapter._secrets.get("api_key") == marker
+
+    async def leaking_health() -> Health:
+        return Health(
+            status=HealthStatus.DOWN,
+            reason=ErrorCode.DEGRADED,
+            detail=f"pool tank: authentication failed with token {marker}",
+            checked_at=datetime.now(UTC),
+        )
+
+    monkeypatch.setattr(adapter, "health", leaking_health)
+
+    with TestClient(app) as client:
+        responses = {
+            "/api/services": client.get("/api/services"),
+            "/api/services/media-share": client.get("/api/services/media-share"),
+            "/api/topology": client.get("/api/topology"),
+        }
+
+    for path, response in responses.items():
+        assert response.status_code == 200, path
+        assert marker not in response.text, path
+    assert "[redacted]" in responses["/api/services"].text

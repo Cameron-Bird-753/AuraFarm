@@ -24,6 +24,7 @@ def test_defaults(repo_root: Path) -> None:
     assert settings.inventory_dir == repo_root / "inventory" / "demo"
     assert settings.adapters_dir == repo_root / "adapters"
     assert settings.data_dir == repo_root / "data"
+    assert settings.secrets_dir == repo_root / "data" / "secrets"
 
 
 def test_settings_direct_construction_uses_defaults(repo_root: Path) -> None:
@@ -31,6 +32,7 @@ def test_settings_direct_construction_uses_defaults(repo_root: Path) -> None:
 
     assert settings.repo_root == repo_root
     assert settings.inventory_dir == repo_root / "inventory" / "demo"
+    assert settings.secrets_dir == repo_root / "data" / "secrets"
 
 
 def test_host_override() -> None:
@@ -60,6 +62,7 @@ def test_repo_root_override_derives_directories(tmp_path: Path) -> None:
     assert settings.inventory_dir == tmp_path / "inventory" / "demo"
     assert settings.adapters_dir == tmp_path / "adapters"
     assert settings.data_dir == tmp_path / "data"
+    assert settings.secrets_dir == tmp_path / "data" / "secrets"
 
 
 def test_inventory_dir_override(tmp_path: Path) -> None:
@@ -79,6 +82,14 @@ def test_data_dir_override(tmp_path: Path) -> None:
     settings = load_settings(env={"AURAFARM_DATA": str(target)})
 
     assert settings.data_dir == target
+    assert settings.secrets_dir == target / "secrets"
+
+
+def test_secrets_dir_override(tmp_path: Path) -> None:
+    target = tmp_path / "secrets-x"
+    settings = load_settings(env={"AURAFARM_SECRETS": str(target)})
+
+    assert settings.secrets_dir == target
 
 
 def test_bad_mode_is_rejected() -> None:
@@ -94,9 +105,12 @@ def test_bad_port_is_rejected(port: str) -> None:
 
 def test_load_settings_does_not_create_data_dir(tmp_path: Path) -> None:
     data_dir = tmp_path / "data"
+    secrets_dir = data_dir / "secrets"
     assert not data_dir.exists()
 
     settings = load_settings(env={"AURAFARM_ROOT": str(tmp_path), "AURAFARM_DATA": str(data_dir)})
 
     assert settings.data_dir == data_dir
+    assert settings.secrets_dir == secrets_dir
     assert not data_dir.exists()
+    assert not secrets_dir.exists()

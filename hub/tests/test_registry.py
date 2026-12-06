@@ -12,6 +12,7 @@ import aurafarm_hub.registry as registry_module
 import pytest
 from aurafarm_hub.config import Settings, load_settings
 from aurafarm_hub.registry import Registry, instance_key, load_instances
+from aurafarm_hub.secrets import ScopedSecrets, SecretAccessError
 from aurafarm_sdk.loader import load_manifest
 from aurafarm_sdk.models import ErrorCode, Health, HealthStatus
 
@@ -112,6 +113,36 @@ async def test_unknown_instance_key_raises_key_error() -> None:
 
     with pytest.raises(KeyError):
         await registry.health("demo:ghost")
+
+
+# --- secrets --------------------------------------------------------------
+
+
+def test_registry_scopes_each_adapter_to_its_manifest_secrets(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AURAFARM_SECRET_API_KEY", "marker-value")
+    registry = Registry(_settings())
+    adapter = registry.instances[instance_key("demo", "pve1")]
+
+    assert isinstance(adapter._secrets, ScopedSecrets)
+    assert adapter._secrets.get("api_key") == "marker-value"
+    with pytest.raises(SecretAccessError):
+        adapter._secrets.get("db_password")
+    assert registry.redact("marker-value leaked") == "[redacted] leaked"
+
+
+def test_registry_reads_file_secrets_from_settings_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("AURAFARM_SECRET_API_KEY", raising=False)
+    secrets_dir = tmp_path / "secrets"
+    secrets_dir.mkdir()
+    (secrets_dir / "api_key").write_text("from-file\n", encoding="utf-8")
+    registry = Registry(Settings(data_dir=tmp_path, secrets_dir=secrets_dir))
+    adapter = registry.instances[instance_key("demo", "pve1")]
+
+    assert adapter._secrets.get("api_key") == "from-file"
 
 
 # --- health cache ---------------------------------------------------------
