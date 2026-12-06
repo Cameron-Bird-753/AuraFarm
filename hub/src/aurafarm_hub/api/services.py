@@ -7,6 +7,7 @@ without an entity has ``health: null``.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from aurafarm_sdk.ids import parse_id
@@ -19,9 +20,14 @@ from aurafarm_hub.registry import Registry, instance_key
 router = APIRouter()
 
 
-def health_payload(health: Health | None) -> dict[str, Any] | None:
-    """Render a health model as JSON-ready data, or ``None`` when there is none."""
-    return None if health is None else health.model_dump(mode="json")
+def health_payload(health: Health | None, redact: Callable[[str], str]) -> dict[str, Any] | None:
+    """Render a health model as JSON-ready data, redacting any secret in ``detail``."""
+    if health is None:
+        return None
+    payload = health.model_dump(mode="json")
+    if payload.get("detail") is not None:
+        payload["detail"] = redact(payload["detail"])
+    return payload
 
 
 async def _health_for(registry: Registry, entity: str | None) -> Health | None:
@@ -32,7 +38,9 @@ async def _health_for(registry: Registry, entity: str | None) -> Health | None:
     return await registry.health(instance_key(adapter, instance))
 
 
-def _service_payload(service: Service, health: Health | None) -> dict[str, Any]:
+def _service_payload(
+    service: Service, health: Health | None, redact: Callable[[str], str]
+) -> dict[str, Any]:
     """Build the list/detail representation of one service."""
     return {
         "id": service.id,
@@ -41,7 +49,7 @@ def _service_payload(service: Service, health: Health | None) -> dict[str, Any]:
         "category": service.category,
         "url": service.url,
         "entity": service.entity,
-        "health": health_payload(health),
+        "health": health_payload(health, redact),
     }
 
 
@@ -69,7 +77,7 @@ async def list_services(request: Request) -> list[dict[str, Any]]:
     inventory: Inventory = request.app.state.inventory
     registry: Registry = request.app.state.registry
     payloads = [
-        _service_payload(service, await _health_for(registry, service.entity))
+        _service_payload(service, await _health_for(registry, service.entity), registry.redact)
         for service in sorted(inventory.services, key=lambda item: item.id)
     ]
     return payloads
@@ -83,7 +91,9 @@ async def get_service(service_id: str, request: Request) -> dict[str, Any]:
     try:
         service = inventory.service(service_id)
     except KeyError:
-        raise HTTPException(status_code=404, detail="unknown service") from None
-    payload = _service_payload(service, await _health_for(registry, service.entity))
+        raise HTTPException(status_code=404, detail=registry.redact("unknown service")) from None
+    payload = _service_payload(
+        service, await _health_for(registry, service.entity), registry.redact
+    )
     payload["dependencies"] = await _dependency_payloads(inventory, registry, service_id)
     return payload

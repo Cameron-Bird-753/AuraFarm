@@ -26,11 +26,19 @@ import yaml
 from aurafarm_sdk.adapter import Adapter
 from aurafarm_sdk.ids import SLUG_PATTERN
 from aurafarm_sdk.loader import load_adapter
+from aurafarm_sdk.manifest import Manifest
 from aurafarm_sdk.models import ErrorCode, Health, HealthStatus
-from aurafarm_sdk.secrets import SecretReader
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from aurafarm_hub.config import Settings
+from aurafarm_hub.secrets import (
+    ChainProvider,
+    EnvProvider,
+    FileProvider,
+    ScopedSecrets,
+    SecretProvider,
+    redact,
+)
 
 #: Name of the instances file inside the inventory directory.
 INSTANCES_FILE = "instances.yaml"
@@ -59,11 +67,18 @@ class Instance(BaseModel):
         return value
 
 
-class _UnavailableSecrets(SecretReader):
-    """Secret reader used until the secret providers exist (af-1005)."""
+class _TrackingProvider:
+    """Wrap a provider and remember every value it returns, for redaction."""
 
-    def get(self, name: str) -> str:
-        raise RuntimeError("secrets are not available in this hub build")
+    def __init__(self, provider: SecretProvider) -> None:
+        self._provider = provider
+        self.values: set[str] = set()
+
+    def get(self, name: str) -> str | None:
+        value = self._provider.get(name)
+        if value is not None:
+            self.values.add(value)
+        return value
 
 
 def instance_key(adapter: str, instance: str) -> str:
@@ -118,6 +133,9 @@ class Registry:
         self._timeout = timeout
         self._adapters: dict[str, Adapter] = {}
         self._health_cache: dict[str, tuple[float, Health]] = {}
+        self._secret_values = _TrackingProvider(
+            ChainProvider([EnvProvider(), FileProvider(settings.secrets_dir)])
+        )
         self._load(settings)
 
     @property
@@ -125,18 +143,23 @@ class Registry:
         """Read-only view of the adapter objects, keyed ``<adapter>:<instance>``."""
         return MappingProxyType(self._adapters)
 
+    def redact(self, text: str) -> str:
+        """Hide every secret value the hub has read from ``text``."""
+        return redact(text, self._secret_values.values)
+
     def _load(self, settings: Settings) -> None:
         """Load every adapter folder once, then create one object per instance."""
         instances = load_instances(settings.inventory_dir / INSTANCES_FILE)
-        classes: dict[str, type] = {}
+        classes: dict[str, tuple[Manifest, type]] = {}
         for item in instances:
             key = instance_key(item.adapter, item.instance)
             if key in self._adapters:
                 raise RegistryError(f"{INSTANCES_FILE}: duplicate instance {key!r}")
             if item.adapter not in classes:
-                _, classes[item.adapter] = load_adapter(settings.adapters_dir / item.adapter)
-            secrets = _UnavailableSecrets()
-            self._adapters[key] = classes[item.adapter](item.instance, item.config, secrets)
+                classes[item.adapter] = load_adapter(settings.adapters_dir / item.adapter)
+            manifest, adapter_class = classes[item.adapter]
+            secrets = ScopedSecrets(self._secret_values, set(manifest.secrets), manifest.id)
+            self._adapters[key] = adapter_class(item.instance, item.config, secrets)
 
     def _adapter(self, key: str) -> Adapter:
         try:
