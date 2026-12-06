@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { getJson } from '../api/client'
 import type { ServiceSummary } from '../api/types'
 import { healthKey, type HealthKey } from './HealthBadge'
 import { ServiceCard } from './ServiceCard'
+import { ServiceDetailPanel } from './ServiceDetailPanel'
 
 /** Order the summary line uses; zero counts are omitted. */
 const HEALTH_ORDER: readonly HealthKey[] = ['up', 'degraded', 'down', 'unknown']
@@ -54,12 +55,16 @@ function groupServices(services: ServiceSummary[], grouping: Grouping): ServiceG
 /**
  * The services screen: load `GET /api/services` once on mount (abort on
  * unmount) and show loading, error with Retry, empty or the grouped service
- * list. The summary line counts every health value above the groups.
+ * list. The summary line counts every health value above the groups. A card's
+ * name opens the detail panel; Close and Escape close it and return focus to
+ * that card's name button.
  */
 export function ServicesPage() {
   const [reloadKey, setReloadKey] = useState(0)
   const [grouping, setGrouping] = useState<Grouping>('host')
   const [load, setLoad] = useState<LoadState>({ state: 'loading' })
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const nameButtons = useRef(new Map<string, HTMLButtonElement>())
 
   useEffect(() => {
     const controller = new AbortController()
@@ -80,6 +85,25 @@ export function ServicesPage() {
       controller.abort()
     }
   }, [reloadKey])
+
+  function openService(serviceId: string) {
+    setSelectedId(serviceId)
+  }
+
+  function closeService() {
+    setSelectedId(null)
+    if (selectedId !== null) {
+      nameButtons.current.get(selectedId)?.focus()
+    }
+  }
+
+  function setNameButton(serviceId: string, element: HTMLButtonElement | null) {
+    if (element === null) {
+      nameButtons.current.delete(serviceId)
+    } else {
+      nameButtons.current.set(serviceId, element)
+    }
+  }
 
   if (load.state === 'loading') {
     return <p className="services-state">Loading services…</p>
@@ -114,19 +138,28 @@ export function ServicesPage() {
           <option value="category">category</option>
         </select>
       </div>
-      <div className="service-groups">
-        {groupServices(load.services, grouping).map((group) => (
-          <section className="service-group" key={group.name}>
-            <h3 className="service-group-title">{group.name}</h3>
-            <ul className="service-list">
-              {group.services.map((service) => (
-                <li className="service-list-item" key={service.id}>
-                  <ServiceCard service={service} />
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
+      <div className="services-layout">
+        <div className="service-groups">
+          {groupServices(load.services, grouping).map((group) => (
+            <section className="service-group" key={group.name}>
+              <h3 className="service-group-title">{group.name}</h3>
+              <ul className="service-list">
+                {group.services.map((service) => (
+                  <li className="service-list-item" key={service.id}>
+                    <ServiceCard
+                      service={service}
+                      onOpen={openService}
+                      nameButtonRef={(element) => setNameButton(service.id, element)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+        {selectedId !== null && (
+          <ServiceDetailPanel serviceId={selectedId} onClose={closeService} />
+        )}
       </div>
     </div>
   )

@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { ServiceSummary } from '../api/types'
+import type { ServiceDetail, ServiceSummary } from '../api/types'
 import servicesFixtureText from '../test/fixtures/services.json?raw'
 import { ServicesPage } from './ServicesPage'
 
@@ -128,5 +128,77 @@ describe('ServicesPage', () => {
     expect(signal?.aborted).toBe(false)
     unmount()
     expect(signal?.aborted).toBe(true)
+  })
+
+  it('opens the panel from a card name and fetches that service detail', async () => {
+    const user = userEvent.setup()
+    const fetchMock = vi.fn(async (path: string) => {
+      if (path === '/api/services') {
+        return jsonResponse(SERVICES)
+      }
+      if (path === '/api/services/dns') {
+        return jsonResponse({ ...SERVICES[0], dependencies: [] } satisfies ServiceDetail)
+      }
+      throw new TypeError(`unexpected fetch: ${path}`)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<ServicesPage />)
+
+    await user.click(await screen.findByRole('button', { name: 'DNS' }))
+
+    expect(await screen.findByText('No dependencies recorded')).toBeDefined()
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/services/dns',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    )
+  })
+
+  it('closes the panel with Escape and returns focus to the card name', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string) => {
+        if (path === '/api/services') {
+          return jsonResponse(SERVICES)
+        }
+        return jsonResponse({ ...SERVICES[0], dependencies: [] } satisfies ServiceDetail)
+      }),
+    )
+
+    render(<ServicesPage />)
+
+    const trigger = await screen.findByRole('button', { name: 'DNS' })
+    await user.click(trigger)
+    expect(await screen.findByText('No dependencies recorded')).toBeDefined()
+
+    await user.keyboard('{Escape}')
+
+    expect(screen.queryByText('No dependencies recorded')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+  })
+
+  it('closes the panel with Close and returns focus to the card name', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string) => {
+        if (path === '/api/services') {
+          return jsonResponse(SERVICES)
+        }
+        return jsonResponse({ ...SERVICES[0], dependencies: [] } satisfies ServiceDetail)
+      }),
+    )
+
+    render(<ServicesPage />)
+
+    const trigger = await screen.findByRole('button', { name: 'DNS' })
+    await user.click(trigger)
+    expect(await screen.findByText('No dependencies recorded')).toBeDefined()
+
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+
+    expect(screen.queryByText('No dependencies recorded')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
   })
 })

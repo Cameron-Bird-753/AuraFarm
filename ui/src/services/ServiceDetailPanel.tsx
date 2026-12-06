@@ -20,6 +20,8 @@ type LoadState =
 
 interface ServiceDetailPanelProps {
   serviceId: string
+  /** Close the panel; also called on Escape. */
+  onClose: () => void
 }
 
 /** Index of the first dependency that is not `up`, or -1 when all are up. */
@@ -33,7 +35,7 @@ export function firstProblemIndex(dependencies: ServiceDependency[]): number {
  * dependency marked. Loading, error with Retry and 404 states are handled here.
  * API text is rendered as plain text; only the service's own http(s) url links.
  */
-export function ServiceDetailPanel({ serviceId }: ServiceDetailPanelProps) {
+export function ServiceDetailPanel({ serviceId, onClose }: ServiceDetailPanelProps) {
   const [reloadKey, setReloadKey] = useState(0)
   const [load, setLoad] = useState<LoadState>({ state: 'loading' })
 
@@ -62,9 +64,28 @@ export function ServiceDetailPanel({ serviceId }: ServiceDetailPanelProps) {
     }
   }, [serviceId, reloadKey])
 
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        onClose()
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [onClose])
+
+  const closeButton = (
+    <button type="button" className="service-detail-close" onClick={onClose}>
+      Close
+    </button>
+  )
+
   if (load.state === 'loading') {
     return (
-      <aside className="service-detail">
+      <aside className="service-detail" aria-label="Service details">
+        <div className="service-detail-bar">{closeButton}</div>
         <p className="service-detail-state">Loading service…</p>
       </aside>
     )
@@ -72,7 +93,8 @@ export function ServiceDetailPanel({ serviceId }: ServiceDetailPanelProps) {
 
   if (load.state === 'not-found') {
     return (
-      <aside className="service-detail">
+      <aside className="service-detail" aria-label="Service details">
+        <div className="service-detail-bar">{closeButton}</div>
         <p className="service-detail-state">{NOT_IN_INVENTORY_TEXT}</p>
       </aside>
     )
@@ -80,7 +102,8 @@ export function ServiceDetailPanel({ serviceId }: ServiceDetailPanelProps) {
 
   if (load.state === 'error') {
     return (
-      <aside className="service-detail service-detail-error" role="alert">
+      <aside className="service-detail service-detail-error" aria-label="Service details" role="alert">
+        <div className="service-detail-bar">{closeButton}</div>
         <p className="service-detail-state">Could not load service: {load.message}</p>
         <button
           type="button"
@@ -98,12 +121,13 @@ export function ServiceDetailPanel({ serviceId }: ServiceDetailPanelProps) {
   const problemIndex = firstProblemIndex(service.dependencies)
 
   return (
-    <aside className="service-detail" aria-labelledby="service-detail-title">
+    <aside className="service-detail" aria-label="Service details">
       <header className="service-detail-header">
-        <h3 className="service-detail-title" id="service-detail-title">
-          {service.name}
-        </h3>
-        <HealthBadge status={health?.status ?? null} />
+        <h3 className="service-detail-title">{service.name}</h3>
+        <div className="service-detail-actions">
+          <HealthBadge status={health?.status ?? null} />
+          {closeButton}
+        </div>
       </header>
       <dl className="service-detail-meta">
         <div className="service-detail-field">

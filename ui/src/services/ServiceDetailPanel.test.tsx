@@ -31,7 +31,7 @@ describe('ServiceDetailPanel', () => {
     const fetchMock = vi.fn(async () => jsonResponse(DETAIL))
     vi.stubGlobal('fetch', fetchMock)
 
-    render(<ServiceDetailPanel serviceId="media" />)
+    render(<ServiceDetailPanel serviceId="media" onClose={vi.fn()} />)
 
     expect(screen.getByText('Loading service…')).toBeDefined()
     expect(await screen.findByRole('heading', { name: 'Media server' })).toBeDefined()
@@ -56,7 +56,7 @@ describe('ServiceDetailPanel', () => {
   it('marks only the first dependency that is not up', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(DETAIL)))
 
-    render(<ServiceDetailPanel serviceId="media" />)
+    render(<ServiceDetailPanel serviceId="media" onClose={vi.fn()} />)
 
     const items = await screen.findAllByRole('listitem')
     expect(within(items[0]).queryByText(FIRST_PROBLEM_TEXT)).toBeNull()
@@ -74,7 +74,7 @@ describe('ServiceDetailPanel', () => {
     }
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(allUp)))
 
-    render(<ServiceDetailPanel serviceId="media" />)
+    render(<ServiceDetailPanel serviceId="media" onClose={vi.fn()} />)
 
     expect(await screen.findAllByRole('listitem')).toHaveLength(3)
     expect(screen.queryByText(FIRST_PROBLEM_TEXT)).toBeNull()
@@ -86,7 +86,7 @@ describe('ServiceDetailPanel', () => {
       vi.fn(async () => jsonResponse({ ...DETAIL, dependencies: [] } satisfies ServiceDetail)),
     )
 
-    render(<ServiceDetailPanel serviceId="media" />)
+    render(<ServiceDetailPanel serviceId="media" onClose={vi.fn()} />)
 
     expect(await screen.findByText('No dependencies recorded')).toBeDefined()
     expect(screen.queryByRole('list')).toBeNull()
@@ -95,7 +95,7 @@ describe('ServiceDetailPanel', () => {
   it('shows the 404 text when the service is gone', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ detail: 'unknown service' }, 404)))
 
-    render(<ServiceDetailPanel serviceId="missing" />)
+    render(<ServiceDetailPanel serviceId="missing" onClose={vi.fn()} />)
 
     expect(await screen.findByText(NOT_IN_INVENTORY_TEXT)).toBeDefined()
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
@@ -108,7 +108,7 @@ describe('ServiceDetailPanel', () => {
       .mockResolvedValueOnce(jsonResponse(DETAIL))
     vi.stubGlobal('fetch', fetchMock)
 
-    render(<ServiceDetailPanel serviceId="media" />)
+    render(<ServiceDetailPanel serviceId="media" onClose={vi.fn()} />)
 
     expect(await screen.findByText('Could not load service: Failed to fetch')).toBeDefined()
 
@@ -125,7 +125,7 @@ describe('ServiceDetailPanel', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
 
-    render(<ServiceDetailPanel serviceId="media/share" />)
+    render(<ServiceDetailPanel serviceId="media/share" onClose={vi.fn()} />)
 
     await screen.findByRole('heading', { name: 'Media server' })
     expect(fetchMock).toHaveBeenCalledTimes(1)
@@ -141,7 +141,7 @@ describe('ServiceDetailPanel', () => {
     }
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(withHtml)))
 
-    const { container } = render(<ServiceDetailPanel serviceId="media" />)
+    const { container } = render(<ServiceDetailPanel serviceId="media" onClose={vi.fn()} />)
 
     expect(await screen.findByText('<b>bold</b> not markup')).toBeDefined()
     expect(container.querySelector('b')).toBeNull()
