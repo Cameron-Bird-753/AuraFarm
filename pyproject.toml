@@ -1,0 +1,3 @@
+[tool.ruff]
+# Markdown docs hold sketch code (e.g. the roadmap's Adapter protocol); ruff format would rewrite it.
+extend-exclude = ["docs"]
