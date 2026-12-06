@@ -2,7 +2,7 @@
 
 Owner: developer. Agents: read only.
 
-Status: planned
+Status: active
 Kind: feature
 Name: The First Furrow
 Plain: hub core, adapter contract, demo homelab and a first UI page
