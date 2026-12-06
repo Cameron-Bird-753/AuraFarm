@@ -168,3 +168,138 @@
   color: var(--health-up);
   font-size: 0.9rem;
 }
+
+/* Service detail panel */
+.service-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  align-self: start;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--bg-raised);
+}
+
+.service-detail-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+}
+
+.service-detail-title {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.service-detail-state {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.service-detail-error {
+  color: var(--health-down);
+}
+
+.service-detail-error .service-detail-state {
+  color: inherit;
+}
+
+.service-detail-retry {
+  align-self: flex-start;
+  padding: 0.3rem 0.8rem;
+  border: 1px solid currentColor;
+  border-radius: 0.35rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.service-detail-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.service-detail-field {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.service-detail-field dt {
+  color: var(--text-muted);
+}
+
+.service-detail-field dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.service-detail-reason,
+.service-detail-detail {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.service-detail-reason {
+  color: var(--health-degraded);
+}
+
+.service-detail-detail {
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.service-detail-open {
+  align-self: flex-start;
+  color: var(--health-up);
+  font-size: 0.9rem;
+}
+
+.service-detail-dependencies {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+
+.service-detail-dependencies-title {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.service-detail-empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.dependency-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dependency-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.5rem;
+  font-size: 0.9rem;
+}
+
+.dependency-first-problem {
+  color: var(--health-degraded);
+  font-weight: 600;
+}

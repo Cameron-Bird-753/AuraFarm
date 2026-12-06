@@ -3,7 +3,7 @@ import { HealthBadge } from './HealthBadge'
 import './services.css'
 
 /** A service url may become a link only when it is an http(s) url (spec section 0). */
-function isOpenable(url: string | null): url is string {
+export function isOpenable(url: string | null): url is string {
   return url !== null && (url.startsWith('http://') || url.startsWith('https://'))
 }
 

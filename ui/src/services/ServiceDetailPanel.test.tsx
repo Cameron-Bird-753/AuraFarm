@@ -1,0 +1,149 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import type { ServiceDetail } from '../api/types'
+import detailFixtureText from '../test/fixtures/service-detail.json?raw'
+import {
+  FIRST_PROBLEM_TEXT,
+  NOT_IN_INVENTORY_TEXT,
+  ServiceDetailPanel,
+} from './ServiceDetailPanel'
+
+const DETAIL = JSON.parse(detailFixtureText) as ServiceDetail
+
+/** A fetch stub that resolves to a JSON response without using the network. */
+function jsonResponse(body: unknown, status = 200): Response {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    statusText: status === 404 ? 'Not Found' : '',
+    json: async () => body,
+  } as unknown as Response
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('ServiceDetailPanel', () => {
+  it('loads the detail and shows the fields, health and dependencies in API order', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(DETAIL))
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<ServiceDetailPanel serviceId="media" />)
+
+    expect(screen.getByText('Loading service…')).toBeDefined()
+    expect(await screen.findByRole('heading', { name: 'Media server' })).toBeDefined()
+    expect(screen.getByText('pve2')).toBeDefined()
+    expect(screen.getByText('media')).toBeDefined()
+    expect(screen.getByText('demo:pve2:vm/105')).toBeDefined()
+    expect(screen.getByRole('heading', { name: 'Depends on' })).toBeDefined()
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/services/media',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    )
+
+    const items = screen.getAllByRole('listitem')
+    expect(items).toHaveLength(3)
+    expect(within(items[0]).getByText('Storage')).toBeDefined()
+    expect(within(items[1]).getByText('Media share')).toBeDefined()
+    expect(within(items[2]).getByText('DNS')).toBeDefined()
+    expect(within(items[1]).getByText('degraded').getAttribute('data-health')).toBe('degraded')
+    expect(within(items[0]).getByText('up').getAttribute('data-health')).toBe('up')
+  })
+
+  it('marks only the first dependency that is not up', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(DETAIL)))
+
+    render(<ServiceDetailPanel serviceId="media" />)
+
+    const items = await screen.findAllByRole('listitem')
+    expect(within(items[0]).queryByText(FIRST_PROBLEM_TEXT)).toBeNull()
+    expect(within(items[1]).getByText(FIRST_PROBLEM_TEXT)).toBeDefined()
+    expect(within(items[2]).queryByText(FIRST_PROBLEM_TEXT)).toBeNull()
+  })
+
+  it('shows no marker when every dependency is up', async () => {
+    const allUp: ServiceDetail = {
+      ...DETAIL,
+      dependencies: DETAIL.dependencies.map((dependency) => ({
+        ...dependency,
+        health_status: 'up',
+      })),
+    }
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(allUp)))
+
+    render(<ServiceDetailPanel serviceId="media" />)
+
+    expect(await screen.findAllByRole('listitem')).toHaveLength(3)
+    expect(screen.queryByText(FIRST_PROBLEM_TEXT)).toBeNull()
+  })
+
+  it('says "No dependencies recorded" when the chain is empty', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ ...DETAIL, dependencies: [] } satisfies ServiceDetail)),
+    )
+
+    render(<ServiceDetailPanel serviceId="media" />)
+
+    expect(await screen.findByText('No dependencies recorded')).toBeDefined()
+    expect(screen.queryByRole('list')).toBeNull()
+  })
+
+  it('shows the 404 text when the service is gone', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ detail: 'unknown service' }, 404)))
+
+    render(<ServiceDetailPanel serviceId="missing" />)
+
+    expect(await screen.findByText(NOT_IN_INVENTORY_TEXT)).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+  })
+
+  it('shows the error and Retry loads again', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(jsonResponse(DETAIL))
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<ServiceDetailPanel serviceId="media" />)
+
+    expect(await screen.findByText('Could not load service: Failed to fetch')).toBeDefined()
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByRole('heading', { name: 'Media server' })).toBeDefined()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('encodes an id containing a slash in the fetched URL', async () => {
+    const fetchMock = vi.fn((path: string) => {
+      expect(path).toBe('/api/services/media%2Fshare')
+      return Promise.resolve(jsonResponse(DETAIL))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<ServiceDetailPanel serviceId="media/share" />)
+
+    await screen.findByRole('heading', { name: 'Media server' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('renders an API detail containing HTML as plain text', async () => {
+    const withHtml: ServiceDetail = {
+      ...DETAIL,
+      health:
+        DETAIL.health === null
+          ? null
+          : { ...DETAIL.health, detail: '<b>bold</b> not markup' },
+    }
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(withHtml)))
+
+    const { container } = render(<ServiceDetailPanel serviceId="media" />)
+
+    expect(await screen.findByText('<b>bold</b> not markup')).toBeDefined()
+    expect(container.querySelector('b')).toBeNull()
+  })
+})

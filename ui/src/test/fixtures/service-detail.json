@@ -1,0 +1,31 @@
+{
+  "id": "media",
+  "name": "Media server",
+  "host": "pve2",
+  "category": "media",
+  "url": "http://10.10.10.12:8096",
+  "entity": "demo:pve2:vm/105",
+  "health": {
+    "status": "up",
+    "reason": null,
+    "detail": null,
+    "checked_at": "2026-12-06T00:00:00+00:00"
+  },
+  "dependencies": [
+    {
+      "id": "storage",
+      "name": "Storage",
+      "health_status": "up"
+    },
+    {
+      "id": "media-share",
+      "name": "Media share",
+      "health_status": "degraded"
+    },
+    {
+      "id": "dns",
+      "name": "DNS",
+      "health_status": "up"
+    }
+  ]
+}
