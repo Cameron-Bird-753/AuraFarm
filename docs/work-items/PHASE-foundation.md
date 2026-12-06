@@ -22,3 +22,4 @@ Goal: The hub runs locally in demo mode: it loads the YAML inventory and adapter
 
 Decisions made in this phase: `docs/decisions/stack.md`, `docs/decisions/sqlite-first.md`, `docs/decisions/yaml-inventory.md`
 Open questions: licence (before any public release).
+Battle af-m1-foundation done: PRs #10, #11, #12, #13, #14, #15
