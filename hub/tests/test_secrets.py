@@ -10,8 +10,13 @@ from aurafarm_hub.secrets import (
     ChainProvider,
     EnvProvider,
     FileProvider,
+    ScopedSecrets,
+    SecretAccessError,
+    SecretMissingError,
     SecretProvider,
+    redact,
 )
+from aurafarm_sdk.secrets import SecretReader
 
 
 class _StubProvider:
@@ -91,3 +96,50 @@ def test_providers_satisfy_the_protocol(tmp_path: Path) -> None:
         ChainProvider([EnvProvider({})]),
     ):
         assert isinstance(provider, SecretProvider)
+
+
+# --- scoped access and redaction -----------------------------------------
+
+
+def test_scoped_secrets_returns_an_allowed_value() -> None:
+    scoped = ScopedSecrets(_StubProvider({"api_key": "hunter2"}), {"api_key"}, "demo")
+
+    assert isinstance(scoped, SecretReader)
+    assert scoped.get("api_key") == "hunter2"
+
+
+def test_scoped_secrets_refuses_a_name_outside_the_manifest() -> None:
+    provider = _StubProvider({"api_key": "hunter2", "db_password": "swordfish"})
+    scoped = ScopedSecrets(provider, {"api_key"}, "demo")
+
+    with pytest.raises(SecretAccessError) as error:
+        scoped.get("db_password")
+
+    message = str(error.value)
+    assert "demo" in message
+    assert "db_password" in message
+    assert "swordfish" not in message
+
+
+def test_scoped_secrets_reports_a_missing_allowed_secret() -> None:
+    scoped = ScopedSecrets(_StubProvider({"api_key": "hunter2"}), {"api_key", "token"}, "demo")
+
+    with pytest.raises(SecretMissingError) as error:
+        scoped.get("token")
+
+    message = str(error.value)
+    assert "demo" in message
+    assert "token" in message
+    assert "hunter2" not in message
+
+
+def test_redact_replaces_long_values_and_leaves_short_ones() -> None:
+    text = "token=hunter2 key=abc code=xy; again hunter2"
+
+    assert redact(text, ["hunter2", "abc", "xy"]) == (
+        "token=[redacted] key=abc code=xy; again [redacted]"
+    )
+
+
+def test_redact_ignores_duplicates_and_empty_values() -> None:
+    assert redact("value=abcd", ["abcd", "abcd", ""]) == "value=[redacted]"

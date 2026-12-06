@@ -79,3 +79,40 @@ class ChainProvider:
             if value is not None:
                 return value
         return None
+
+
+class SecretAccessError(PermissionError):
+    """An adapter asked for a secret its manifest does not name."""
+
+
+class SecretMissingError(LookupError):
+    """An allowed secret is not configured."""
+
+
+class ScopedSecrets:
+    """Secret reader limited to the names one adapter's manifest declares."""
+
+    def __init__(self, provider: SecretProvider, allowed: set[str], adapter_id: str) -> None:
+        self._provider = provider
+        self._allowed = frozenset(allowed)
+        self._adapter_id = adapter_id
+
+    def get(self, name: str) -> str:
+        """Return the allowed secret ``name``, or raise without naming a value."""
+        if name not in self._allowed:
+            raise SecretAccessError(
+                f"adapter {self._adapter_id!r} is not allowed to read secret {name!r}"
+            )
+        value = self._provider.get(name)
+        if value is None:
+            raise SecretMissingError(
+                f"adapter {self._adapter_id!r}: secret {name!r} is not configured"
+            )
+        return value
+
+
+def redact(text: str, values: Iterable[str]) -> str:
+    """Replace every value of 4 or more characters in ``text`` with ``[redacted]``."""
+    for value in sorted({item for item in values if len(item) >= 4}, key=len, reverse=True):
+        text = text.replace(value, "[redacted]")
+    return text
