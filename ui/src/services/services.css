@@ -1,0 +1,170 @@
+/* Health badge: colour carries the status, the text always spells it out. */
+.health-badge {
+  display: inline-block;
+  padding: 0.1rem 0.55rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.health-badge[data-health='up'] {
+  color: var(--health-up);
+}
+
+.health-badge[data-health='degraded'] {
+  color: var(--health-degraded);
+}
+
+.health-badge[data-health='down'] {
+  color: var(--health-down);
+}
+
+.health-badge[data-health='unknown'] {
+  color: var(--health-unknown);
+}
+
+/* Services page states and summary */
+.services-page {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.services-state {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.services-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  color: var(--health-down);
+}
+
+.services-error-message {
+  margin: 0;
+}
+
+.services-error button {
+  padding: 0.3rem 0.8rem;
+  border: 1px solid currentColor;
+  border-radius: 0.35rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.services-summary {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.services-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.services-controls select {
+  padding: 0.2rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+}
+
+.service-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.service-group-title {
+  margin: 0 0 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.service-list {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Service card */
+.service-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--bg-raised);
+}
+
+.service-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+}
+
+.service-card-title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.service-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.service-card-field {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.service-card-field dt {
+  color: var(--text-muted);
+}
+
+.service-card-field dd {
+  margin: 0;
+}
+
+.service-card-reason,
+.service-card-detail {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.service-card-reason {
+  color: var(--health-degraded);
+}
+
+.service-card-detail {
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.service-card-open {
+  align-self: flex-start;
+  color: var(--health-up);
+  font-size: 0.9rem;
+}
