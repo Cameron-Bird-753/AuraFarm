@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "note": "Themed names per campaign kind (heraldry-spec.md sections 1-2). The planner picks or adapts one per campaign, battle and order and writes it to the plan; entries with {name} are planner patterns only. The app's fallback uses entries without {name}. Original names only: never a place, faction, unit or character from a real game or other work.",
+  "kinds": {
+    "feature": {
+      "campaign": ["The Painted Standards", "The Northern Reach", "The Glass Frontier", "The Ember Crown", "The Open Marches", "The Brass Horizon"],
+      "battle": ["March on {name}", "Siege of {name}", "Taking {name}", "The Long March", "The Banner Raising", "The Breach at Dawn", "The Field of Lances", "The Iron Advance"],
+      "order": ["Scout the Roads", "Raise the Standards", "Build the Siege Works", "Breach the Wall", "Take the Gate", "Hold the Line", "Plant the Banner", "Muster the Vanguard", "Bridge the River", "Light the Watchfires"]
+    },
+    "fix": {
+      "campaign": ["The Fallen Bastion", "The Broken Causeway", "The Lost Granary", "The Cracked Spire", "The Silent Mill", "The Drowned Gate"],
+      "battle": ["Recapture of {name}", "Retaking {name}", "The Return to {name}", "The Counter-March", "The Second Storming", "The Reclaiming", "The Bridge Retaken", "The Last Rampart"],
+      "order": ["Find the Breach", "Shore the Wall", "Reset the Gate", "Relight the Beacon", "Clear the Rubble", "Rehang the Doors", "Test the Ramparts", "Post the Sentries"]
+    },
+    "bug": {
+      "campaign": ["The Rot of Ashford Mill", "The Gnawing in the Cellars", "The Blight on the Barrows", "The Crawling Dark", "The Mire Pest", "The Hollow Fever"],
+      "battle": ["The Hunt for {name}", "Purge of {name}", "Smoking Out {name}", "The Witch Hunt", "The Night Hunt", "The Burning of the Nests", "The Long Purge", "The Cellar Sweep"],
+      "order": ["Track the Beast", "Lay the Trap", "Spring the Snare", "Burn the Nest", "Salt the Ground", "Seal the Burrows", "Count the Dead", "Post the Wardens"]
+    },
+    "chore": {
+      "campaign": ["The Outer Walls", "The Grey Watchposts", "The Supply Roads", "The Stone Cisterns", "The Low Towers", "The Old Moat"],
+      "battle": ["Fortifying {name}", "Shoring Up {name}", "The Wall Mending", "The Supply Run", "The Ditch Digging", "The Tower Raising", "The Gate Oiling", "The Store Count"],
+      "order": ["Haul the Stone", "Dig the Ditch", "Oil the Gates", "Stock the Stores", "Raise the Palisade", "Sharpen the Stakes", "Patch the Roof", "Sweep the Yard"]
+    },
+    "refactor": {
+      "campaign": ["The Lantern Ward", "The Copper Watch", "The Old Keep", "The Tangled Halls", "The Crooked Stair", "The Quiet Archive"],
+      "battle": ["Renovation of {name}", "Rebuilding {name}", "The Great Restacking", "The Hall Clearing", "The New Foundations", "The Stair Mending", "The Wing Rebuild", "The Beam Raising"],
+      "order": ["Survey the Halls", "Shift the Beams", "Clear the Rubble", "Re-lay the Stones", "Widen the Halls", "Paint the Banners", "Hang the New Doors", "Inspect the Keep"]
+    },
+    "docs": {
+      "campaign": ["The Hall of Records", "The Ink Vaults", "The Map Room", "The Long Ledger", "The Candle Library", "The Scribes' Tower"],
+      "battle": ["Scribing of {name}", "Charting {name}", "The Great Copying", "The Map Drawing", "The Ledger Count", "The Scroll Mending", "The Index Making", "The Seal Pressing"],
+      "order": ["Sharpen the Quills", "Draw the Map", "Copy the Scrolls", "Bind the Book", "Seal the Ledger", "Index the Shelves", "Check the Ink", "Shelve the Volumes"]
+    },
+    "campaign": {
+      "campaign": ["The First Muster", "The Standing Order", "The Border Watch", "The Common Cause", "The Old Accord", "The Plain Banner"],
+      "battle": ["The Muster", "The Field Day", "The Border Ride", "The Drill Yard", "The Roll Call", "The Short March"],
+      "order": ["Report In", "Take Position", "Hold Fast", "Carry the Word", "Stand Watch", "Break Camp"]
+    }
+  }
+}
