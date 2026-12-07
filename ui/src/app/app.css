@@ -57,6 +57,28 @@ body {
   letter-spacing: 0.02em;
 }
 
+.app-nav {
+  display: flex;
+  gap: 1rem;
+  font-size: 0.95rem;
+}
+
+.app-nav a {
+  padding-bottom: 0.15rem;
+  color: var(--text-muted);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+
+.app-nav a:hover {
+  color: var(--text);
+}
+
+.app-nav a[aria-current='page'] {
+  color: var(--text);
+  border-bottom-color: var(--health-up);
+}
+
 .hub-status {
   margin: 0;
   font-size: 0.9rem;

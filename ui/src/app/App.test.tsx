@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { ServiceSummary } from '../api/types'
+import type { ServiceDetail, ServiceSummary } from '../api/types'
 import { App } from './App'
 
 const HEALTH = { status: 'ok', version: '0.1.0', mode: 'demo', contract: 1 }
@@ -23,7 +24,7 @@ const SERVICES: ServiceSummary[] = [
   },
 ]
 
-/** A fetch stub that answers the hub and services endpoints; tests never touch the network. */
+/** A fetch stub that answers the hub, services and service detail endpoints. */
 function jsonResponse(body: unknown): Response {
   return {
     ok: true,
@@ -44,10 +45,20 @@ function stubApi(): void {
       if (path === '/api/services') {
         return jsonResponse(SERVICES)
       }
+      if (path === '/api/services/dns') {
+        return jsonResponse({ ...SERVICES[0], dependencies: [] } satisfies ServiceDetail)
+      }
+      if (path === '/api/topology') {
+        return jsonResponse({ nodes: [], edges: [] })
+      }
       throw new TypeError(`unexpected fetch: ${path}`)
     }),
   )
 }
+
+beforeEach(() => {
+  window.history.replaceState(null, '', '/')
+})
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -78,5 +89,65 @@ describe('App', () => {
 
     expect(await screen.findByText('Hub unreachable')).toBeDefined()
     expect(await screen.findByText('No services in the inventory')).toBeDefined()
+  })
+
+  it('shows the Topology page at #/topology', () => {
+    stubApi()
+    window.history.replaceState(null, '', '#/topology')
+
+    render(<App />)
+
+    expect(screen.getByRole('heading', { name: 'Topology' })).toBeDefined()
+    expect(screen.getByRole('link', { name: 'Topology' }).getAttribute('aria-current')).toBe('page')
+  })
+
+  it('shows the Discovery placeholder at #/discovery', () => {
+    stubApi()
+    window.history.replaceState(null, '', '#/discovery')
+
+    render(<App />)
+
+    expect(screen.getByRole('heading', { name: 'Discovery' })).toBeDefined()
+    expect(screen.getByRole('link', { name: 'Discovery' }).getAttribute('aria-current')).toBe('page')
+  })
+
+  it('shows the Services page for an unknown hash and marks it current', async () => {
+    stubApi()
+    window.history.replaceState(null, '', '#/not-a-page')
+
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: 'Services' })).toBeDefined()
+    expect(screen.getByRole('link', { name: 'Services' }).getAttribute('aria-current')).toBe('page')
+    expect(screen.getByRole('link', { name: 'Topology' }).getAttribute('aria-current')).toBeNull()
+  })
+
+  it('switches pages when a nav link is clicked', async () => {
+    const user = userEvent.setup()
+    stubApi()
+
+    render(<App />)
+
+    await user.click(screen.getByRole('link', { name: 'Topology' }))
+    expect(await screen.findByRole('heading', { name: 'Topology' })).toBeDefined()
+    expect(window.location.hash).toBe('#/topology')
+
+    await user.click(screen.getByRole('link', { name: 'Discovery' }))
+    expect(await screen.findByRole('heading', { name: 'Discovery' })).toBeDefined()
+
+    await user.click(screen.getByRole('link', { name: 'Services' }))
+    expect(await screen.findByRole('heading', { name: 'Services' })).toBeDefined()
+    expect(await screen.findByText('DNS')).toBeDefined()
+  })
+
+  it('opens the service detail panel for #/service/dns', async () => {
+    stubApi()
+    window.history.replaceState(null, '', '#/service/dns')
+
+    render(<App />)
+
+    expect(await screen.findByText('No dependencies recorded')).toBeDefined()
+    expect(screen.getAllByText('DNS').length).toBeGreaterThan(0)
+    expect(screen.getByRole('link', { name: 'Services' }).getAttribute('aria-current')).toBe('page')
   })
 })
