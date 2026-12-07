@@ -3,10 +3,19 @@
 from __future__ import annotations
 
 import ssl
+from datetime import UTC, datetime
 
 import httpx
 import pytest
-from aurafarm_sdk.http import HttpConfig, make_client, ssl_context
+from aurafarm_sdk.http import (
+    AdapterHttpError,
+    HttpConfig,
+    get_json,
+    health_from_error,
+    make_client,
+    ssl_context,
+)
+from aurafarm_sdk.models import ErrorCode, HealthStatus
 
 BASE = {"http": {"base_url": "https://lab.example"}}
 
@@ -122,3 +131,139 @@ def test_make_client_verifies_tls_and_does_not_follow_redirects(monkeypatch) -> 
     assert captured["base_url"] == "https://lab.example"
     assert captured["timeout"] == 10.0
     assert captured["headers"] == {"X-Test": "1"}
+
+
+def mock_client(handler, *, headers: dict[str, str] | None = None) -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        base_url="https://lab.example",
+        headers=headers,
+        transport=httpx.MockTransport(handler),
+    )
+
+
+async def test_get_json_returns_the_parsed_body() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        assert request.url.path == "/api/status"
+        return httpx.Response(200, json={"status": "ok"})
+
+    async with mock_client(handler) as client:
+        assert await get_json(client, "/api/status") == {"status": "ok"}
+
+
+async def test_connect_error_maps_to_unreachable() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connection refused")
+
+    async with mock_client(handler) as client:
+        with pytest.raises(AdapterHttpError) as excinfo:
+            await get_json(client, "/api/status")
+
+    assert excinfo.value.code == ErrorCode.UNREACHABLE
+    assert excinfo.value.detail == "ConnectError"
+
+
+async def test_timeout_maps_to_timeout() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("too slow")
+
+    async with mock_client(handler) as client:
+        with pytest.raises(AdapterHttpError) as excinfo:
+            await get_json(client, "/api/status")
+
+    assert excinfo.value.code == ErrorCode.TIMEOUT
+    assert excinfo.value.detail == "ReadTimeout"
+
+
+@pytest.mark.parametrize("status", [401, 403])
+async def test_auth_failures_map_to_auth_failed(status: int) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(status)
+
+    async with mock_client(handler) as client:
+        with pytest.raises(AdapterHttpError) as excinfo:
+            await get_json(client, "/api/status")
+
+    assert excinfo.value.code == ErrorCode.AUTH_FAILED
+    assert excinfo.value.detail == f"HTTP {status}"
+
+
+async def test_rate_limit_maps_to_rate_limited() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(429)
+
+    async with mock_client(handler) as client:
+        with pytest.raises(AdapterHttpError) as excinfo:
+            await get_json(client, "/api/status")
+
+    assert excinfo.value.code == ErrorCode.RATE_LIMITED
+    assert excinfo.value.detail == "HTTP 429"
+
+
+async def test_server_error_maps_to_degraded_with_status() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500, text="ignored body")
+
+    async with mock_client(handler) as client:
+        with pytest.raises(AdapterHttpError) as excinfo:
+            await get_json(client, "/api/status")
+
+    assert excinfo.value.code == ErrorCode.DEGRADED
+    assert excinfo.value.detail == "HTTP 500"
+
+
+async def test_non_json_body_maps_to_degraded_invalid_json() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text="<html>not json</html>")
+
+    async with mock_client(handler) as client:
+        with pytest.raises(AdapterHttpError) as excinfo:
+            await get_json(client, "/api/status")
+
+    assert excinfo.value.code == ErrorCode.DEGRADED
+    assert excinfo.value.detail == "invalid JSON"
+
+
+async def test_token_in_header_and_query_never_appears_in_the_error() -> None:
+    token = "s3cr3t-token-value"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["Authorization"] == f"Bearer {token}"
+        assert request.url.params["token"] == token
+        return httpx.Response(500, text=f"the token was {token}")
+
+    async with mock_client(handler, headers={"Authorization": f"Bearer {token}"}) as client:
+        with pytest.raises(AdapterHttpError) as excinfo:
+            await get_json(client, "/api/status", params={"token": token})
+
+    err = excinfo.value
+    assert err.detail == "HTTP 500"
+    assert token not in err.detail
+    assert token not in str(err)
+    assert "Authorization" not in str(err)
+
+
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [
+        (ErrorCode.UNREACHABLE, HealthStatus.DOWN),
+        (ErrorCode.TIMEOUT, HealthStatus.DOWN),
+        (ErrorCode.AUTH_FAILED, HealthStatus.DOWN),
+        (ErrorCode.RATE_LIMITED, HealthStatus.DEGRADED),
+        (ErrorCode.DEGRADED, HealthStatus.DEGRADED),
+        (ErrorCode.UNSUPPORTED_VERSION, HealthStatus.DEGRADED),
+    ],
+)
+def test_health_from_error_maps_the_code_to_a_status(
+    code: ErrorCode, expected: HealthStatus
+) -> None:
+    before = datetime.now(UTC)
+
+    health = health_from_error(AdapterHttpError(code, "some detail"))
+
+    after = datetime.now(UTC)
+    assert health.status == expected
+    assert health.reason == code
+    assert health.detail == "some detail"
+    assert health.checked_at.tzinfo == UTC
+    assert before <= health.checked_at <= after

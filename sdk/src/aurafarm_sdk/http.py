@@ -10,11 +10,14 @@ from __future__ import annotations
 
 import ssl
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from .models import ErrorCode, Health, HealthStatus
 
 
 class HttpConfig(BaseModel):
@@ -36,14 +39,12 @@ class HttpConfig(BaseModel):
 
     @model_validator(mode="after")
     def _https_unless_allowed(self) -> HttpConfig:
-        if self.base_url.startswith("https://"):
-            return self
+        if not self.base_url.startswith(("https://", "http://")):
+            raise ValueError("base_url must start with 'https://' or 'http://'")
         if self.base_url.startswith("http://") and not self.allow_http:
             raise ValueError(
                 "base_url must start with 'https://' (set allow_http: true for plain http)"
             )
-        if not self.base_url.startswith(("https://", "http://")):
-            raise ValueError("base_url must start with 'https://' or 'http://'")
         return self
 
     @classmethod
@@ -82,4 +83,59 @@ def make_client(
         follow_redirects=False,
         verify=ssl_context(cfg),
         transport=transport,
+    )
+
+
+class AdapterHttpError(Exception):
+    """An adapter HTTP failure carrying a contract error code.
+
+    ``detail`` is short and safe to show: an exception class name, an HTTP
+    status or ``invalid JSON`` - never a URL query string, header value or
+    response body, so a token can not leak through an error.
+    """
+
+    def __init__(self, code: ErrorCode, detail: str) -> None:
+        self.code = code
+        self.detail = detail
+        super().__init__(f"{code.value}: {detail}")
+
+
+async def get_json(
+    client: httpx.AsyncClient,
+    path: str,
+    *,
+    params: Mapping[str, str] | None = None,
+) -> Any:
+    """GET ``path`` and return its JSON body, mapping failures to error codes."""
+    try:
+        response = await client.get(path, params=params)
+    except httpx.TimeoutException as exc:
+        raise AdapterHttpError(ErrorCode.TIMEOUT, type(exc).__name__) from None
+    except httpx.TransportError as exc:
+        raise AdapterHttpError(ErrorCode.UNREACHABLE, type(exc).__name__) from None
+
+    status = response.status_code
+    if status in (401, 403):
+        raise AdapterHttpError(ErrorCode.AUTH_FAILED, f"HTTP {status}")
+    if status == 429:
+        raise AdapterHttpError(ErrorCode.RATE_LIMITED, f"HTTP {status}")
+    if not 200 <= status < 300:
+        raise AdapterHttpError(ErrorCode.DEGRADED, f"HTTP {status}")
+    try:
+        return response.json()
+    except ValueError:
+        raise AdapterHttpError(ErrorCode.DEGRADED, "invalid JSON") from None
+
+
+#: Codes that mean the instance can not be used at all right now.
+_DOWN_CODES = frozenset({ErrorCode.UNREACHABLE, ErrorCode.TIMEOUT, ErrorCode.AUTH_FAILED})
+
+
+def health_from_error(err: AdapterHttpError) -> Health:
+    """Return a health report for ``err``: ``down`` for access/transport failures."""
+    return Health(
+        status=HealthStatus.DOWN if err.code in _DOWN_CODES else HealthStatus.DEGRADED,
+        reason=err.code,
+        detail=err.detail,
+        checked_at=datetime.now(UTC),
     )
