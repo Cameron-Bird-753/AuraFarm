@@ -25,3 +25,4 @@ Decisions made in this phase: `docs/decisions/sqlite-first.md`
 Open questions: real adapters (Proxmox x2, OPNsense, TrueNAS, Home Assistant) need read-only API tokens and fixtures recorded from the owner's lab; MCP server needs the MCP SDK approved first.
 Battle af-m3-store done: PRs #29, #30, #31
 Battle af-m4-views done: PRs #37, #38, #39
+Battle af-m5-live done: PRs #45, #46, #47
