@@ -39,6 +39,7 @@ from aurafarm_hub.secrets import (
     SecretProvider,
     redact,
 )
+from aurafarm_hub.store import Store
 
 #: Name of the instances file inside the inventory directory.
 INSTANCES_FILE = "instances.yaml"
@@ -133,6 +134,7 @@ class Registry:
         self._timeout = timeout
         self._adapters: dict[str, Adapter] = {}
         self._health_cache: dict[str, tuple[float, Health]] = {}
+        self._store: Store | None = None
         self._secret_values = _TrackingProvider(
             ChainProvider([EnvProvider(), FileProvider(settings.secrets_dir)])
         )
@@ -146,6 +148,14 @@ class Registry:
     def redact(self, text: str) -> str:
         """Hide every secret value the hub has read from ``text``."""
         return redact(text, self._secret_values.values)
+
+    def attach_store(self, store: Store) -> None:
+        """Record every fresh health check in ``store`` from now on."""
+        self._store = store
+
+    def detach_store(self) -> None:
+        """Stop recording health checks (the lifespan calls this before ``close``)."""
+        self._store = None
 
     def _load(self, settings: Settings) -> None:
         """Load every adapter folder once, then create one object per instance."""
@@ -185,12 +195,27 @@ class Registry:
                 checked_at=datetime.now(UTC),
             )
 
-    async def health(self, key: str) -> Health:
-        """Return the health of ``key``, reusing a cached result within ``max_age``."""
-        now = monotonic()
-        cached = self._health_cache.get(key)
-        if cached is not None and now - cached[0] < self._max_age:
-            return cached[1]
+    async def health(self, key: str, *, refresh: bool = False) -> Health:
+        """Return the health of ``key``, reusing a cached result within ``max_age``.
+
+        ``refresh=True`` skips the cache, so the poller still checks instances
+        even when ``max_age`` is longer than the poll interval.
+        """
+        if not refresh:
+            now = monotonic()
+            cached = self._health_cache.get(key)
+            if cached is not None and now - cached[0] < self._max_age:
+                return cached[1]
         health = await self._check(self._adapter(key))
         self._health_cache[key] = (monotonic(), health)
+        self._record_health(key, health)
         return health
+
+    def _record_health(self, key: str, health: Health) -> None:
+        """Store a fresh check, redacting ``detail`` the same way the API does."""
+        store = self._store
+        if store is None:
+            return
+        if health.detail is not None:
+            health = health.model_copy(update={"detail": self.redact(health.detail)})
+        store.record_health(key, health)

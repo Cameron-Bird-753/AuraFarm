@@ -22,14 +22,31 @@ from importlib.resources import files
 from importlib.resources.abc import Traversable
 from pathlib import Path
 
+from aurafarm_sdk.models import ErrorCode, Health, HealthStatus
+from pydantic import BaseModel, ConfigDict
+
 #: Accepted migration file names: four digits, underscore, lower-case name.
 MIGRATION_NAME_RE = re.compile(r"^(\d{4})_[a-z0-9_]+\.sql$")
+
+#: Most health events kept per instance; older events are dropped after an insert.
+HISTORY_LIMIT = 500
 
 _MEMORY_PATH = ":memory:"
 
 
 class StoreError(RuntimeError):
     """The store could not be opened, migrated or queried."""
+
+
+class HealthEvent(BaseModel):
+    """One recorded change of an instance's health."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: HealthStatus
+    reason: ErrorCode | None = None
+    detail: str | None = None
+    checked_at: datetime
 
 
 def _split_statements(sql: str, *, source: str) -> list[str]:
@@ -139,6 +156,80 @@ class Store:
             self._ensure_open()
             return self._stored_version()
 
+    def latest_health(self, instance_key: str) -> Health | None:
+        """Return the most recently recorded health of ``instance_key``, if any."""
+        with self._lock:
+            self._ensure_open()
+            row = self._connection.execute(
+                "SELECT status, reason, detail, checked_at FROM health_latest WHERE instance = ?",
+                (instance_key,),
+            ).fetchone()
+        if row is None:
+            return None
+        return _health_from_row(row)
+
+    def health_history(self, instance_key: str, limit: int) -> list[HealthEvent]:
+        """Return the newest ``limit`` events of ``instance_key``, newest first."""
+        with self._lock:
+            self._ensure_open()
+            rows = self._connection.execute(
+                "SELECT status, reason, detail, checked_at FROM health_events "
+                "WHERE instance = ? ORDER BY id DESC LIMIT ?",
+                (instance_key, limit),
+            ).fetchall()
+        return [_event_from_row(row) for row in rows]
+
+    def record_health(self, instance_key: str, health: Health) -> None:
+        """Upsert the latest health and append an event when status or reason changed.
+
+        The first check of an instance always appends an event. After an append
+        the instance keeps at most :data:`HISTORY_LIMIT` events (oldest dropped).
+        """
+        status = health.status.value
+        reason = health.reason.value if health.reason is not None else None
+        checked_at = health.checked_at.isoformat()
+        with self._lock:
+            self._ensure_open()
+            try:
+                self._connection.execute("BEGIN")
+                self._connection.execute(
+                    "INSERT INTO health_latest (instance, status, reason, detail, checked_at) "
+                    "VALUES (?, ?, ?, ?, ?) "
+                    "ON CONFLICT(instance) DO UPDATE SET "
+                    "status = excluded.status, reason = excluded.reason, "
+                    "detail = excluded.detail, checked_at = excluded.checked_at",
+                    (instance_key, status, reason, health.detail, checked_at),
+                )
+                if self._event_changed(instance_key, status, reason):
+                    self._connection.execute(
+                        "INSERT INTO health_events "
+                        "(instance, status, reason, detail, checked_at) VALUES (?, ?, ?, ?, ?)",
+                        (instance_key, status, reason, health.detail, checked_at),
+                    )
+                    self._trim_events(instance_key)
+                self._connection.execute("COMMIT")
+            except sqlite3.Error as exc:
+                self._connection.execute("ROLLBACK")
+                raise StoreError(f"cannot record health for {instance_key!r}: {exc}") from exc
+
+    def _event_changed(self, instance_key: str, status: str, reason: str | None) -> bool:
+        """Whether ``status``/``reason`` differ from the instance's newest event."""
+        row = self._connection.execute(
+            "SELECT status, reason FROM health_events WHERE instance = ? ORDER BY id DESC LIMIT 1",
+            (instance_key,),
+        ).fetchone()
+        if row is None:
+            return True
+        return row[0] != status or row[1] != reason
+
+    def _trim_events(self, instance_key: str) -> None:
+        """Drop the oldest events beyond :data:`HISTORY_LIMIT` for ``instance_key``."""
+        self._connection.execute(
+            "DELETE FROM health_events WHERE instance = ? AND id NOT IN "
+            "(SELECT id FROM health_events WHERE instance = ? ORDER BY id DESC LIMIT ?)",
+            (instance_key, instance_key, HISTORY_LIMIT),
+        )
+
     def _ensure_open(self) -> None:
         if self._closed:
             raise StoreError("store is closed")
@@ -201,3 +292,25 @@ class Store:
             except sqlite3.Error as exc:
                 self._connection.execute("ROLLBACK")
                 raise StoreError(f"migration {name!r} failed: {exc}") from exc
+
+
+def _event_from_row(row: tuple[object, ...]) -> HealthEvent:
+    """Build a :class:`HealthEvent` from a ``(status, reason, detail, checked_at)`` row."""
+    status, reason, detail, checked_at = row
+    return HealthEvent(
+        status=HealthStatus(str(status)),
+        reason=ErrorCode(str(reason)) if reason is not None else None,
+        detail=str(detail) if detail is not None else None,
+        checked_at=datetime.fromisoformat(str(checked_at)),
+    )
+
+
+def _health_from_row(row: tuple[object, ...]) -> Health:
+    """Build a :class:`Health` from a ``(status, reason, detail, checked_at)`` row."""
+    event = _event_from_row(row)
+    return Health(
+        status=event.status,
+        reason=event.reason,
+        detail=event.detail,
+        checked_at=event.checked_at,
+    )

@@ -43,3 +43,28 @@ def test_lifespan_opens_the_store_and_closes_it_afterwards(tmp_path: Path) -> No
     assert opened.closed is True
     with pytest.raises(StoreError, match="closed"):
         opened.schema_version()
+
+
+def test_lifespan_attaches_the_store_and_starts_the_poller(tmp_path: Path) -> None:
+    app = create_app(_settings(tmp_path))
+
+    with TestClient(app):
+        store = app.state.store
+        assert store is not None
+        assert app.state.registry._store is store
+        assert app.state.poller is not None
+        assert app.state.poller.running is True
+
+    assert app.state.registry._store is None
+    assert app.state.poller is None
+
+
+def test_poll_seconds_zero_starts_no_poller(tmp_path: Path) -> None:
+    app = create_app(Settings(data_dir=tmp_path / "data", poll_seconds=0))
+
+    with TestClient(app) as client:
+        assert app.state.poller is None
+        assert app.state.registry._store is app.state.store
+        assert client.get("/api/health").status_code == 200
+
+    assert app.state.registry._store is None

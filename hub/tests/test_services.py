@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import shutil
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import yaml
 from aurafarm_hub.app import create_app
 from aurafarm_hub.config import Settings, load_settings
+from aurafarm_sdk.models import ErrorCode, Health, HealthStatus
 from fastapi.testclient import TestClient
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -89,3 +91,95 @@ def test_unknown_service_returns_exact_404_body() -> None:
 
     assert response.status_code == 404
     assert response.json() == {"detail": "unknown service"}
+
+
+# --- history --------------------------------------------------------------
+
+
+def _history_settings(tmp_path: Path, inventory_dir: Path = DEMO_INVENTORY) -> Settings:
+    return Settings(
+        inventory_dir=inventory_dir,
+        data_dir=tmp_path / "data",
+        poll_seconds=0,
+    )
+
+
+def test_history_returns_events_newest_first_and_honours_limit(tmp_path: Path) -> None:
+    app = create_app(_history_settings(tmp_path))
+    base = datetime(2026, 1, 1, tzinfo=UTC)
+
+    with TestClient(app) as client:
+        store = app.state.store
+        assert store is not None
+        store.record_health("demo:pve2", Health(status=HealthStatus.UP, checked_at=base))
+        store.record_health(
+            "demo:pve2",
+            Health(
+                status=HealthStatus.DOWN,
+                reason=ErrorCode.UNREACHABLE,
+                detail="connection refused",
+                checked_at=base + timedelta(seconds=1),
+            ),
+        )
+
+        response = client.get("/api/services/media/history")
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["service"] == "media"
+        assert body["instance"] == "demo:pve2"
+        assert [event["status"] for event in body["events"]] == ["down", "up"]
+        assert set(body["events"][0]) == {"status", "reason", "detail", "checked_at"}
+        assert body["events"][0]["reason"] == "unreachable"
+        assert body["events"][0]["detail"] == "connection refused"
+
+        limited = client.get("/api/services/media/history", params={"limit": 1}).json()
+        assert [event["status"] for event in limited["events"]] == ["down"]
+
+
+def test_history_limit_outside_the_range_is_422(tmp_path: Path) -> None:
+    app = create_app(_history_settings(tmp_path))
+
+    with TestClient(app) as client:
+        for limit in (0, 501):
+            response = client.get("/api/services/media/history", params={"limit": limit})
+            assert response.status_code == 422
+
+
+def test_history_unknown_service_returns_exact_404_body(tmp_path: Path) -> None:
+    app = create_app(_history_settings(tmp_path))
+
+    with TestClient(app) as client:
+        response = client.get("/api/services/ghost/history")
+
+        assert response.status_code == 404
+        assert response.json() == {"detail": "unknown service"}
+
+
+def test_history_for_service_without_entity_is_empty(tmp_path: Path) -> None:
+    inventory_dir = tmp_path / "inventory"
+    inventory_dir.mkdir()
+    for name in ("vlans.yaml", "hosts.yaml", "services.yaml", "instances.yaml"):
+        shutil.copy(DEMO_INVENTORY / name, inventory_dir / name)
+    services: list[dict[str, Any]] = yaml.safe_load(
+        (inventory_dir / "services.yaml").read_text(encoding="utf-8")
+    )
+    services.append({"id": "notes", "name": "Notes", "host": "pve1", "category": "docs"})
+    (inventory_dir / "services.yaml").write_text(yaml.safe_dump(services), encoding="utf-8")
+    app = create_app(_history_settings(tmp_path, inventory_dir))
+
+    with TestClient(app) as client:
+        response = client.get("/api/services/notes/history")
+
+        assert response.status_code == 200
+        assert response.json() == {"service": "notes", "instance": None, "events": []}
+
+
+def test_history_without_open_store_is_503(tmp_path: Path) -> None:
+    app = create_app(_history_settings(tmp_path))
+    client = TestClient(app)
+
+    response = client.get("/api/services/media/history")
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "store not open"}
