@@ -4,10 +4,27 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import closing
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from aurafarm_hub.store import Store, StoreError
+from aurafarm_sdk.models import ErrorCode, Health, HealthStatus
+
+
+def _health(
+    *,
+    status: HealthStatus = HealthStatus.UP,
+    reason: ErrorCode | None = None,
+    detail: str | None = None,
+    checked_at: datetime | None = None,
+) -> Health:
+    return Health(
+        status=status,
+        reason=reason,
+        detail=detail,
+        checked_at=checked_at if checked_at is not None else datetime.now(UTC),
+    )
 
 
 def _query(db_path: Path, sql: str, params: tuple[object, ...] = ()) -> list[tuple[object, ...]]:
@@ -168,3 +185,114 @@ def test_closed_store_refuses_queries() -> None:
     with pytest.raises(StoreError, match="closed"):
         store.schema_version()
     store.close()
+
+
+# --- health history -------------------------------------------------------
+
+
+def test_record_health_inserts_the_first_event_and_latest() -> None:
+    store = Store.open(":memory:")
+    try:
+        health = _health()
+        store.record_health("demo:pve1", health)
+
+        events = store.health_history("demo:pve1", 10)
+        assert len(events) == 1
+        assert events[0].status is HealthStatus.UP
+        assert events[0].checked_at == health.checked_at
+        assert store.latest_health("demo:pve1") == health
+    finally:
+        store.close()
+
+
+def test_same_status_and_reason_updates_latest_only() -> None:
+    store = Store.open(":memory:")
+    try:
+        first = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+        second = first + timedelta(seconds=5)
+        store.record_health("demo:pve1", _health(detail="one", checked_at=first))
+        store.record_health("demo:pve1", _health(detail="two", checked_at=second))
+
+        events = store.health_history("demo:pve1", 10)
+        assert len(events) == 1
+        assert events[0].checked_at == first
+        latest = store.latest_health("demo:pve1")
+        assert latest is not None
+        assert latest.checked_at == second
+        assert latest.detail == "two"
+    finally:
+        store.close()
+
+
+def test_status_or_reason_change_inserts_an_event() -> None:
+    store = Store.open(":memory:")
+    try:
+        base = datetime(2026, 1, 1, tzinfo=UTC)
+        store.record_health("demo:pve1", _health(checked_at=base))
+        store.record_health(
+            "demo:pve1",
+            _health(
+                status=HealthStatus.DOWN,
+                reason=ErrorCode.UNREACHABLE,
+                checked_at=base + timedelta(seconds=1),
+            ),
+        )
+        store.record_health(
+            "demo:pve1",
+            _health(
+                status=HealthStatus.DOWN,
+                reason=ErrorCode.TIMEOUT,
+                checked_at=base + timedelta(seconds=2),
+            ),
+        )
+        store.record_health("demo:pve1", _health(checked_at=base + timedelta(seconds=3)))
+
+        events = store.health_history("demo:pve1", 10)
+        assert [event.status for event in events] == [
+            HealthStatus.UP,
+            HealthStatus.DOWN,
+            HealthStatus.DOWN,
+            HealthStatus.UP,
+        ]
+        assert [event.reason for event in events] == [
+            None,
+            ErrorCode.TIMEOUT,
+            ErrorCode.UNREACHABLE,
+            None,
+        ]
+    finally:
+        store.close()
+
+
+def test_five_hundred_and_first_event_drops_the_oldest() -> None:
+    store = Store.open(":memory:")
+    try:
+        base = datetime(2026, 1, 1, tzinfo=UTC)
+        store.record_health("demo:pve1", _health(checked_at=base))
+        for index in range(1, 501):
+            status = HealthStatus.DOWN if index % 2 else HealthStatus.UP
+            reason = ErrorCode.UNREACHABLE if status is HealthStatus.DOWN else None
+            store.record_health(
+                "demo:pve1",
+                _health(
+                    status=status,
+                    reason=reason,
+                    checked_at=base + timedelta(seconds=index),
+                ),
+            )
+
+        events = store.health_history("demo:pve1", 1000)
+        assert len(events) == 500
+        assert events[0].checked_at == base + timedelta(seconds=500)
+        assert events[-1].checked_at == base + timedelta(seconds=1)
+    finally:
+        store.close()
+
+
+def test_health_history_is_empty_without_events() -> None:
+    store = Store.open(":memory:")
+    try:
+        assert store.health_history("demo:ghost", 10) == []
+        assert store.latest_health("demo:ghost") is None
+    finally:
+        store.close()

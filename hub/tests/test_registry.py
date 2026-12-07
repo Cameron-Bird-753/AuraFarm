@@ -13,6 +13,7 @@ import pytest
 from aurafarm_hub.config import Settings, load_settings
 from aurafarm_hub.registry import Registry, instance_key, load_instances
 from aurafarm_hub.secrets import ScopedSecrets, SecretAccessError
+from aurafarm_hub.store import Store
 from aurafarm_sdk.loader import load_manifest
 from aurafarm_sdk.models import ErrorCode, Health, HealthStatus
 
@@ -68,6 +69,25 @@ class _RaisingAdapter:
 
     async def health(self) -> Health:
         raise RuntimeError("secret: api_key is hunter2")
+
+
+class _LeakingAdapter:
+    """Adapter stub that puts a configured secret into its health detail."""
+
+    adapter_id = "demo"
+
+    def __init__(self, instance: str, config: Mapping[str, Any], secrets: Any) -> None:
+        self.instance = instance
+        self._secrets = secrets
+
+    async def health(self) -> Health:
+        marker = self._secrets.get("api_key")
+        return Health(
+            status=HealthStatus.DOWN,
+            reason=ErrorCode.DEGRADED,
+            detail=f"pool tank: token {marker} rejected",
+            checked_at=datetime.now(UTC),
+        )
 
 
 # --- instances ------------------------------------------------------------
@@ -201,3 +221,88 @@ async def test_raising_adapter_returns_unreachable_without_message(
     assert health.reason is ErrorCode.UNREACHABLE
     assert health.detail == "RuntimeError"
     assert "hunter2" not in health.model_dump_json()
+
+
+# --- health recording -----------------------------------------------------
+
+
+async def test_fresh_check_is_recorded_in_the_attached_store(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _use_stub(monkeypatch, _CountingAdapter)
+    registry = Registry(_settings())
+    store = Store.open(":memory:")
+    try:
+        registry.attach_store(store)
+
+        health = await registry.health(instance_key("demo", "pve1"))
+
+        assert store.latest_health("demo:pve1") == health
+        events = store.health_history("demo:pve1", 10)
+        assert len(events) == 1
+        assert events[0].status is HealthStatus.UP
+    finally:
+        store.close()
+
+
+async def test_cache_hit_records_no_event(monkeypatch: pytest.MonkeyPatch) -> None:
+    _use_stub(monkeypatch, _CountingAdapter)
+    registry = Registry(_settings())
+    store = Store.open(":memory:")
+    key = instance_key("demo", "pve1")
+    try:
+        registry.attach_store(store)
+        adapter = registry.instances[key]
+
+        await registry.health(key)
+        await registry.health(key)
+
+        assert adapter.calls == 1
+        assert len(store.health_history(key, 10)) == 1
+    finally:
+        store.close()
+
+
+async def test_recorded_detail_is_redacted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    marker = "s3cr3t-marker-value"
+    monkeypatch.setenv("AURAFARM_SECRET_API_KEY", marker)
+    _use_stub(monkeypatch, _LeakingAdapter)
+    registry = Registry(_settings())
+    key = instance_key("demo", "pve1")
+    store = Store.open(":memory:")
+    try:
+        adapter = registry.instances[key]
+        assert adapter._secrets.get("api_key") == marker
+        registry.attach_store(store)
+
+        await registry.health(key)
+
+        event = store.health_history(key, 10)[0]
+        assert event.detail is not None
+        assert marker not in event.detail
+        assert "[redacted]" in event.detail
+        latest = store.latest_health(key)
+        assert latest is not None
+        assert latest.detail is not None
+        assert marker not in latest.detail
+    finally:
+        store.close()
+
+
+async def test_detached_store_records_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    _use_stub(monkeypatch, _CountingAdapter)
+    registry = Registry(_settings(), max_age=0)
+    store = Store.open(":memory:")
+    key = instance_key("demo", "pve1")
+    try:
+        registry.attach_store(store)
+        await registry.health(key)
+        registry.detach_store()
+
+        await registry.health(key)
+
+        assert len(store.health_history(key, 10)) == 1
+    finally:
+        store.close()
