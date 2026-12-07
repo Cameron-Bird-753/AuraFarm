@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { getJson } from '../api/client'
 import type { HubHealth } from '../api/types'
 import { ServicesPage } from '../services/ServicesPage'
+import { TopologyPage } from '../topology/TopologyPage'
 import { useHashRoute, type HashRoute } from './useHashRoute'
 import './app.css'
 
@@ -42,7 +43,7 @@ function Page({ route }: { route: HashRoute }) {
       return (
         <>
           <h2>Topology</h2>
-          <p className="page-placeholder">The topology map will be drawn here.</p>
+          <TopologyPage />
         </>
       )
     case 'discovery':

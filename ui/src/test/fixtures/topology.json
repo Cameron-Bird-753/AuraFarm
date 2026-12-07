@@ -1,0 +1,40 @@
+{
+  "nodes": [
+    { "id": "vlan:users", "kind": "vlan", "label": "Users", "status": "unknown" },
+    { "id": "vlan:services", "kind": "vlan", "label": "Services", "status": "unknown" },
+    { "id": "vlan:guests", "kind": "vlan", "label": "Guests", "status": "unknown" },
+    { "id": "host:pve1", "kind": "host", "label": "pve1", "status": "up" },
+    { "id": "host:pve2", "kind": "host", "label": "pve2", "status": "up" },
+    { "id": "host:opnsense", "kind": "host", "label": "opnsense", "status": "unknown" },
+    { "id": "host:truenas", "kind": "host", "label": "truenas", "status": "degraded" },
+    { "id": "host:homeassistant", "kind": "host", "label": "homeassistant", "status": "down" },
+    { "id": "service:dns", "kind": "service", "label": "DNS", "status": "up" },
+    { "id": "service:media", "kind": "service", "label": "Media server", "status": "up" },
+    { "id": "service:media-share", "kind": "service", "label": "Media share", "status": "degraded" },
+    { "id": "service:storage", "kind": "service", "label": "Storage", "status": "up" },
+    { "id": "service:docs", "kind": "service", "label": "Docs", "status": "up" },
+    { "id": "service:home", "kind": "service", "label": "Home automation", "status": "down" },
+    { "id": "service:firewall", "kind": "service", "label": "Firewall", "status": "up" }
+  ],
+  "edges": [
+    { "source": "host:pve1", "target": "vlan:users", "kind": "in_vlan" },
+    { "source": "host:pve2", "target": "vlan:users", "kind": "in_vlan" },
+    { "source": "host:opnsense", "target": "vlan:users", "kind": "in_vlan" },
+    { "source": "host:opnsense", "target": "vlan:services", "kind": "in_vlan" },
+    { "source": "host:opnsense", "target": "vlan:guests", "kind": "in_vlan" },
+    { "source": "host:truenas", "target": "vlan:services", "kind": "in_vlan" },
+    { "source": "host:homeassistant", "target": "vlan:guests", "kind": "in_vlan" },
+    { "source": "service:dns", "target": "host:pve1", "kind": "runs_on" },
+    { "source": "service:media", "target": "host:pve2", "kind": "runs_on" },
+    { "source": "service:media-share", "target": "host:truenas", "kind": "runs_on" },
+    { "source": "service:storage", "target": "host:truenas", "kind": "runs_on" },
+    { "source": "service:docs", "target": "host:pve2", "kind": "runs_on" },
+    { "source": "service:home", "target": "host:homeassistant", "kind": "runs_on" },
+    { "source": "service:firewall", "target": "host:opnsense", "kind": "runs_on" },
+    { "source": "service:media", "target": "service:media-share", "kind": "depends_on" },
+    { "source": "service:media-share", "target": "service:storage", "kind": "depends_on" },
+    { "source": "service:media-share", "target": "service:dns", "kind": "depends_on" },
+    { "source": "service:docs", "target": "service:dns", "kind": "depends_on" },
+    { "source": "service:home", "target": "service:dns", "kind": "depends_on" }
+  ]
+}

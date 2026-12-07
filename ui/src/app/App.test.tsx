@@ -48,6 +48,9 @@ function stubApi(): void {
       if (path === '/api/services/dns') {
         return jsonResponse({ ...SERVICES[0], dependencies: [] } satisfies ServiceDetail)
       }
+      if (path === '/api/topology') {
+        return jsonResponse({ nodes: [], edges: [] })
+      }
       throw new TypeError(`unexpected fetch: ${path}`)
     }),
   )

@@ -1,0 +1,129 @@
+/* Topology map: health as fill colour, plus a text list for the same data. */
+.topology-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.topology-map {
+  padding: 0.5rem;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--bg-raised);
+}
+
+.topology-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.topology-edge {
+  stroke: var(--text-muted);
+  stroke-width: 1.5;
+}
+
+.topology-edge-depends_on {
+  stroke-dasharray: 6 4;
+}
+
+.topology-edge-runs_on {
+  stroke: var(--border);
+}
+
+.topology-node rect {
+  fill: var(--health-unknown);
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.topology-node[data-health='up'] rect {
+  fill: var(--health-up);
+}
+
+.topology-node[data-health='degraded'] rect {
+  fill: var(--health-degraded);
+}
+
+.topology-node[data-health='down'] rect {
+  fill: var(--health-down);
+}
+
+.topology-node[data-health='unknown'] rect {
+  fill: var(--health-unknown);
+}
+
+.topology-node text {
+  fill: var(--bg);
+  font-size: 0.75rem;
+  pointer-events: none;
+}
+
+.topology-node .topology-node-label {
+  font-weight: 600;
+}
+
+.topology-node-service {
+  cursor: pointer;
+}
+
+.topology-node:focus {
+  outline: none;
+}
+
+.topology-node:focus rect {
+  stroke: var(--text);
+  stroke-width: 2.5;
+}
+
+/* States and the text list under the map. */
+.topology-state {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.topology-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  color: var(--health-down);
+}
+
+.topology-error-message {
+  margin: 0;
+}
+
+.topology-error button {
+  padding: 0.3rem 0.8rem;
+  border: 1px solid currentColor;
+  border-radius: 0.35rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.topology-attention h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.topology-attention-list {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.topology-attention-item[data-health='degraded'] {
+  color: var(--health-degraded);
+}
+
+.topology-attention-item[data-health='down'] {
+  color: var(--health-down);
+}
+
+.topology-attention-empty {
+  margin: 0;
+  color: var(--text-muted);
+}
