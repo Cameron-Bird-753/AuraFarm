@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { ApiError, getJson } from '../api/client'
 import type { ServiceDependency, ServiceDetail } from '../api/types'
 import { HealthBadge, healthKey } from './HealthBadge'
+import { ServiceHistory } from './ServiceHistory'
 import { isOpenable } from './ServiceCard'
 import './services.css'
 
@@ -175,6 +176,10 @@ export function ServiceDetailPanel({ serviceId, onClose }: ServiceDetailPanelPro
           </ul>
         )}
       </section>
+      {/* Only for the detail's own service: on a service change this unmounts
+          the old section (aborting its request) instead of starting one for
+          the new id while the previous service is still on screen. */}
+      {service.id === serviceId && <ServiceHistory serviceId={serviceId} />}
     </aside>
   )
 }
