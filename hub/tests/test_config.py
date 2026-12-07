@@ -25,6 +25,8 @@ def test_defaults(repo_root: Path) -> None:
     assert settings.adapters_dir == repo_root / "adapters"
     assert settings.data_dir == repo_root / "data"
     assert settings.secrets_dir == repo_root / "data" / "secrets"
+    assert settings.db_path == repo_root / "data" / "aurafarm.db"
+    assert settings.poll_seconds == 60
 
 
 def test_settings_direct_construction_uses_defaults(repo_root: Path) -> None:
@@ -33,6 +35,8 @@ def test_settings_direct_construction_uses_defaults(repo_root: Path) -> None:
     assert settings.repo_root == repo_root
     assert settings.inventory_dir == repo_root / "inventory" / "demo"
     assert settings.secrets_dir == repo_root / "data" / "secrets"
+    assert settings.db_path == repo_root / "data" / "aurafarm.db"
+    assert settings.poll_seconds == 60
 
 
 def test_host_override() -> None:
@@ -63,6 +67,7 @@ def test_repo_root_override_derives_directories(tmp_path: Path) -> None:
     assert settings.adapters_dir == tmp_path / "adapters"
     assert settings.data_dir == tmp_path / "data"
     assert settings.secrets_dir == tmp_path / "data" / "secrets"
+    assert settings.db_path == tmp_path / "data" / "aurafarm.db"
 
 
 def test_inventory_dir_override(tmp_path: Path) -> None:
@@ -83,6 +88,28 @@ def test_data_dir_override(tmp_path: Path) -> None:
 
     assert settings.data_dir == target
     assert settings.secrets_dir == target / "secrets"
+    assert settings.db_path == target / "aurafarm.db"
+
+
+def test_db_path_override(tmp_path: Path) -> None:
+    target = tmp_path / "state" / "hub.sqlite3"
+    settings = load_settings(env={"AURAFARM_DB": str(target)})
+
+    assert settings.db_path == target
+
+
+@pytest.mark.parametrize("value", ["0", "30"])
+def test_poll_seconds_override(value: str) -> None:
+    settings = load_settings(env={"AURAFARM_POLL_SECONDS": value})
+
+    assert settings.poll_seconds == int(value)
+    assert isinstance(settings.poll_seconds, int)
+
+
+@pytest.mark.parametrize("value", ["-1", "not-a-number"])
+def test_bad_poll_seconds_is_rejected(value: str) -> None:
+    with pytest.raises(ValueError):
+        load_settings(env={"AURAFARM_POLL_SECONDS": value})
 
 
 def test_secrets_dir_override(tmp_path: Path) -> None:

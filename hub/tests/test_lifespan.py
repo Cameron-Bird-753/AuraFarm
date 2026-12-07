@@ -1,0 +1,45 @@
+"""Tests for the store opened and closed by the app lifespan."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from aurafarm_hub.app import create_app
+from aurafarm_hub.config import Settings
+from aurafarm_hub.store import Store, StoreError
+from fastapi.testclient import TestClient
+
+
+def _settings(tmp_path: Path) -> Settings:
+    return Settings(data_dir=tmp_path / "data")
+
+
+def test_create_app_without_startup_creates_no_file(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+
+    app = create_app(settings)
+
+    assert app.state.store is None
+    assert not settings.data_dir.exists()
+    assert not settings.db_path.exists()
+
+
+def test_lifespan_opens_the_store_and_closes_it_afterwards(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    app = create_app(settings)
+    opened: Store | None = None
+
+    with TestClient(app) as client:
+        opened = app.state.store
+        assert opened is not None
+        assert opened.closed is False
+        assert opened.schema_version() == 1
+        assert settings.db_path.exists()
+        assert client.get("/api/health").status_code == 200
+
+    assert app.state.store is None
+    assert opened is not None
+    assert opened.closed is True
+    with pytest.raises(StoreError, match="closed"):
+        opened.schema_version()
