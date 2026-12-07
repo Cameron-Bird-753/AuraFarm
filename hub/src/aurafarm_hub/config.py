@@ -18,6 +18,8 @@ ENV_VARS: dict[str, str] = {
     "adapters_dir": "AURAFARM_ADAPTERS",
     "data_dir": "AURAFARM_DATA",
     "secrets_dir": "AURAFARM_SECRETS",
+    "db_path": "AURAFARM_DB",
+    "poll_seconds": "AURAFARM_POLL_SECONDS",
 }
 
 
@@ -39,6 +41,8 @@ class Settings(BaseModel):
     adapters_dir: Path = Field(default_factory=lambda: _default_repo_root() / "adapters")
     data_dir: Path = Field(default_factory=lambda: _default_repo_root() / "data")
     secrets_dir: Path = Field(default_factory=lambda: _default_repo_root() / "data" / "secrets")
+    db_path: Path = Field(default_factory=lambda: _default_repo_root() / "data" / "aurafarm.db")
+    poll_seconds: int = Field(default=60, ge=0)
 
     @field_validator("mode")
     @classmethod
@@ -60,6 +64,7 @@ class Settings(BaseModel):
         values.setdefault("adapters_dir", root / "adapters")
         values.setdefault("data_dir", root / "data")
         values.setdefault("secrets_dir", Path(values["data_dir"]) / "secrets")
+        values.setdefault("db_path", Path(values["data_dir"]) / "aurafarm.db")
         return values
 
 
