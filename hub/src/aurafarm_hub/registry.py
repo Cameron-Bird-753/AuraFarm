@@ -195,12 +195,17 @@ class Registry:
                 checked_at=datetime.now(UTC),
             )
 
-    async def health(self, key: str) -> Health:
-        """Return the health of ``key``, reusing a cached result within ``max_age``."""
-        now = monotonic()
-        cached = self._health_cache.get(key)
-        if cached is not None and now - cached[0] < self._max_age:
-            return cached[1]
+    async def health(self, key: str, *, refresh: bool = False) -> Health:
+        """Return the health of ``key``, reusing a cached result within ``max_age``.
+
+        ``refresh=True`` skips the cache, so the poller still checks instances
+        even when ``max_age`` is longer than the poll interval.
+        """
+        if not refresh:
+            now = monotonic()
+            cached = self._health_cache.get(key)
+            if cached is not None and now - cached[0] < self._max_age:
+                return cached[1]
         health = await self._check(self._adapter(key))
         self._health_cache[key] = (monotonic(), health)
         self._record_health(key, health)

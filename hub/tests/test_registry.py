@@ -194,6 +194,18 @@ async def test_health_refetches_after_max_age(monkeypatch: pytest.MonkeyPatch) -
     assert adapter.calls == 2
 
 
+async def test_refresh_bypasses_the_cache(monkeypatch: pytest.MonkeyPatch) -> None:
+    _use_stub(monkeypatch, _CountingAdapter)
+    registry = Registry(_settings())
+    key = instance_key("demo", "pve1")
+    adapter = registry.instances[key]
+
+    await registry.health(key)
+    await registry.health(key, refresh=True)
+
+    assert adapter.calls == 2
+
+
 # --- failures -------------------------------------------------------------
 
 
