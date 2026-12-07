@@ -48,10 +48,12 @@ function formatTime(iso: string): string {
  * API text is plain text only, and the page never changes the YAML.
  */
 export function DiscoveryPage() {
+  const [reloadKey, setReloadKey] = useState(0)
   const [load, setLoad] = useState<LoadState>({ state: 'loading' })
 
   useEffect(() => {
     const controller = new AbortController()
+    setLoad({ state: 'loading' })
     getJson<Discovery>('/api/discovery', controller.signal)
       .then((discovery) => {
         if (!controller.signal.aborted) {
@@ -67,7 +69,11 @@ export function DiscoveryPage() {
     return () => {
       controller.abort()
     }
-  }, [])
+  }, [reloadKey])
+
+  function reload() {
+    setReloadKey((key) => key + 1)
+  }
 
   if (load.state === 'loading') {
     return <p className="discovery-state">Loading discovery…</p>
@@ -77,6 +83,9 @@ export function DiscoveryPage() {
     return (
       <div className="discovery-state discovery-error" role="alert">
         <p className="discovery-error-message">Could not load discovery: {load.message}</p>
+        <button type="button" onClick={reload}>
+          Retry
+        </button>
       </div>
     )
   }
@@ -86,11 +95,16 @@ export function DiscoveryPage() {
 
   return (
     <div className="discovery-page">
-      <p className="discovery-meta">
-        Checked{' '}
-        <time dateTime={discovery.checked_at}>{formatTime(discovery.checked_at)}</time>
-        <span className="discovery-matched">Matched: {discovery.matched}</span>
-      </p>
+      <div className="discovery-toolbar">
+        <p className="discovery-meta">
+          Checked{' '}
+          <time dateTime={discovery.checked_at}>{formatTime(discovery.checked_at)}</time>
+          <span className="discovery-matched">Matched: {discovery.matched}</span>
+        </p>
+        <button type="button" onClick={reload}>
+          Run again
+        </button>
+      </div>
       <p className="discovery-proposals">
         Proposals only: the inventory YAML is never changed by the hub.
       </p>

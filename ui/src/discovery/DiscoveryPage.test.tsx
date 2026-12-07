@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { Discovery } from '../api/types'
@@ -141,5 +142,66 @@ describe('DiscoveryPage', () => {
 
     expect(screen.getByText('Media <b>server</b>')).toBeDefined()
     expect(container.querySelector('b')).toBeNull()
+  })
+
+  it('shows the error and Retry loads again', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(jsonResponse(DISCOVERY))
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<DiscoveryPage />)
+
+    expect(await screen.findByText('Could not load discovery: Failed to fetch')).toBeDefined()
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByRole('heading', { name: NEW_TITLE })).toBeDefined()
+    expect(screen.getByText(`Matched: ${DISCOVERY.matched}`)).toBeDefined()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('Run again fetches again and replaces the result', async () => {
+    const secondRun: Discovery = {
+      ...DISCOVERY,
+      matched: 9,
+      new: [],
+      checked_at: '2026-12-07T10:00:00+00:00',
+    }
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(DISCOVERY))
+      .mockResolvedValueOnce(jsonResponse(secondRun))
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    const { container } = render(<DiscoveryPage />)
+
+    expect(await screen.findByText(`Matched: ${DISCOVERY.matched}`)).toBeDefined()
+    expect(container.querySelector('time')?.getAttribute('datetime')).toBe(DISCOVERY.checked_at)
+
+    await user.click(screen.getByRole('button', { name: 'Run again' }))
+
+    expect(await screen.findByText('Matched: 9')).toBeDefined()
+    expect(screen.queryByText(`Matched: ${DISCOVERY.matched}`)).toBeNull()
+    expect(container.querySelector('time')?.getAttribute('datetime')).toBe(secondRun.checked_at)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('aborts the request on unmount', () => {
+    let signal: AbortSignal | undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_path: string, init?: RequestInit) => {
+        signal = init?.signal ?? undefined
+        return new Promise<Response>(() => {})
+      }),
+    )
+
+    const { unmount } = render(<DiscoveryPage />)
+
+    expect(signal?.aborted).toBe(false)
+    unmount()
+    expect(signal?.aborted).toBe(true)
   })
 })

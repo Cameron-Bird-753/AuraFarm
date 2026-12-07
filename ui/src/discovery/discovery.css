@@ -5,6 +5,28 @@
   gap: 1rem;
 }
 
+.discovery-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.discovery-toolbar button {
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.discovery-toolbar button:hover {
+  border-color: var(--text-muted);
+}
+
 .discovery-meta {
   display: flex;
   flex-wrap: wrap;
@@ -86,9 +108,23 @@
 }
 
 .discovery-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
   color: var(--health-down);
 }
 
 .discovery-error-message {
   margin: 0;
+}
+
+.discovery-error button {
+  padding: 0.3rem 0.8rem;
+  border: 1px solid currentColor;
+  border-radius: 0.35rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
 }
