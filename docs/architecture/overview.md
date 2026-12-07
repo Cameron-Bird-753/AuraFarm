@@ -12,7 +12,7 @@ AuraFarm is a homelab command center: one hub that knows what exists in the lab 
 ## Shape (repo layout)
 | Path | What |
 |---|---|
-| `hub/src/aurafarm_hub/` | FastAPI app: config, API routes, adapter registry, inventory loader, secret providers |
+| `hub/src/aurafarm_hub/` | FastAPI app: config, API routes, adapter registry, inventory loader, secret providers, SQLite store (`store/`, migrations) and health poller |
 | `hub/tests/` | pytest tests for the hub |
 | `sdk/src/aurafarm_sdk/` | Adapter contract v1: models, `Adapter` protocol, manifest schema, global IDs, error codes |
 | `sdk/tests/` | Contract tests, run against every adapter's fixtures |
@@ -32,4 +32,4 @@ Python code is not installed as a package: pytest finds it through `pythonpath` 
 `docs/decisions/stack.md`, `docs/decisions/sqlite-first.md`, `docs/decisions/yaml-inventory.md`.
 
 ## Phases
-`docs/work-items/PHASE-foundation.md` (current).
+`docs/work-items/PHASE-foundation.md` (done), `docs/work-items/PHASE-hub-mvp.md` (current; store spec `docs/architecture/hub-store-spec.md`).
