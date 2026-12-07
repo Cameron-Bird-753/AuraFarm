@@ -13,16 +13,18 @@ the synchronous API calls it from FastAPI's thread pool.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import sqlite3
 import threading
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from importlib.resources import files
 from importlib.resources.abc import Traversable
 from pathlib import Path
 
-from aurafarm_sdk.models import ErrorCode, Health, HealthStatus
+from aurafarm_sdk.models import Entity, ErrorCode, Health, HealthStatus
 from pydantic import BaseModel, ConfigDict
 
 #: Accepted migration file names: four digits, underscore, lower-case name.
@@ -211,6 +213,44 @@ class Store:
             except sqlite3.Error as exc:
                 self._connection.execute("ROLLBACK")
                 raise StoreError(f"cannot record health for {instance_key!r}: {exc}") from exc
+
+    def save_entities(
+        self, instance_key: str, entities: Sequence[Entity], seen_at: datetime
+    ) -> None:
+        """Upsert discovered ``entities`` for ``instance_key`` at ``seen_at``.
+
+        The first time an entity id is stored its ``first_seen`` is kept; later
+        saves only update the other columns and ``last_seen``. Attributes are
+        stored as JSON text with sorted keys.
+        """
+        seen = seen_at.isoformat()
+        with self._lock:
+            self._ensure_open()
+            try:
+                self._connection.execute("BEGIN")
+                for entity in entities:
+                    self._connection.execute(
+                        "INSERT INTO entities "
+                        "(id, instance, kind, name, attributes, first_seen, last_seen) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?) "
+                        "ON CONFLICT(id) DO UPDATE SET "
+                        "instance = excluded.instance, kind = excluded.kind, "
+                        "name = excluded.name, attributes = excluded.attributes, "
+                        "last_seen = excluded.last_seen",
+                        (
+                            entity.id,
+                            instance_key,
+                            entity.kind,
+                            entity.name,
+                            json.dumps(entity.attributes, sort_keys=True),
+                            seen,
+                            seen,
+                        ),
+                    )
+                self._connection.execute("COMMIT")
+            except sqlite3.Error as exc:
+                self._connection.execute("ROLLBACK")
+                raise StoreError(f"cannot save entities for {instance_key!r}: {exc}") from exc
 
     def _event_changed(self, instance_key: str, status: str, reason: str | None) -> bool:
         """Whether ``status``/``reason`` differ from the instance's newest event."""

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 from aurafarm_hub.store import Store, StoreError
-from aurafarm_sdk.models import ErrorCode, Health, HealthStatus
+from aurafarm_sdk.models import Entity, ErrorCode, Health, HealthStatus
 
 
 def _health(
@@ -294,5 +294,42 @@ def test_health_history_is_empty_without_events() -> None:
     try:
         assert store.health_history("demo:ghost", 10) == []
         assert store.latest_health("demo:ghost") is None
+    finally:
+        store.close()
+
+
+# --- entities -------------------------------------------------------------
+
+
+def test_save_entities_keeps_first_seen_and_updates_last_seen(tmp_path: Path) -> None:
+    db_path = tmp_path / "hub.db"
+    first = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+    second = first + timedelta(minutes=5)
+    entity = Entity(
+        id="demo:pve1:vm/101",
+        kind="vm",
+        name="dns-1",
+        attributes={"memory_mb": 2048, "cores": 2},
+    )
+    store = Store.open(db_path)
+    try:
+        store.save_entities("demo:pve1", [entity], first)
+        store.save_entities("demo:pve1", [entity.model_copy(update={"name": "dns-2"})], second)
+
+        rows = _query(
+            db_path,
+            "SELECT id, instance, kind, name, attributes, first_seen, last_seen FROM entities",
+        )
+        assert rows == [
+            (
+                "demo:pve1:vm/101",
+                "demo:pve1",
+                "vm",
+                "dns-2",
+                '{"cores": 2, "memory_mb": 2048}',
+                first.isoformat(),
+                second.isoformat(),
+            )
+        ]
     finally:
         store.close()

@@ -11,10 +11,11 @@ from typing import Any
 import aurafarm_hub.registry as registry_module
 import pytest
 from aurafarm_hub.config import Settings, load_settings
-from aurafarm_hub.registry import Registry, instance_key, load_instances
+from aurafarm_hub.registry import DiscoveryError, Registry, instance_key, load_instances
 from aurafarm_hub.secrets import ScopedSecrets, SecretAccessError
 from aurafarm_hub.store import Store
 from aurafarm_sdk.loader import load_manifest
+from aurafarm_sdk.manifest import Capability, Manifest
 from aurafarm_sdk.models import ErrorCode, Health, HealthStatus
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -26,10 +27,17 @@ def _settings() -> Settings:
     return load_settings(env={})
 
 
-def _use_stub(monkeypatch: pytest.MonkeyPatch, adapter_class: type) -> None:
+def _use_stub(
+    monkeypatch: pytest.MonkeyPatch, adapter_class: type, manifest: Manifest | None = None
+) -> None:
     """Make every adapter folder load ``adapter_class`` instead of the real one."""
-    manifest = load_manifest(DEMO_MANIFEST)
-    monkeypatch.setattr(registry_module, "load_adapter", lambda path: (manifest, adapter_class))
+    resolved = load_manifest(DEMO_MANIFEST) if manifest is None else manifest
+    monkeypatch.setattr(registry_module, "load_adapter", lambda path: (resolved, adapter_class))
+
+
+def _health_only_manifest() -> Manifest:
+    """Return the demo manifest without the ``discover`` capability."""
+    return load_manifest(DEMO_MANIFEST).model_copy(update={"capabilities": [Capability.HEALTH]})
 
 
 class _CountingAdapter:
@@ -88,6 +96,45 @@ class _LeakingAdapter:
             detail=f"pool tank: token {marker} rejected",
             checked_at=datetime.now(UTC),
         )
+
+
+class _SlowDiscoveryAdapter:
+    """Adapter stub whose discovery never returns in time."""
+
+    adapter_id = "demo"
+
+    def __init__(self, instance: str, config: Mapping[str, Any], secrets: object) -> None:
+        self.instance = instance
+
+    async def discover(self) -> list[object]:
+        await asyncio.sleep(10)
+        return []
+
+
+class _RaisingDiscoveryAdapter:
+    """Adapter stub whose discovery message must not leak."""
+
+    adapter_id = "demo"
+
+    def __init__(self, instance: str, config: Mapping[str, Any], secrets: object) -> None:
+        self.instance = instance
+
+    async def discover(self) -> list[object]:
+        raise RuntimeError("secret: api_key is hunter2")
+
+
+class _NoDiscoverAdapter:
+    """Adapter stub that counts discovery calls, for capability gating."""
+
+    adapter_id = "demo"
+
+    def __init__(self, instance: str, config: Mapping[str, Any], secrets: object) -> None:
+        self.instance = instance
+        self.discover_calls = 0
+
+    async def discover(self) -> list[object]:
+        self.discover_calls += 1
+        return []
 
 
 # --- instances ------------------------------------------------------------
@@ -318,3 +365,59 @@ async def test_detached_store_records_nothing(monkeypatch: pytest.MonkeyPatch) -
         assert len(store.health_history(key, 10)) == 1
     finally:
         store.close()
+
+
+# --- discovery ------------------------------------------------------------
+
+
+async def test_discover_returns_the_demo_fixture_entities() -> None:
+    registry = Registry(_settings())
+
+    entities = await registry.discover(instance_key("demo", "pve1"))
+
+    assert [entity.id for entity in entities] == [
+        "demo:pve1:node/pve1",
+        "demo:pve1:vm/101",
+        "demo:pve1:vm/105",
+        "demo:pve1:storage/local-lvm",
+    ]
+    assert entities[0].kind == "node"
+    assert entities[0].name == "pve1"
+
+
+async def test_slow_discover_raises_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    _use_stub(monkeypatch, _SlowDiscoveryAdapter)
+    registry = Registry(_settings(), timeout=0.05)
+
+    with pytest.raises(DiscoveryError) as info:
+        await registry.discover(instance_key("demo", "pve1"))
+
+    assert info.value.reason is ErrorCode.TIMEOUT
+    assert info.value.detail is None
+
+
+async def test_failing_discover_keeps_only_the_exception_class_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _use_stub(monkeypatch, _RaisingDiscoveryAdapter)
+    registry = Registry(_settings())
+
+    with pytest.raises(DiscoveryError) as info:
+        await registry.discover(instance_key("demo", "pve1"))
+
+    assert info.value.reason is ErrorCode.UNREACHABLE
+    assert info.value.detail == "RuntimeError"
+    assert "hunter2" not in str(info.value)
+
+
+async def test_instance_without_the_discover_capability_is_not_asked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _use_stub(monkeypatch, _NoDiscoverAdapter, manifest=_health_only_manifest())
+    registry = Registry(_settings())
+    key = instance_key("demo", "pve1")
+    adapter = registry.instances[key]
+
+    assert registry.supports(key, Capability.DISCOVER) is False
+    assert await registry.discover(key) == []
+    assert adapter.discover_calls == 0

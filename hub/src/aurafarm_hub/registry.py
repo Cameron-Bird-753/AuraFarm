@@ -26,8 +26,8 @@ import yaml
 from aurafarm_sdk.adapter import Adapter
 from aurafarm_sdk.ids import SLUG_PATTERN
 from aurafarm_sdk.loader import load_adapter
-from aurafarm_sdk.manifest import Manifest
-from aurafarm_sdk.models import ErrorCode, Health, HealthStatus
+from aurafarm_sdk.manifest import Capability, Manifest
+from aurafarm_sdk.models import Entity, ErrorCode, Health, HealthStatus
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from aurafarm_hub.config import Settings
@@ -49,6 +49,19 @@ _SLUG_RE = re.compile(SLUG_PATTERN)
 
 class RegistryError(ValueError):
     """The instances file is missing, malformed or inconsistent."""
+
+
+class DiscoveryError(RuntimeError):
+    """``Registry.discover`` failed for one instance.
+
+    ``reason`` is ``timeout`` or ``unreachable``; ``detail`` carries the
+    exception class name only (never the message, which may contain secrets).
+    """
+
+    def __init__(self, reason: ErrorCode, detail: str | None = None) -> None:
+        super().__init__(reason.value if detail is None else f"{reason.value}: {detail}")
+        self.reason = reason
+        self.detail = detail
 
 
 class Instance(BaseModel):
@@ -133,6 +146,7 @@ class Registry:
         self._max_age = max_age
         self._timeout = timeout
         self._adapters: dict[str, Adapter] = {}
+        self._manifests: dict[str, Manifest] = {}
         self._health_cache: dict[str, tuple[float, Health]] = {}
         self._store: Store | None = None
         self._secret_values = _TrackingProvider(
@@ -170,12 +184,42 @@ class Registry:
             manifest, adapter_class = classes[item.adapter]
             secrets = ScopedSecrets(self._secret_values, set(manifest.secrets), manifest.id)
             self._adapters[key] = adapter_class(item.instance, item.config, secrets)
+            self._manifests[key] = manifest
 
     def _adapter(self, key: str) -> Adapter:
         try:
             return self._adapters[key]
         except KeyError:
             raise KeyError(f"unknown adapter instance {key!r}") from None
+
+    def manifest(self, key: str) -> Manifest:
+        """Return the manifest of ``key``; unknown keys raise ``KeyError``."""
+        try:
+            return self._manifests[key]
+        except KeyError:
+            raise KeyError(f"unknown adapter instance {key!r}") from None
+
+    def supports(self, key: str, capability: Capability) -> bool:
+        """Whether the adapter instance ``key`` declares ``capability``."""
+        return capability in self.manifest(key).capabilities
+
+    async def discover(self, key: str) -> list[Entity]:
+        """Return the entities ``key`` discovers, within the hub-side timeout.
+
+        Instances whose manifest does not list the ``discover`` capability are
+        never asked and yield an empty list. A timeout or any other failure is
+        raised as :class:`DiscoveryError` carrying the exception class name
+        only.
+        """
+        if not self.supports(key, Capability.DISCOVER):
+            return []
+        adapter = self._adapter(key)
+        try:
+            return await asyncio.wait_for(adapter.discover(), timeout=self._timeout)
+        except TimeoutError as exc:
+            raise DiscoveryError(ErrorCode.TIMEOUT) from exc
+        except Exception as exc:
+            raise DiscoveryError(ErrorCode.UNREACHABLE, type(exc).__name__) from exc
 
     async def _check(self, adapter: Adapter) -> Health:
         """Call ``adapter.health()`` with the hub-side timeout, mapping failures."""
