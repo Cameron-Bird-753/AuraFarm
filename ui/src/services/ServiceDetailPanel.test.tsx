@@ -134,9 +134,10 @@ describe('ServiceDetailPanel', () => {
 
   it('encodes an id containing a slash in the fetched URLs', async () => {
     const paths: string[] = []
+    const shared: ServiceDetail = { ...DETAIL, id: 'media/share' }
     const fetchMock = vi.fn(async (path: string) => {
       paths.push(path)
-      return path.endsWith('/history?limit=20') ? jsonResponse(EMPTY_HISTORY) : jsonResponse(DETAIL)
+      return path.endsWith('/history?limit=20') ? jsonResponse(EMPTY_HISTORY) : jsonResponse(shared)
     })
     vi.stubGlobal('fetch', fetchMock)
 
@@ -164,5 +165,52 @@ describe('ServiceDetailPanel', () => {
 
     expect(await screen.findByText('<b>bold</b> not markup')).toBeDefined()
     expect(container.querySelector('b')).toBeNull()
+  })
+
+  it('aborts the history request when the panel closes', async () => {
+    let historySignal: AbortSignal | undefined
+    const fetchMock = vi.fn((path: string, init?: RequestInit) => {
+      if (path.endsWith('/history?limit=20')) {
+        historySignal = init?.signal ?? undefined
+        return new Promise<Response>(() => {})
+      }
+      return Promise.resolve(jsonResponse(DETAIL))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { unmount } = render(<ServiceDetailPanel serviceId="media" onClose={vi.fn()} />)
+
+    await screen.findByRole('heading', { name: 'Media server' })
+    await waitFor(() => expect(historySignal).toBeDefined())
+    expect(historySignal?.aborted).toBe(false)
+
+    unmount()
+
+    expect(historySignal?.aborted).toBe(true)
+  })
+
+  it('aborts the old history request when the service changes', async () => {
+    const historySignals: AbortSignal[] = []
+    const fetchMock = vi.fn((path: string, init?: RequestInit) => {
+      if (path.endsWith('/history?limit=20')) {
+        historySignals.push(init?.signal as AbortSignal)
+        return new Promise<Response>(() => {})
+      }
+      const id = path.slice('/api/services/'.length)
+      return Promise.resolve(jsonResponse({ ...DETAIL, id }))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { rerender } = render(<ServiceDetailPanel serviceId="media" onClose={vi.fn()} />)
+
+    await screen.findByRole('heading', { name: 'Media server' })
+    await waitFor(() => expect(historySignals).toHaveLength(1))
+    expect(historySignals[0].aborted).toBe(false)
+
+    rerender(<ServiceDetailPanel serviceId="dns" onClose={vi.fn()} />)
+
+    await waitFor(() => expect(historySignals).toHaveLength(2))
+    expect(historySignals[0].aborted).toBe(true)
+    expect(historySignals[1].aborted).toBe(false)
   })
 })

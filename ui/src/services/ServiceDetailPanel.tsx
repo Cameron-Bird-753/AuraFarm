@@ -176,7 +176,10 @@ export function ServiceDetailPanel({ serviceId, onClose }: ServiceDetailPanelPro
           </ul>
         )}
       </section>
-      <ServiceHistory serviceId={serviceId} />
+      {/* Only for the detail's own service: on a service change this unmounts
+          the old section (aborting its request) instead of starting one for
+          the new id while the previous service is still on screen. */}
+      {service.id === serviceId && <ServiceHistory serviceId={serviceId} />}
     </aside>
   )
 }

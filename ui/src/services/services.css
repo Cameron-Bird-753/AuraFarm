@@ -382,6 +382,18 @@
   font-size: 0.9rem;
 }
 
+.service-history-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  color: var(--health-down);
+}
+
+.service-history-error .service-history-state {
+  color: inherit;
+}
+
 .history-list {
   display: flex;
   flex-direction: column;

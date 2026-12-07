@@ -1,9 +1,16 @@
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { ServiceHistory as ServiceHistoryData } from '../api/types'
 import historyFixtureText from '../test/fixtures/service-history.json?raw'
-import { ServiceHistory } from './ServiceHistory'
+import {
+  HISTORY_LOADING_TEXT,
+  HISTORY_NOT_RECORDING_TEXT,
+  NO_EVENTS_TEXT,
+  NO_SOURCE_TEXT,
+  ServiceHistory,
+} from './ServiceHistory'
 
 const HISTORY = JSON.parse(historyFixtureText) as ServiceHistoryData
 
@@ -84,5 +91,62 @@ describe('ServiceHistory', () => {
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     )
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the loading text until the history arrives', () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})))
+
+    render(<ServiceHistory serviceId="media" />)
+
+    expect(screen.getByText(HISTORY_LOADING_TEXT)).toBeDefined()
+    expect(screen.queryByRole('list')).toBeNull()
+  })
+
+  it('shows the error with Retry and loads again on a second request', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(jsonResponse(HISTORY))
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<ServiceHistory serviceId="media" />)
+
+    expect(await screen.findByText('History unavailable: Failed to fetch')).toBeDefined()
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByText('Disk latency above target')).toBeDefined()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('says history is not being recorded when the hub answers 503', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ detail: 'store not open' }, 503)),
+    )
+
+    render(<ServiceHistory serviceId="media" />)
+
+    expect(await screen.findByText(HISTORY_NOT_RECORDING_TEXT)).toBeDefined()
+    expect(screen.queryByText(/^History unavailable:/)).toBeNull()
+  })
+
+  it('says there is no health source when the service has no instance', async () => {
+    stubHistory({ ...HISTORY, instance: null, events: [] })
+
+    render(<ServiceHistory serviceId="media" />)
+
+    expect(await screen.findByText(NO_SOURCE_TEXT)).toBeDefined()
+    expect(screen.queryByText(NO_EVENTS_TEXT)).toBeNull()
+    expect(screen.queryByRole('list')).toBeNull()
+  })
+
+  it('says no health changes are recorded yet when the history is empty', async () => {
+    stubHistory({ ...HISTORY, events: [] })
+
+    render(<ServiceHistory serviceId="media" />)
+
+    expect(await screen.findByText(NO_EVENTS_TEXT)).toBeDefined()
+    expect(screen.queryByRole('list')).toBeNull()
   })
 })
