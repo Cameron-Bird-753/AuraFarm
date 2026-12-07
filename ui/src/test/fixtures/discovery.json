@@ -1,0 +1,36 @@
+{
+  "new": [
+    {
+      "id": "demo:pve1:storage/local-lvm",
+      "kind": "storage",
+      "name": "local-lvm",
+      "instance": "demo:pve1"
+    },
+    {
+      "id": "demo:pve1:storage/local-zfs",
+      "kind": "storage",
+      "name": "local-zfs",
+      "instance": "demo:pve1"
+    },
+    {
+      "id": "demo:truenas:dataset/tank/media",
+      "kind": "dataset",
+      "name": "Media archive",
+      "instance": "demo:truenas"
+    }
+  ],
+  "missing": [
+    {
+      "item": "service:backup",
+      "entity": "demo:pve1:vm/110"
+    }
+  ],
+  "matched": 6,
+  "errors": [
+    {
+      "instance": "demo:homeassistant",
+      "reason": "timeout"
+    }
+  ],
+  "checked_at": "2026-12-06T00:00:00+00:00"
+}

@@ -1,0 +1,94 @@
+/* Discovery proposals: differences between adapter discovery and the YAML. */
+.discovery-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.discovery-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.discovery-matched {
+  color: var(--text);
+}
+
+.discovery-proposals {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  background: var(--bg-raised);
+}
+
+.discovery-section {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.discovery-section h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.discovery-group {
+  margin-bottom: 0.75rem;
+}
+
+.discovery-group:last-child {
+  margin-bottom: 0;
+}
+
+.discovery-group-title {
+  margin: 0 0 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.discovery-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.discovery-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 1rem;
+}
+
+.discovery-name {
+  font-weight: 600;
+}
+
+.discovery-field {
+  color: var(--text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+}
+
+.discovery-none {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.discovery-state {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.discovery-error {
+  color: var(--health-down);
+}
+
+.discovery-error-message {
+  margin: 0;
+}

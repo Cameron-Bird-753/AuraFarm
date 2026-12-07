@@ -76,3 +76,32 @@ export interface Topology {
   nodes: TopologyNode[]
   edges: TopologyEdge[]
 }
+
+/** One entity an adapter found that no inventory item names. */
+export interface DiscoveryEntity {
+  id: string
+  kind: string
+  name: string
+  instance: string
+}
+
+/** One inventory item whose entity an answering instance did not report. */
+export interface DiscoveryMissing {
+  item: string
+  entity: string
+}
+
+/** One discover-capable instance that failed to answer. */
+export interface DiscoveryError {
+  instance: string
+  reason: string
+}
+
+/** `GET /api/discovery`: proposals only; the hub never changes the YAML. */
+export interface Discovery {
+  new: DiscoveryEntity[]
+  missing: DiscoveryMissing[]
+  matched: number
+  errors: DiscoveryError[]
+  checked_at: string
+}

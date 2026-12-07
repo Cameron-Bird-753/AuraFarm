@@ -51,6 +51,15 @@ function stubApi(): void {
       if (path === '/api/topology') {
         return jsonResponse({ nodes: [], edges: [] })
       }
+      if (path === '/api/discovery') {
+        return jsonResponse({
+          new: [],
+          missing: [],
+          matched: 0,
+          errors: [],
+          checked_at: '2026-12-06T00:00:00+00:00',
+        })
+      }
       throw new TypeError(`unexpected fetch: ${path}`)
     }),
   )
@@ -101,13 +110,16 @@ describe('App', () => {
     expect(screen.getByRole('link', { name: 'Topology' }).getAttribute('aria-current')).toBe('page')
   })
 
-  it('shows the Discovery placeholder at #/discovery', () => {
+  it('shows the Discovery page at #/discovery', async () => {
     stubApi()
     window.history.replaceState(null, '', '#/discovery')
 
     render(<App />)
 
     expect(screen.getByRole('heading', { name: 'Discovery' })).toBeDefined()
+    expect(
+      await screen.findByText('Proposals only: the inventory YAML is never changed by the hub.'),
+    ).toBeDefined()
     expect(screen.getByRole('link', { name: 'Discovery' }).getAttribute('aria-current')).toBe('page')
   })
 
@@ -134,6 +146,9 @@ describe('App', () => {
 
     await user.click(screen.getByRole('link', { name: 'Discovery' }))
     expect(await screen.findByRole('heading', { name: 'Discovery' })).toBeDefined()
+    expect(
+      await screen.findByText('Proposals only: the inventory YAML is never changed by the hub.'),
+    ).toBeDefined()
 
     await user.click(screen.getByRole('link', { name: 'Services' }))
     expect(await screen.findByRole('heading', { name: 'Services' })).toBeDefined()

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { getJson } from '../api/client'
 import type { HubHealth } from '../api/types'
+import { DiscoveryPage } from '../discovery/DiscoveryPage'
 import { ServicesPage } from '../services/ServicesPage'
 import { TopologyPage } from '../topology/TopologyPage'
 import { useHashRoute, type HashRoute } from './useHashRoute'
@@ -47,7 +48,12 @@ function Page({ route }: { route: HashRoute }) {
         </>
       )
     case 'discovery':
-      return <h2>Discovery</h2>
+      return (
+        <>
+          <h2>Discovery</h2>
+          <DiscoveryPage />
+        </>
+      )
   }
 }
 
