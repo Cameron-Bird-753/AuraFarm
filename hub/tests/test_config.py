@@ -59,6 +59,22 @@ def test_mode_override_demo() -> None:
     assert settings.mode == "demo"
 
 
+def test_live_mode_with_inventory_path_loads(tmp_path: Path) -> None:
+    inventory_dir = tmp_path / "inv"
+
+    settings = load_settings(
+        env={"AURAFARM_MODE": "live", "AURAFARM_INVENTORY": str(inventory_dir)}
+    )
+
+    assert settings.mode == "live"
+    assert settings.inventory_dir == inventory_dir
+
+
+def test_live_mode_requires_explicit_inventory() -> None:
+    with pytest.raises(ValueError, match="live mode needs AURAFARM_INVENTORY"):
+        load_settings(env={"AURAFARM_MODE": "live"})
+
+
 def test_repo_root_override_derives_directories(tmp_path: Path) -> None:
     settings = load_settings(env={"AURAFARM_ROOT": str(tmp_path)})
 
@@ -120,7 +136,7 @@ def test_secrets_dir_override(tmp_path: Path) -> None:
 
 
 def test_bad_mode_is_rejected() -> None:
-    with pytest.raises(ValueError, match="mode must be 'demo'"):
+    with pytest.raises(ValueError, match="mode must be 'demo' or 'live'"):
         load_settings(env={"AURAFARM_MODE": "production"})
 
 

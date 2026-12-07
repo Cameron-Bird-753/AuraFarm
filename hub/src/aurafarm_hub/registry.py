@@ -182,7 +182,12 @@ class Registry:
             if item.adapter not in classes:
                 classes[item.adapter] = load_adapter(settings.adapters_dir / item.adapter)
             manifest, adapter_class = classes[item.adapter]
-            secrets = ScopedSecrets(self._secret_values, set(manifest.secrets), manifest.id)
+            secrets = ScopedSecrets(
+                self._secret_values,
+                set(manifest.secrets),
+                manifest.id,
+                item.instance,
+            )
             self._adapters[key] = adapter_class(item.instance, item.config, secrets)
             self._manifests[key] = manifest
 

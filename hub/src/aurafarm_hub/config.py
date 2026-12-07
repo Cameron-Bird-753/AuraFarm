@@ -47,8 +47,8 @@ class Settings(BaseModel):
     @field_validator("mode")
     @classmethod
     def _validate_mode(cls, value: str) -> str:
-        if value != "demo":
-            raise ValueError(f"mode must be 'demo', got {value!r}")
+        if value not in {"demo", "live"}:
+            raise ValueError("mode must be 'demo' or 'live'")
         return value
 
     @model_validator(mode="before")
@@ -77,4 +77,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     """
     source = os.environ if env is None else env
     values = {field: source[name] for field, name in ENV_VARS.items() if name in source}
-    return Settings(**values)
+    settings = Settings(**values)
+    if settings.mode == "live" and "AURAFARM_INVENTORY" not in source:
+        raise ValueError("live mode needs AURAFARM_INVENTORY")
+    return settings

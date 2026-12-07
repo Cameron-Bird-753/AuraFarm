@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from aurafarm_hub.app import create_app
 from aurafarm_hub.config import load_settings
 from fastapi.testclient import TestClient
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_health_returns_exact_body() -> None:
@@ -19,3 +23,18 @@ def test_health_returns_exact_body() -> None:
         "mode": "demo",
         "contract": 1,
     }
+
+
+def test_health_reports_live_mode() -> None:
+    settings = load_settings(
+        env={
+            "AURAFARM_MODE": "live",
+            "AURAFARM_INVENTORY": str(REPO_ROOT / "inventory" / "demo"),
+        }
+    )
+    client = TestClient(create_app(settings))
+
+    response = client.get("/api/health")
+
+    assert response.status_code == 200
+    assert response.json()["mode"] == "live"

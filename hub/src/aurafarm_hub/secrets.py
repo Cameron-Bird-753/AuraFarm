@@ -90,24 +90,45 @@ class SecretMissingError(LookupError):
 
 
 class ScopedSecrets:
-    """Secret reader limited to the names one adapter's manifest declares."""
+    """Secret reader limited to the names one adapter instance's manifest declares.
 
-    def __init__(self, provider: SecretProvider, allowed: set[str], adapter_id: str) -> None:
+    Lookups try the instance-scoped name ``<adapter>__<instance>__<name>``
+    first, then the plain ``<name>``, so two instances of one adapter can use
+    different tokens while a single shared token still works. ``allowed``
+    always checks the plain name.
+    """
+
+    def __init__(
+        self,
+        provider: SecretProvider,
+        allowed: set[str],
+        adapter_id: str,
+        instance: str,
+    ) -> None:
         self._provider = provider
         self._allowed = frozenset(allowed)
         self._adapter_id = adapter_id
+        self._instance = instance
+
+    def _scoped_name(self, name: str) -> str:
+        """Return the instance-scoped storage name for the plain secret ``name``."""
+        return f"{self._adapter_id}__{self._instance}__{name}"
+
+    def _error_prefix(self) -> str:
+        """Name the adapter and instance in an error, never a secret value."""
+        return f"adapter {self._adapter_id!r} instance {self._instance!r}"
 
     def get(self, name: str) -> str:
         """Return the allowed secret ``name``, or raise without naming a value."""
         if name not in self._allowed:
             raise SecretAccessError(
-                f"adapter {self._adapter_id!r} is not allowed to read secret {name!r}"
+                f"{self._error_prefix()} is not allowed to read secret {name!r}"
             )
-        value = self._provider.get(name)
+        value = self._provider.get(self._scoped_name(name))
         if value is None:
-            raise SecretMissingError(
-                f"adapter {self._adapter_id!r}: secret {name!r} is not configured"
-            )
+            value = self._provider.get(name)
+        if value is None:
+            raise SecretMissingError(f"{self._error_prefix()}: secret {name!r} is not configured")
         return value
 
 
