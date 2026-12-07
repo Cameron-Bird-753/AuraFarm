@@ -2,12 +2,19 @@ import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { ServiceDetail, ServiceSummary } from '../api/types'
+import type { ServiceDetail, ServiceHistory, ServiceSummary } from '../api/types'
 import servicesFixtureText from '../test/fixtures/services.json?raw'
 import { ServicesPage } from './ServicesPage'
 import { NOT_IN_INVENTORY_TEXT } from './ServiceDetailPanel'
 
 const SERVICES = JSON.parse(servicesFixtureText) as ServiceSummary[]
+
+/** The detail panel's history request; no events, so it adds no list items. */
+const EMPTY_HISTORY: ServiceHistory = {
+  service: 'dns',
+  instance: 'demo:pve1:vm/101',
+  events: [],
+}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return {
@@ -145,6 +152,9 @@ describe('ServicesPage', () => {
       if (path === '/api/services/dns') {
         return jsonResponse({ ...SERVICES[0], dependencies: [] } satisfies ServiceDetail)
       }
+      if (path.endsWith('/history?limit=20')) {
+        return jsonResponse(EMPTY_HISTORY)
+      }
       throw new TypeError(`unexpected fetch: ${path}`)
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -167,6 +177,9 @@ describe('ServicesPage', () => {
       vi.fn(async (path: string) => {
         if (path === '/api/services') {
           return jsonResponse(SERVICES)
+        }
+        if (path.endsWith('/history?limit=20')) {
+          return jsonResponse(EMPTY_HISTORY)
         }
         return jsonResponse({ ...SERVICES[0], dependencies: [] } satisfies ServiceDetail)
       }),
@@ -191,6 +204,9 @@ describe('ServicesPage', () => {
       vi.fn(async (path: string) => {
         if (path === '/api/services') {
           return jsonResponse(SERVICES)
+        }
+        if (path.endsWith('/history?limit=20')) {
+          return jsonResponse(EMPTY_HISTORY)
         }
         return jsonResponse({ ...SERVICES[0], dependencies: [] } satisfies ServiceDetail)
       }),
@@ -217,6 +233,9 @@ describe('ServicesPage', () => {
         if (path === '/api/services') {
           return jsonResponse([shared])
         }
+        if (path.endsWith('/history?limit=20')) {
+          return jsonResponse({ ...EMPTY_HISTORY, service: 'media/share' })
+        }
         return jsonResponse({ ...shared, dependencies: [] } satisfies ServiceDetail)
       }),
     )
@@ -236,6 +255,9 @@ describe('ServicesPage', () => {
       vi.fn(async (path: string) => {
         if (path === '/api/services') {
           return jsonResponse(SERVICES)
+        }
+        if (path.endsWith('/history?limit=20')) {
+          return jsonResponse(EMPTY_HISTORY)
         }
         return jsonResponse({ ...SERVICES[0], dependencies: [] } satisfies ServiceDetail)
       }),
@@ -257,6 +279,9 @@ describe('ServicesPage', () => {
     const fetchMock = vi.fn(async (path: string) => {
       if (path === '/api/services') {
         return jsonResponse(SERVICES)
+      }
+      if (path.endsWith('/history?limit=20')) {
+        return jsonResponse(EMPTY_HISTORY)
       }
       return jsonResponse({ ...SERVICES[0], dependencies: [] } satisfies ServiceDetail)
     })
@@ -294,6 +319,9 @@ describe('ServicesPage', () => {
       vi.fn(async (path: string) => {
         if (path === '/api/services') {
           return jsonResponse(SERVICES)
+        }
+        if (path.endsWith('/history?limit=20')) {
+          return jsonResponse(EMPTY_HISTORY)
         }
         return jsonResponse({ ...SERVICES[0], dependencies: [] } satisfies ServiceDetail)
       }),

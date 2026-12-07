@@ -1,0 +1,24 @@
+{
+  "service": "media",
+  "instance": "demo:pve2:vm/105",
+  "events": [
+    {
+      "status": "up",
+      "reason": null,
+      "detail": null,
+      "checked_at": "2026-12-06T12:00:00+00:00"
+    },
+    {
+      "status": "degraded",
+      "reason": "Disk latency above target",
+      "detail": "average wait 250 ms",
+      "checked_at": "2026-12-06T10:00:00+00:00"
+    },
+    {
+      "status": "down",
+      "reason": "Connection refused",
+      "detail": "retrying after 3 failed attempts",
+      "checked_at": "2026-12-06T08:00:00+00:00"
+    }
+  ]
+}

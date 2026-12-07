@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { ApiError, getJson } from '../api/client'
 import type { ServiceDependency, ServiceDetail } from '../api/types'
 import { HealthBadge, healthKey } from './HealthBadge'
+import { ServiceHistory } from './ServiceHistory'
 import { isOpenable } from './ServiceCard'
 import './services.css'
 
@@ -175,6 +176,7 @@ export function ServiceDetailPanel({ serviceId, onClose }: ServiceDetailPanelPro
           </ul>
         )}
       </section>
+      <ServiceHistory serviceId={serviceId} />
     </aside>
   )
 }

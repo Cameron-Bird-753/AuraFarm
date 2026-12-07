@@ -43,6 +43,21 @@ export interface ServiceDetail extends ServiceSummary {
   dependencies: ServiceDependency[]
 }
 
+/** One recorded health change of an instance, as in `health_events`. */
+export interface HealthEvent {
+  status: HealthStatus
+  reason: string | null
+  detail: string | null
+  checked_at: string
+}
+
+/** `GET /api/services/{id}/history`: the owning instance and recent events. */
+export interface ServiceHistory {
+  service: string
+  instance: string | null
+  events: HealthEvent[]
+}
+
 export interface TopologyNode {
   id: string
   kind: 'vlan' | 'host' | 'service'

@@ -1,8 +1,8 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { ServiceDetail } from '../api/types'
+import type { ServiceDetail, ServiceHistory } from '../api/types'
 import detailFixtureText from '../test/fixtures/service-detail.json?raw'
 import {
   FIRST_PROBLEM_TEXT,
@@ -11,6 +11,13 @@ import {
 } from './ServiceDetailPanel'
 
 const DETAIL = JSON.parse(detailFixtureText) as ServiceDetail
+
+/** The history request the panel makes after the detail; empty by default. */
+const EMPTY_HISTORY: ServiceHistory = {
+  service: 'media',
+  instance: 'demo:pve2:vm/105',
+  events: [],
+}
 
 /** A fetch stub that resolves to a JSON response without using the network. */
 function jsonResponse(body: unknown, status = 200): Response {
@@ -22,14 +29,22 @@ function jsonResponse(body: unknown, status = 200): Response {
   } as unknown as Response
 }
 
+/** Stub `fetch` with the detail fixture and an empty history, returning the mock. */
+function stubDetail(detail: ServiceDetail = DETAIL): ReturnType<typeof vi.fn> {
+  const fetchMock = vi.fn(async (path: string) =>
+    path.endsWith('/history?limit=20') ? jsonResponse(EMPTY_HISTORY) : jsonResponse(detail),
+  )
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
 afterEach(() => {
   vi.unstubAllGlobals()
 })
 
 describe('ServiceDetailPanel', () => {
   it('loads the detail and shows the fields, health and dependencies in API order', async () => {
-    const fetchMock = vi.fn(async () => jsonResponse(DETAIL))
-    vi.stubGlobal('fetch', fetchMock)
+    const fetchMock = stubDetail()
 
     render(<ServiceDetailPanel serviceId="media" onClose={vi.fn()} />)
 
@@ -54,7 +69,7 @@ describe('ServiceDetailPanel', () => {
   })
 
   it('marks only the first dependency that is not up', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(DETAIL)))
+    stubDetail()
 
     render(<ServiceDetailPanel serviceId="media" onClose={vi.fn()} />)
 
@@ -72,7 +87,7 @@ describe('ServiceDetailPanel', () => {
         health_status: 'up',
       })),
     }
-    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(allUp)))
+    stubDetail(allUp)
 
     render(<ServiceDetailPanel serviceId="media" onClose={vi.fn()} />)
 
@@ -81,10 +96,7 @@ describe('ServiceDetailPanel', () => {
   })
 
   it('says "No dependencies recorded" when the chain is empty', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => jsonResponse({ ...DETAIL, dependencies: [] } satisfies ServiceDetail)),
-    )
+    stubDetail({ ...DETAIL, dependencies: [] })
 
     render(<ServiceDetailPanel serviceId="media" onClose={vi.fn()} />)
 
@@ -105,7 +117,9 @@ describe('ServiceDetailPanel', () => {
     const fetchMock = vi
       .fn()
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      .mockResolvedValueOnce(jsonResponse(DETAIL))
+      .mockImplementation(async (path: string) =>
+        path.endsWith('/history?limit=20') ? jsonResponse(EMPTY_HISTORY) : jsonResponse(DETAIL),
+      )
     vi.stubGlobal('fetch', fetchMock)
 
     render(<ServiceDetailPanel serviceId="media" onClose={vi.fn()} />)
@@ -115,20 +129,25 @@ describe('ServiceDetailPanel', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Retry' }))
 
     expect(await screen.findByRole('heading', { name: 'Media server' })).toBeDefined()
-    expect(fetchMock).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3))
   })
 
-  it('encodes an id containing a slash in the fetched URL', async () => {
-    const fetchMock = vi.fn((path: string) => {
-      expect(path).toBe('/api/services/media%2Fshare')
-      return Promise.resolve(jsonResponse(DETAIL))
+  it('encodes an id containing a slash in the fetched URLs', async () => {
+    const paths: string[] = []
+    const fetchMock = vi.fn(async (path: string) => {
+      paths.push(path)
+      return path.endsWith('/history?limit=20') ? jsonResponse(EMPTY_HISTORY) : jsonResponse(DETAIL)
     })
     vi.stubGlobal('fetch', fetchMock)
 
     render(<ServiceDetailPanel serviceId="media/share" onClose={vi.fn()} />)
 
     await screen.findByRole('heading', { name: 'Media server' })
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(paths).toHaveLength(2))
+    expect(paths).toEqual([
+      '/api/services/media%2Fshare',
+      '/api/services/media%2Fshare/history?limit=20',
+    ])
   })
 
   it('renders an API detail containing HTML as plain text', async () => {
@@ -139,7 +158,7 @@ describe('ServiceDetailPanel', () => {
           ? null
           : { ...DETAIL.health, detail: '<b>bold</b> not markup' },
     }
-    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(withHtml)))
+    stubDetail(withHtml)
 
     const { container } = render(<ServiceDetailPanel serviceId="media" onClose={vi.fn()} />)
 

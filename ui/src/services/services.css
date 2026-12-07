@@ -359,3 +359,56 @@
   color: var(--health-degraded);
   font-weight: 600;
 }
+
+/* Recent health history in the detail panel */
+.service-history {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+
+.service-history-title {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.service-history-state {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.5rem;
+  font-size: 0.9rem;
+}
+
+.history-reason {
+  color: var(--health-degraded);
+}
+
+.history-detail {
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.history-time {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
