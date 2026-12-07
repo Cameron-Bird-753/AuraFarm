@@ -108,33 +108,82 @@ def test_providers_satisfy_the_protocol(tmp_path: Path) -> None:
 
 
 def test_scoped_secrets_returns_an_allowed_value() -> None:
-    scoped = ScopedSecrets(_StubProvider({"api_key": "hunter2"}), {"api_key"}, "demo")
+    scoped = ScopedSecrets(_StubProvider({"api_key": "hunter2"}), {"api_key"}, "demo", "pve1")
 
     assert isinstance(scoped, SecretReader)
     assert scoped.get("api_key") == "hunter2"
 
 
+def test_scoped_name_wins_over_the_plain_name() -> None:
+    provider = _StubProvider({"demo__pve1__api_key": "scoped", "api_key": "plain"})
+    scoped = ScopedSecrets(provider, {"api_key"}, "demo", "pve1")
+
+    assert scoped.get("api_key") == "scoped"
+
+
+def test_plain_name_is_the_fallback() -> None:
+    provider = _StubProvider({"api_key": "plain"})
+    scoped = ScopedSecrets(provider, {"api_key"}, "demo", "pve1")
+
+    assert scoped.get("api_key") == "plain"
+
+
+def test_two_instances_of_one_adapter_get_different_values() -> None:
+    provider = _StubProvider(
+        {
+            "demo__pve1__api_key": "first-token",
+            "demo__pve2__api_key": "second-token",
+        }
+    )
+    first = ScopedSecrets(provider, {"api_key"}, "demo", "pve1")
+    second = ScopedSecrets(provider, {"api_key"}, "demo", "pve2")
+
+    assert first.get("api_key") == "first-token"
+    assert second.get("api_key") == "second-token"
+
+
+def test_scoped_secrets_reads_the_instance_env_variable() -> None:
+    provider = EnvProvider({"AURAFARM_SECRET_DEMO__PVE1__API_KEY": "from-env"})
+    scoped = ScopedSecrets(provider, {"api_key"}, "demo", "pve1")
+
+    assert scoped.get("api_key") == "from-env"
+
+
+def test_scoped_secrets_reads_the_instance_file(tmp_path: Path) -> None:
+    secrets_dir = tmp_path / "secrets"
+    secrets_dir.mkdir()
+    (secrets_dir / "demo__pve1__api_key").write_text("from-file\n", encoding="utf-8")
+    scoped = ScopedSecrets(FileProvider(secrets_dir), {"api_key"}, "demo", "pve1")
+
+    assert scoped.get("api_key") == "from-file"
+
+
 def test_scoped_secrets_refuses_a_name_outside_the_manifest() -> None:
-    provider = _StubProvider({"api_key": "hunter2", "db_password": "swordfish"})
-    scoped = ScopedSecrets(provider, {"api_key"}, "demo")
+    provider = _StubProvider({"demo__pve1__db_password": "swordfish", "db_password": "hunter2"})
+    scoped = ScopedSecrets(provider, {"api_key"}, "demo", "pve1")
 
     with pytest.raises(SecretAccessError) as error:
         scoped.get("db_password")
 
     message = str(error.value)
     assert "demo" in message
+    assert "pve1" in message
     assert "db_password" in message
     assert "swordfish" not in message
+    assert "hunter2" not in message
 
 
 def test_scoped_secrets_reports_a_missing_allowed_secret() -> None:
-    scoped = ScopedSecrets(_StubProvider({"api_key": "hunter2"}), {"api_key", "token"}, "demo")
+    scoped = ScopedSecrets(
+        _StubProvider({"api_key": "hunter2"}), {"api_key", "token"}, "demo", "pve1"
+    )
 
     with pytest.raises(SecretMissingError) as error:
         scoped.get("token")
 
     message = str(error.value)
     assert "demo" in message
+    assert "pve1" in message
     assert "token" in message
     assert "hunter2" not in message
 
