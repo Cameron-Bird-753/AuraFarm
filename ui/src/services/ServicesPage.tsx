@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { getJson } from '../api/client'
 import type { ServiceSummary } from '../api/types'
+import { serviceIdFromHash } from '../app/useHashRoute'
 import { healthKey, type HealthKey } from './HealthBadge'
 import { ServiceCard } from './ServiceCard'
 import { ServiceDetailPanel } from './ServiceDetailPanel'
@@ -11,25 +12,6 @@ const HEALTH_ORDER: readonly HealthKey[] = ['up', 'degraded', 'down', 'unknown']
 
 /** Prefix of the URL hash that names the open service. */
 const SERVICE_HASH_PREFIX = '#/service/'
-
-/**
- * The service id in a `#/service/<encoded id>` hash, or null when the hash is
- * not a service hash (or cannot be decoded).
- */
-export function serviceIdFromHash(hash: string): string | null {
-  if (!hash.startsWith(SERVICE_HASH_PREFIX)) {
-    return null
-  }
-  const encoded = hash.slice(SERVICE_HASH_PREFIX.length)
-  if (encoded === '') {
-    return null
-  }
-  try {
-    return decodeURIComponent(encoded)
-  } catch {
-    return null
-  }
-}
 
 /** Replace the current URL hash without adding a history entry. */
 function replaceHash(hash: string) {

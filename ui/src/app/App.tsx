@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { getJson } from '../api/client'
 import type { HubHealth } from '../api/types'
 import { ServicesPage } from '../services/ServicesPage'
+import { useHashRoute, type HashRoute } from './useHashRoute'
 import './app.css'
 
 type HubStatus =
@@ -21,8 +22,37 @@ function hubStatusText(status: HubStatus): string {
   }
 }
 
+/** The header links, in order, with the page each one shows. */
+const NAV_LINKS: readonly { page: HashRoute['page']; label: string; href: string }[] = [
+  { page: 'services', label: 'Services', href: '#/' },
+  { page: 'topology', label: 'Topology', href: '#/topology' },
+  { page: 'discovery', label: 'Discovery', href: '#/discovery' },
+]
+
+function Page({ route }: { route: HashRoute }) {
+  switch (route.page) {
+    case 'services':
+      return (
+        <>
+          <h2>Services</h2>
+          <ServicesPage />
+        </>
+      )
+    case 'topology':
+      return (
+        <>
+          <h2>Topology</h2>
+          <p className="page-placeholder">The topology map will be drawn here.</p>
+        </>
+      )
+    case 'discovery':
+      return <h2>Discovery</h2>
+  }
+}
+
 export function App() {
   const [status, setStatus] = useState<HubStatus>({ state: 'checking' })
+  const route = useHashRoute()
 
   useEffect(() => {
     const controller = new AbortController()
@@ -46,13 +76,23 @@ export function App() {
     <div className="app">
       <header className="app-header">
         <h1 className="app-title">AuraFarm</h1>
+        <nav className="app-nav" aria-label="Main">
+          {NAV_LINKS.map((link) => (
+            <a
+              key={link.page}
+              href={link.href}
+              aria-current={route.page === link.page ? 'page' : undefined}
+            >
+              {link.label}
+            </a>
+          ))}
+        </nav>
         <p className="hub-status" data-state={status.state}>
           {hubStatusText(status)}
         </p>
       </header>
       <main className="app-main">
-        <h2>Services</h2>
-        <ServicesPage />
+        <Page route={route} />
       </main>
     </div>
   )
