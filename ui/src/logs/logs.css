@@ -1,0 +1,53 @@
+.logs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.logs-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.logs select,
+.logs input {
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.logs-note {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.logs-scroll {
+  overflow-x: auto;
+}
+
+.logs-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.logs-table th,
+.logs-table td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.logs-table td[data-severity='warning'] {
+  color: var(--health-degraded);
+}
+
+.logs-table td[data-severity='error'] {
+  color: var(--health-down);
+}
