@@ -45,7 +45,7 @@ def test_ha_root_with_trailing_slash_is_not_redirected() -> None:
     assert response.json() == {"message": "API running."}
 
 
-def test_unmatched_request_is_404(tmp_path: Path) -> None:
+def test_unmatched_request_is_404() -> None:
     client = TestClient(create_app(ADAPTERS / "proxmox" / "fixtures" / "http" / "sample"))
     response = client.get("/nope")
     assert response.status_code == 404
@@ -113,3 +113,7 @@ def test_login_sets_the_frigate_cookie() -> None:
 def test_missing_fixture_folder_is_an_error(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         create_app(tmp_path / "missing")
+
+
+def test_head_falls_back_to_the_get_fixture() -> None:
+    assert _client().head("/api2/json/version").status_code == 200
