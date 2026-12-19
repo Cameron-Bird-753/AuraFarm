@@ -169,3 +169,15 @@ async def test_token_is_in_no_failure_detail(make_adapter, fake_token) -> None:
         assert health.status is not HealthStatus.UP
         assert fake_token not in (health.detail or "")
         assert "00000000-0000" not in (health.detail or "")
+
+
+async def test_secret_access_denied_is_down_auth_failed(make_adapter) -> None:
+    class Denied:
+        def get(self, name: str) -> str:
+            raise PermissionError(name)
+
+    health = await make_adapter(mock(), secrets=Denied()).health()
+
+    assert health.status is HealthStatus.DOWN
+    assert health.reason is ErrorCode.AUTH_FAILED
+    assert health.detail == "api_token secret is not configured"
