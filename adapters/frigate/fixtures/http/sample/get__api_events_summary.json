@@ -1,0 +1,48 @@
+{
+  "method": "GET",
+  "path": "/api/events/summary",
+  "query": {},
+  "status": 200,
+  "body": [
+    {
+      "camera": "front_door",
+      "label": "person",
+      "sub_label": null,
+      "day": "2026-12-01",
+      "zones": [],
+      "count": 2,
+      "has_clip": true,
+      "has_snapshot": true
+    },
+    {
+      "camera": "front_door",
+      "label": "person",
+      "sub_label": null,
+      "day": "2026-12-02",
+      "zones": [],
+      "count": 1,
+      "has_clip": true,
+      "has_snapshot": true
+    },
+    {
+      "camera": "front_door",
+      "label": "car",
+      "sub_label": null,
+      "day": "2026-12-02",
+      "zones": [],
+      "count": 1,
+      "has_clip": true,
+      "has_snapshot": true
+    },
+    {
+      "camera": "back_yard",
+      "label": "person",
+      "sub_label": null,
+      "day": "2026-12-02",
+      "zones": [],
+      "count": 2,
+      "has_clip": true,
+      "has_snapshot": true
+    }
+  ]
+}

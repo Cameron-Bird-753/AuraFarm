@@ -17,7 +17,7 @@ from typing import Any
 import httpx
 from aurafarm_sdk.http import AdapterHttpError, HttpConfig, get_json, health_from_error, make_client
 from aurafarm_sdk.ids import format_id, parse_id
-from aurafarm_sdk.models import Entity, ErrorCode, Health, HealthStatus, State
+from aurafarm_sdk.models import Entity, ErrorCode, Health, HealthStatus, Metric, State
 from aurafarm_sdk.secrets import SecretReader
 
 _VERSION_RE = re.compile(r"^(\d+)\.(\d+)")
@@ -214,6 +214,42 @@ class FrigateAdapter:
                 "free_mib": _number(disk.get("free")),
             }
         return State(entity_id=entity_id, data=data, observed_at=datetime.now(UTC))
+
+    async def metrics(self) -> list[Metric]:
+        """Return fps, detector speed, storage and retained-event numbers (spec section 6)."""
+        stats = _mapping(await self._get("/api/stats"))
+        summary = await self._get("/api/events/summary")
+        out: list[Metric] = []
+
+        def add(name: str, native_id: str, value: Any, unit: str | None) -> None:
+            number = _number(value)
+            if number is not None:
+                entity = format_id(self.adapter_id, self.instance, native_id)
+                out.append(Metric(name=name, value=float(number), unit=unit, entity_id=entity))
+
+        for cam, values in _mapping(stats.get("cameras")).items():
+            if isinstance(cam, str) and cam and isinstance(values, dict):
+                for key in ("camera_fps", "process_fps", "detection_fps"):
+                    add(key, f"camera/{cam}", values.get(key), "fps")
+        for det, values in _mapping(stats.get("detectors")).items():
+            if isinstance(det, str) and det and isinstance(values, dict):
+                add("inference_speed", f"detector/{det}", values.get("inference_speed"), "ms")
+        storage = _mapping(_mapping(stats.get("service")).get("storage"))
+        for mount, values in storage.items():
+            native = mount.removeprefix("/") if isinstance(mount, str) else ""
+            if native and isinstance(values, dict):
+                add("storage_used", f"storage/{native}", values.get("used"), "MiB")
+                add("storage_total", f"storage/{native}", values.get("total"), "MiB")
+        counts: dict[str, int] = {}
+        for row in summary if isinstance(summary, list) else []:
+            camera = row.get("camera") if isinstance(row, dict) else None
+            count = row.get("count") if isinstance(row, dict) else None
+            if isinstance(camera, str) and camera and isinstance(count, int):
+                if not isinstance(count, bool):
+                    counts[camera] = counts.get(camera, 0) + count
+        for camera, total in counts.items():
+            add("events_retained", f"camera/{camera}", total, None)
+        return sorted(out, key=lambda metric: (metric.entity_id or "", metric.name))
 
 
 def _mapping(value: Any) -> dict[str, Any]:
