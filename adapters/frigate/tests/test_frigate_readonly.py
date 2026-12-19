@@ -65,6 +65,7 @@ async def test_login_is_the_only_post_even_with_a_relogin(make_adapter, sample_d
     entities = await adapter.discover()
     for entity in entities:
         await adapter.state(entity.id)
+    await adapter.metrics()
 
     assert health.status.value == "up"
     assert entities
