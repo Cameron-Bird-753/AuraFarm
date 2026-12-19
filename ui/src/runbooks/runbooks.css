@@ -1,0 +1,92 @@
+.runbooks {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+}
+
+@media (min-width: 1100px) {
+  .runbooks {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+}
+
+.runbooks section,
+.runbook-run {
+  padding: var(--space-4);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--card-shadow);
+}
+
+.runbooks h3 {
+  margin: 0 0 var(--space-2);
+  font-size: 1rem;
+}
+
+.runbook-list,
+.runbook-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.runbook-note {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.runbook-step {
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.runbook-step[data-mark='pass'] {
+  border-left: 3px solid var(--health-up);
+}
+
+.runbook-step[data-mark='fail'] {
+  border-left: 3px solid var(--health-down);
+}
+
+.runbook-step-title {
+  margin: 0 0 var(--space-1);
+  font-weight: 600;
+}
+
+.runbook-cause {
+  margin: var(--space-1) 0 0;
+  color: var(--health-down);
+  font-weight: 600;
+}
+
+.runbook-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.runbooks select,
+.runbooks button {
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.runbooks button {
+  cursor: pointer;
+}
+
+.runbooks button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
