@@ -10,6 +10,6 @@ __pycache__/
 .ruff_cache/
 .venv/
 venv/
-data/
+/data/
 *.sqlite3
 *.db
