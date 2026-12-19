@@ -14,7 +14,7 @@ from typing import Any
 import httpx
 from aurafarm_sdk.http import AdapterHttpError, HttpConfig, get_json, health_from_error, make_client
 from aurafarm_sdk.ids import format_id, parse_id
-from aurafarm_sdk.models import Entity, ErrorCode, Health, HealthStatus, State
+from aurafarm_sdk.models import Entity, ErrorCode, Health, HealthStatus, Metric, State
 from aurafarm_sdk.secrets import SecretReader
 
 #: The whole Proxmox token: ``USER@REALM!TOKENID=SECRET``.
@@ -137,6 +137,29 @@ class ProxmoxAdapter:
             if _is_number(value):
                 data[key] = value
         return State(entity_id=entity_id, data=data, observed_at=datetime.now(UTC))
+
+    async def metrics(self) -> list[Metric]:
+        """Return CPU, memory and storage use, ordered by entity id then name."""
+        metrics: list[Metric] = []
+        for native_id, item in _native_items(await self._resources()).items():
+            entity_id = format_id(self.adapter_id, self.instance, native_id)
+            status = item.raw.get("status")
+            if item.kind == "storage":
+                wanted = (("disk_used", "disk"), ("disk_total", "maxdisk"))
+            elif (item.kind == "node" and status == "online") or (
+                item.kind in ("vm", "lxc") and status == "running"
+            ):
+                wanted = (("cpu_usage", "cpu"), ("memory_used", "mem"))
+            else:
+                continue
+            for name, source in wanted:
+                value = item.raw.get(source)
+                if _is_number(value):
+                    unit = "ratio" if name == "cpu_usage" else "bytes"
+                    metrics.append(
+                        Metric(name=name, value=float(value), unit=unit, entity_id=entity_id)
+                    )
+        return sorted(metrics, key=lambda m: (m.entity_id or "", m.name))
 
 
 #: Numeric fields copied into ``State.data`` when present.

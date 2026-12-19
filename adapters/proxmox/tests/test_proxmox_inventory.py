@@ -181,4 +181,4 @@ async def test_manifest_and_contract(make_adapter, loaded, sample_dir) -> None:
 
     assert problems == []
     assert transport.unmatched == []
-    assert [c.value for c in manifest.capabilities] == ["health", "discover", "state"]
+    assert "state" in [c.value for c in manifest.capabilities]

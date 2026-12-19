@@ -16,4 +16,5 @@ capabilities:
   - health
   - discover
   - state
+  - metrics
 supported_versions: ">=8.0"
