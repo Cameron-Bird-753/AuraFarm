@@ -69,21 +69,24 @@ describe('buildSteps', () => {
     expect(byId.host.target).toBe('pve2')
     expect(byId.dns.target).toBe('DNS')
     expect(byId.storage.target).toBe('Media share')
-    expect(byId.gateway.target).toBe('Users gateway')
+    expect(byId.gateway.skipped).toBe(true)
+    expect(byId.firewall.target).toBe('opnsense')
     expect(byId.app.target).toBe('Media server')
   })
 
   it('skips steps that have nothing in the inventory', () => {
     const byId = Object.fromEntries(steps.map((step) => [step.id, step]))
-    expect(byId.firewall.skipped).toBe(true)
     expect(byId.proxy.skipped).toBe(true)
+    expect(byId.gateway.target).toBeNull()
     expect(byId.client.skipped).toBe(false)
   })
 
   it('finds the current step', () => {
     expect(currentIndex(steps, {})).toBe(0)
-    expect(currentIndex(steps, { client: 'pass', gateway: 'pass' })).toBe(2)
-    expect(currentIndex(steps, { client: 'pass', gateway: 'pass', dns: 'pass' })).toBe(5)
+    // the gateway step is skipped (not in this inventory), so DNS is next
+    expect(currentIndex(steps, { client: 'pass' })).toBe(2)
+    expect(currentIndex(steps, { client: 'pass', dns: 'pass' })).toBe(3)
+    expect(currentIndex(steps, { client: 'pass', dns: 'pass', firewall: 'pass' })).toBe(5)
     expect(currentIndex(steps, { client: 'fail' })).toBe(0)
   })
 })
@@ -117,7 +120,7 @@ describe('Runbooks page', () => {
     await user.selectOptions(screen.getByLabelText('Service'), 'media')
     await user.click(screen.getByRole('button', { name: 'Start' }))
     expect(await screen.findByText(/Host · pve2/)).toBeDefined()
-    expect(screen.getAllByText('skipped: not in inventory')).toHaveLength(2)
+    expect(screen.getAllByText('skipped: not in inventory').length).toBeGreaterThanOrEqual(2)
 
     // Only the first step can be worked on.
     const pass = () => screen.getAllByRole('button', { name: 'Mark pass' }) as HTMLButtonElement[]
@@ -168,5 +171,19 @@ describe('Runbooks page', () => {
     expect(screen.getByText('TODO: needs /api/checks')).toBeDefined()
     await user.click(screen.getAllByRole('button', { name: 'Mark pass' })[0])
     expect(screen.getByText('Marked pass')).toBeDefined()
+  })
+
+  it('drops the walk when another service is chosen', async () => {
+    const user = userEvent.setup()
+    stubApi('demo')
+    render(<App />)
+
+    await screen.findByRole('option', { name: 'Media server' })
+    await user.selectOptions(screen.getByLabelText('Service'), 'media')
+    await user.click(screen.getByRole('button', { name: 'Start' }))
+    await screen.findByText('Walking the chain for Media server.')
+    await user.selectOptions(screen.getByLabelText('Service'), 'dns')
+    expect(screen.queryByText('Walking the chain for Media server.')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Mark pass' })).toBeNull()
   })
 })

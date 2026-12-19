@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { useDeclareSample } from '../app/SampleData'
 import { TodoBadge } from '../app/TodoBadge'
@@ -17,13 +17,19 @@ import './console.css'
  */
 export function ConsolePage() {
   const mode = useHubMode()
+  // A new mode (health arrives, or changes) starts with an empty timeline.
+  return <ConsoleBody key={mode} />
+}
+
+function ConsoleBody() {
+  const mode = useHubMode()
   const { targets, loading, error } = useTargets()
   const [selected, setSelected] = useState('')
   const [portText, setPortText] = useState('443')
   const [portError, setPortError] = useState<string | null>(null)
   const [entries, setEntries] = useState<TimelineEntry[]>([])
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set())
-  const [nextId, setNextId] = useState(1)
+  const nextId = useRef(1)
   const live = mode === 'live'
 
   useDeclareSample(mode === 'demo' && entries.some((entry) => entry.result !== null))
@@ -31,8 +37,8 @@ export function ConsolePage() {
   const target = targets.find((item) => item.value === selected) ?? targets[0]
 
   function start(kind: CheckKind, name: string) {
-    const id = nextId
-    setNextId(id + 1)
+    const id = nextId.current
+    nextId.current += 1
     const entry: TimelineEntry = {
       id,
       kind,
@@ -82,7 +88,7 @@ export function ConsolePage() {
   }
 
   function copy(entry: TimelineEntry) {
-    void navigator.clipboard?.writeText(copyLine(entry))
+    navigator.clipboard?.writeText(copyLine(entry)).catch(() => undefined)
   }
 
   const groups: Target['group'][] = ['Services', 'Hosts']

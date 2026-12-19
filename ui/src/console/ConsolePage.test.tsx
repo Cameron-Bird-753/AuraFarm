@@ -53,8 +53,8 @@ describe('Console page', () => {
     stubApi('demo')
     render(<App />)
 
-    const select = await screen.findByRole('combobox', { name: 'Target' })
-    await within(select).findByRole('option', { name: 'DNS' })
+    await screen.findByRole('option', { name: 'DNS' })
+    const select = screen.getByRole('combobox', { name: 'Target' })
     expect(within(select).getByRole('option', { name: 'pve1' })).toBeDefined()
   })
 
