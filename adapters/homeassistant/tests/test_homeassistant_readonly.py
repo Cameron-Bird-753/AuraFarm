@@ -59,10 +59,12 @@ async def test_every_method_sends_only_allowed_gets(
         await adapter.state(entity.id)
 
     assert transport.log
-    entity_path = re.compile(r"^/api/states/" + adapter_module.ENTITY_ID_PATTERN.strip("^$") + "$")
+    entity_re = re.compile(adapter_module.ENTITY_ID_PATTERN)
     for method, path in transport.log:
         assert method == "GET"
-        assert path in adapter_module.ALLOWED_PATHS or entity_path.fullmatch(path)
+        assert path in adapter_module.ALLOWED_PATHS or (
+            path.startswith("/api/states/") and entity_re.fullmatch(path[len("/api/states/") :])
+        )
     assert ("GET", "/api/states/light.kitchen") in transport.log
 
 
