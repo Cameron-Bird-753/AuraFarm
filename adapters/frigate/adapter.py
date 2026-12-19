@@ -1,0 +1,111 @@
+"""Frigate NVR adapter: a login session, then read-only GET requests.
+
+Frigate has no API tokens, so the adapter logs in with a user and password
+(the one non-GET request it may send) and reuses the session cookie that the
+HTTP client keeps. Every other request is a GET through ``get_json``. The
+whole adapter lives in this one file because the hub loads it by file path.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Mapping
+from typing import Any
+
+import httpx
+from aurafarm_sdk.http import AdapterHttpError, HttpConfig, get_json, make_client
+from aurafarm_sdk.models import ErrorCode
+from aurafarm_sdk.secrets import SecretReader
+
+_SECRETS_MISSING = "frigate username or password secret is not configured"
+
+
+class FrigateAdapter:
+    """Contract v1 adapter for one Frigate NVR."""
+
+    adapter_id = "frigate"
+
+    def __init__(
+        self,
+        instance: str,
+        config: Mapping[str, Any],
+        secrets: SecretReader,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        for key in config:
+            if key != "http":
+                raise ValueError(f"unknown config key {key!r}: the only key is 'http'")
+        block = config.get("http")
+        base_url = block.get("base_url") if isinstance(block, Mapping) else None
+        if isinstance(base_url, str) and not base_url.startswith("https://"):
+            raise ValueError("frigate needs an https base_url: the login sends a password")
+        self.instance = instance
+        self._http = HttpConfig.from_config(config)
+        self._secrets = secrets
+        self._transport = transport
+        self._client: httpx.AsyncClient | None = None
+        self._logins = 0
+        self._lock = asyncio.Lock()
+
+    async def aclose(self) -> None:
+        """Close the HTTP client, if one was made."""
+        client, self._client = self._client, None
+        if client is not None:
+            await client.aclose()
+        self._logins = 0
+
+    def _get_client(self) -> httpx.AsyncClient:
+        if self._client is None:
+            self._client = make_client(self._http, transport=self._transport)
+        return self._client
+
+    def _credentials(self) -> tuple[str, str]:
+        try:
+            username = self._secrets.get("username")
+            password = self._secrets.get("password")
+        except (LookupError, PermissionError):
+            raise AdapterHttpError(ErrorCode.AUTH_FAILED, _SECRETS_MISSING) from None
+        if not isinstance(username, str) or not isinstance(password, str):
+            raise AdapterHttpError(ErrorCode.AUTH_FAILED, _SECRETS_MISSING)
+        return username, password
+
+    async def _login(self, client: httpx.AsyncClient) -> None:
+        """Open a session; the cookie stays in the client's jar and is never read here."""
+        username, password = self._credentials()
+        try:
+            response = await client.post(
+                "/api/login", json={"user": username, "password": password}
+            )
+        except httpx.TimeoutException as exc:
+            raise AdapterHttpError(ErrorCode.TIMEOUT, type(exc).__name__) from None
+        except httpx.TransportError as exc:
+            raise AdapterHttpError(ErrorCode.UNREACHABLE, type(exc).__name__) from None
+        status = response.status_code
+        if status in (400, 401, 403):
+            raise AdapterHttpError(ErrorCode.AUTH_FAILED, "login failed")
+        if status == 429:
+            raise AdapterHttpError(ErrorCode.RATE_LIMITED, f"HTTP {status}")
+        if not 200 <= status < 300:
+            raise AdapterHttpError(ErrorCode.DEGRADED, f"HTTP {status}")
+        self._logins += 1
+
+    async def _login_once(self, client: httpx.AsyncClient, seen: int) -> None:
+        """Log in unless another call already did since ``seen`` logins were counted."""
+        async with self._lock:
+            if self._logins == seen:
+                await self._login(client)
+
+    async def _get(self, path: str, params: Mapping[str, str] | None = None) -> Any:
+        """GET ``path``; log in first, and once more (then retry once) on ``auth_failed``."""
+        client = self._get_client()
+        if self._logins == 0:
+            await self._login_once(client, 0)
+        seen = self._logins
+        try:
+            return await get_json(client, path, params=params)
+        except AdapterHttpError as err:
+            if err.code is not ErrorCode.AUTH_FAILED:
+                raise
+        await self._login_once(client, seen)
+        return await get_json(client, path, params=params)

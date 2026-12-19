@@ -1,0 +1,19 @@
+id: frigate
+name: Frigate NVR
+version: 0.1.0
+contract: 1
+entrypoint: adapter:FrigateAdapter
+category:
+  - nvr
+  - cameras
+multi_instance: true
+auth:
+  - password
+secrets:
+  - username
+  - password
+network:
+  - "https to the configured base_url only"
+capabilities:
+  - health
+supported_versions: ">=0.14"
