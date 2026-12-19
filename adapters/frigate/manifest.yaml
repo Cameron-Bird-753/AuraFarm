@@ -17,4 +17,5 @@ network:
 capabilities:
   - health
   - discover
+  - state
 supported_versions: ">=0.14"

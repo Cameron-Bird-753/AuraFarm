@@ -16,8 +16,8 @@ from typing import Any
 
 import httpx
 from aurafarm_sdk.http import AdapterHttpError, HttpConfig, get_json, health_from_error, make_client
-from aurafarm_sdk.ids import format_id
-from aurafarm_sdk.models import Entity, ErrorCode, Health, HealthStatus
+from aurafarm_sdk.ids import format_id, parse_id
+from aurafarm_sdk.models import Entity, ErrorCode, Health, HealthStatus, State
 from aurafarm_sdk.secrets import SecretReader
 
 _VERSION_RE = re.compile(r"^(\d+)\.(\d+)")
@@ -173,6 +173,47 @@ class FrigateAdapter:
             for native_id, (kind, name, attributes) in items.items()
         ]
         return sorted(entities, key=lambda entity: entity.id)
+
+    async def state(self, entity_id: str) -> State:
+        """Return the observed numbers of one entity; ``KeyError`` for unknown or foreign ids."""
+        try:
+            adapter, instance, native_id = parse_id(entity_id)
+        except ValueError:
+            raise KeyError(entity_id) from None
+        if adapter != self.adapter_id or instance != self.instance:
+            raise KeyError(entity_id)
+        _, stats, items = await self._snapshot()
+        if native_id not in items:
+            raise KeyError(entity_id)
+        kind, name, attributes = items[native_id]
+        service = _mapping(_mapping(stats).get("service"))
+        data: dict[str, Any]
+        if kind == "nvr":
+            data = {
+                "version": attributes["version"],
+                "uptime_s": _number(service.get("uptime")),
+                "latest_version": _scalar(service.get("latest_version")),
+            }
+        elif kind == "camera":
+            cam = _mapping(_mapping(_mapping(stats).get("cameras")).get(name))
+            data = {
+                "enabled": attributes["enabled"],
+                "camera_fps": _number(cam.get("camera_fps")),
+                "process_fps": _number(cam.get("process_fps")),
+                "detection_fps": _number(cam.get("detection_fps")),
+                "skipped_fps": _number(cam.get("skipped_fps")),
+            }
+        elif kind == "detector":
+            det = _mapping(_mapping(_mapping(stats).get("detectors")).get(name))
+            data = {"inference_speed_ms": _number(det.get("inference_speed"))}
+        else:
+            disk = _mapping(_mapping(service.get("storage")).get(name))
+            data = {
+                "total_mib": _number(disk.get("total")),
+                "used_mib": _number(disk.get("used")),
+                "free_mib": _number(disk.get("free")),
+            }
+        return State(entity_id=entity_id, data=data, observed_at=datetime.now(UTC))
 
 
 def _mapping(value: Any) -> dict[str, Any]:
