@@ -16,7 +16,8 @@ from typing import Any
 import httpx
 from aurafarm_sdk.fixtures import is_sensitive_key
 from aurafarm_sdk.http import AdapterHttpError, HttpConfig, get_json, health_from_error, make_client
-from aurafarm_sdk.models import ErrorCode, Health, HealthStatus
+from aurafarm_sdk.ids import format_id
+from aurafarm_sdk.models import Entity, ErrorCode, Health, HealthStatus
 from aurafarm_sdk.secrets import SecretReader
 from pydantic import BaseModel, ConfigDict, field_validator
 
@@ -167,6 +168,59 @@ class HomeAssistantAdapter:
                 HealthStatus.DEGRADED, ErrorCode.UNSUPPORTED_VERSION, f"version {version[:32]}"
             )
         return _health(HealthStatus.UP, None, f"Home Assistant {version[:32]}")
+
+    async def _states(self, client: httpx.AsyncClient) -> list[dict[str, Any]]:
+        """Return the ``/api/states`` objects whose id is valid and domain is configured."""
+        body = await _get(client, "/api/states")
+        if not isinstance(body, list):
+            raise AdapterHttpError(ErrorCode.DEGRADED, "unexpected response")
+        domains = set(self._config.domains)
+        matching: list[dict[str, Any]] = []
+        for item in body:
+            if not isinstance(item, dict):
+                continue
+            entity_id = item.get("entity_id")
+            if not isinstance(entity_id, str) or not _ENTITY_RE.fullmatch(entity_id):
+                continue
+            if entity_id.split(".", 1)[0] in domains:
+                matching.append(item)
+        return matching
+
+    async def discover(self) -> list[Entity]:
+        """Return the core entity and one entity per configured-domain state, sorted by id."""
+        async with self._client() as client:
+            core = await _get(client, "/api/config")
+            states = await self._states(client)
+        version = core.get("version") if isinstance(core, dict) else None
+        entities: dict[str, Entity] = {}
+        core_id = format_id(self.adapter_id, self.instance, "core")
+        entities[core_id] = Entity(
+            id=core_id,
+            kind="homeassistant",
+            name="Home Assistant",
+            attributes={"version": version if isinstance(version, str) else None},
+        )
+        for item in states:
+            entity_id = item["entity_id"]
+            global_id = format_id(self.adapter_id, self.instance, entity_id)
+            if global_id in entities:
+                continue
+            domain = entity_id.split(".", 1)[0]
+            raw = item.get("attributes")
+            attrs = raw if isinstance(raw, dict) else {}
+            friendly = attrs.get("friendly_name")
+            attributes: dict[str, str | int | float | bool | None] = {"domain": domain}
+            if isinstance(attrs.get("device_class"), str):
+                attributes["device_class"] = attrs["device_class"][:256]
+            if isinstance(attrs.get("unit_of_measurement"), str):
+                attributes["unit"] = attrs["unit_of_measurement"][:256]
+            entities[global_id] = Entity(
+                id=global_id,
+                kind=domain,
+                name=friendly[:128] if isinstance(friendly, str) and friendly else entity_id,
+                attributes=attributes,
+            )
+        return sorted(entities.values(), key=lambda entity: entity.id)
 
 
 def _health(status: HealthStatus, reason: ErrorCode | None, detail: str) -> Health:

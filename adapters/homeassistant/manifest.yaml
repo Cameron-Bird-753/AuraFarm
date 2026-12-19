@@ -14,4 +14,5 @@ network:
   - https
 capabilities:
   - health
+  - discover
 supported_versions: ">=2024.1"
