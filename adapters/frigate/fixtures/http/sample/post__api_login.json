@@ -1,0 +1,9 @@
+{
+  "method": "POST",
+  "path": "/api/login",
+  "query": {},
+  "status": 200,
+  "body": {
+    "message": "Login successful"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "method": "GET",
+  "path": "/api/states/switch.coffee_maker",
+  "query": {},
+  "status": 200,
+  "body": {
+    "entity_id": "switch.coffee_maker",
+    "state": "off",
+    "attributes": {
+      "friendly_name": "Coffee Maker",
+      "device_class": "outlet"
+    },
+    "last_changed": "2025-12-01T10:00:00+00:00",
+    "last_updated": "2025-12-01T10:00:00+00:00",
+    "context": {
+      "id": "01SAMPLE",
+      "parent_id": null,
+      "user_id": null
+    }
+  }
+}

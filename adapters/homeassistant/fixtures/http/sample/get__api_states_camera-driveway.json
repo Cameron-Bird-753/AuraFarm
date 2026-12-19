@@ -1,0 +1,23 @@
+{
+  "method": "GET",
+  "path": "/api/states/camera.driveway",
+  "query": {},
+  "status": 200,
+  "body": {
+    "entity_id": "camera.driveway",
+    "state": "idle",
+    "attributes": {
+      "friendly_name": "Driveway",
+      "access_token": "<redacted>",
+      "entity_picture": "/api/camera_proxy/camera.driveway?sample=1",
+      "brand": "Sample"
+    },
+    "last_changed": "2025-12-01T10:00:00+00:00",
+    "last_updated": "2025-12-01T10:00:00+00:00",
+    "context": {
+      "id": "01SAMPLE",
+      "parent_id": null,
+      "user_id": null
+    }
+  }
+}

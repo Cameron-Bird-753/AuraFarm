@@ -1,0 +1,7 @@
+{
+  "method": "GET",
+  "path": "/api/",
+  "query": {},
+  "status": 200,
+  "body": {"message": "API running."}
+}

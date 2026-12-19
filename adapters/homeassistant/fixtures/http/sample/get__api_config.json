@@ -1,0 +1,23 @@
+{
+  "method": "GET",
+  "path": "/api/config",
+  "query": {},
+  "status": 200,
+  "body": {
+    "latitude": 32.87,
+    "longitude": -117.22,
+    "elevation": 10,
+    "unit_system": {"length": "km", "temperature": "°C"},
+    "location_name": "Sample Home",
+    "time_zone": "Etc/UTC",
+    "components": ["api", "light", "sensor", "switch", "binary_sensor", "camera", "person"],
+    "config_dir": "/config",
+    "allowlist_external_dirs": ["/config/www"],
+    "version": "2025.12.1",
+    "state": "RUNNING",
+    "safe_mode": false,
+    "recovery_mode": false,
+    "external_url": null,
+    "internal_url": "http://192.0.2.10:8123"
+  }
+}

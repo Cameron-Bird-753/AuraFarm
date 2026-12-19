@@ -1,0 +1,4 @@
+# Paths the recorder reads from a Proxmox VE host (read-only GET requests).
+/api2/json/version
+/api2/json/nodes
+/api2/json/cluster/resources
