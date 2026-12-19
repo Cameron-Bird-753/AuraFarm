@@ -16,4 +16,5 @@ network:
   - "https to the configured base_url only"
 capabilities:
   - health
+  - discover
 supported_versions: ">=0.14"

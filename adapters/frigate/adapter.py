@@ -16,7 +16,8 @@ from typing import Any
 
 import httpx
 from aurafarm_sdk.http import AdapterHttpError, HttpConfig, get_json, health_from_error, make_client
-from aurafarm_sdk.models import ErrorCode, Health, HealthStatus
+from aurafarm_sdk.ids import format_id
+from aurafarm_sdk.models import Entity, ErrorCode, Health, HealthStatus
 from aurafarm_sdk.secrets import SecretReader
 
 _VERSION_RE = re.compile(r"^(\d+)\.(\d+)")
@@ -152,6 +153,85 @@ class FrigateAdapter:
                 f"{without} of {len(enabled)} cameras without frames",
             )
         return _health(HealthStatus.UP, None, f"Frigate {major}.{minor}, {len(enabled)} cameras")
+
+    async def _snapshot(self) -> tuple[Any, Any, dict[str, tuple[str, str, dict[str, Any]]]]:
+        """Fetch config and stats once and map them to ``{native_id: (kind, name, attributes)}``."""
+        config = await self._get("/api/config")
+        stats = await self._get("/api/stats")
+        return config, stats, _native_items(config, stats)
+
+    async def discover(self) -> list[Entity]:
+        """Return the NVR, its cameras, detectors and storage mounts, sorted by id."""
+        _, _, items = await self._snapshot()
+        entities = [
+            Entity(
+                id=format_id(self.adapter_id, self.instance, native_id),
+                kind=kind,
+                name=name,
+                attributes=attributes,
+            )
+            for native_id, (kind, name, attributes) in items.items()
+        ]
+        return sorted(entities, key=lambda entity: entity.id)
+
+
+def _mapping(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _scalar(value: Any) -> str | int | float | bool | None:
+    """Return a scalar, else ``None``; strings with ``://`` (stream URLs) are never copied."""
+    if isinstance(value, str):
+        return None if "://" in value else value[:256]
+    return value if value is None or isinstance(value, bool | int | float) else None
+
+
+def _number(value: Any) -> int | float | None:
+    return value if isinstance(value, int | float) and not isinstance(value, bool) else None
+
+
+def _native_items(config: Any, stats: Any) -> dict[str, tuple[str, str, dict[str, Any]]]:
+    """Map config and stats to native ids (spec section 4); no stream settings are copied."""
+    service = _mapping(_mapping(stats).get("service"))
+    version = service.get("version")
+    items: dict[str, tuple[str, str, dict[str, Any]]] = {
+        "server": (
+            "nvr",
+            "Frigate",
+            {
+                "version": version[:40]
+                if isinstance(version, str) and "://" not in version
+                else None
+            },
+        )
+    }
+    for name, cam in _mapping(_mapping(config).get("cameras")).items():
+        if isinstance(name, str) and name and isinstance(cam, dict):
+            detect = _mapping(cam.get("detect"))
+            items[f"camera/{name}"] = (
+                "camera",
+                name,
+                {
+                    "enabled": _scalar(cam.get("enabled")),
+                    "detect_enabled": _scalar(detect.get("enabled")),
+                    "record_enabled": _scalar(_mapping(cam.get("record")).get("enabled")),
+                    "width": _scalar(detect.get("width")),
+                    "height": _scalar(detect.get("height")),
+                    "detect_fps": _scalar(detect.get("fps")),
+                },
+            )
+    for name, det in _mapping(_mapping(config).get("detectors")).items():
+        if isinstance(name, str) and name and isinstance(det, dict):
+            items[f"detector/{name}"] = ("detector", name, {"type": _scalar(det.get("type"))})
+    for mount, disk in _mapping(service.get("storage")).items():
+        native = mount.removeprefix("/") if isinstance(mount, str) else ""
+        if native and isinstance(disk, dict):
+            items[f"storage/{native}"] = (
+                "storage",
+                mount,
+                {"mount_type": _scalar(disk.get("mount_type"))},
+            )
+    return items
 
 
 def _health(status: HealthStatus, reason: ErrorCode | None, detail: str) -> Health:
