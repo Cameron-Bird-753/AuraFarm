@@ -317,3 +317,20 @@ async def test_contract_on_sample(make_adapter, loaded, sample_dir) -> None:
     assert problems == []
     assert transport.unmatched == []
     assert [c.value for c in manifest.capabilities] == ["health", "discover", "state", "metrics"]
+
+
+async def test_no_sensitive_value_in_any_result_with_all_domains(make_adapter, sample_dir) -> None:
+    domains = ["binary_sensor", "camera", "light", "person", "sensor", "switch"]
+    config = {"http": {"base_url": "https://ha.example.invalid"}, "domains": domains}
+    transport = ReplayTransport(sample_dir)
+    adapter = make_adapter(transport, config=config)
+
+    entities = await adapter.discover()
+    dumped = json.dumps([e.model_dump() for e in entities])
+    for entity in entities:
+        dumped += json.dumps((await adapter.state(entity.id)).model_dump(mode="json"))
+    dumped += json.dumps([m.model_dump() for m in await adapter.metrics()])
+
+    assert transport.unmatched == []
+    for value in FORBIDDEN_VALUES:
+        assert value not in dumped
