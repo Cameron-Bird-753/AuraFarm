@@ -1,4 +1,4 @@
-import type { Ref } from 'react'
+import type { ReactNode, Ref } from 'react'
 
 import type { ServiceSummary } from '../api/types'
 import { HealthBadge } from './HealthBadge'
@@ -15,6 +15,8 @@ interface ServiceCardProps {
   onOpen: (serviceId: string) => void
   /** Lets the page return focus to this card's name button when the panel closes. */
   nameButtonRef?: Ref<HTMLButtonElement>
+  /** Optional slot in the card header, e.g. the dashboard's pin toggle. */
+  actions?: ReactNode
 }
 
 /**
@@ -23,7 +25,7 @@ interface ServiceCardProps {
  * panel. API text is rendered as plain text; only the service's own http(s) url
  * becomes an "Open" link.
  */
-export function ServiceCard({ service, onOpen, nameButtonRef }: ServiceCardProps) {
+export function ServiceCard({ service, onOpen, nameButtonRef, actions }: ServiceCardProps) {
   const health = service.health
   return (
     <article className="service-card">
@@ -39,6 +41,7 @@ export function ServiceCard({ service, onOpen, nameButtonRef }: ServiceCardProps
           </button>
         </h4>
         <HealthBadge status={health?.status ?? null} />
+        {actions}
       </header>
       <dl className="service-card-meta">
         <div className="service-card-field">
