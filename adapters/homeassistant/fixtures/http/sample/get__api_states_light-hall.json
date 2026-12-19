@@ -1,0 +1,20 @@
+{
+  "method": "GET",
+  "path": "/api/states/light.hall",
+  "query": {},
+  "status": 200,
+  "body": {
+    "entity_id": "light.hall",
+    "state": "off",
+    "attributes": {
+      "supported_features": 0
+    },
+    "last_changed": "2025-12-01T10:00:00+00:00",
+    "last_updated": "2025-12-01T10:00:00+00:00",
+    "context": {
+      "id": "01SAMPLE",
+      "parent_id": null,
+      "user_id": null
+    }
+  }
+}

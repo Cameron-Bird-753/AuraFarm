@@ -1,0 +1,23 @@
+{
+  "method": "GET",
+  "path": "/api/states/sensor.living_room_temperature",
+  "query": {},
+  "status": 200,
+  "body": {
+    "entity_id": "sensor.living_room_temperature",
+    "state": "21.5",
+    "attributes": {
+      "friendly_name": "Living Room Temperature",
+      "device_class": "temperature",
+      "unit_of_measurement": "\u00b0C",
+      "state_class": "measurement"
+    },
+    "last_changed": "2025-12-01T10:00:00+00:00",
+    "last_updated": "2025-12-01T10:00:00+00:00",
+    "context": {
+      "id": "01SAMPLE",
+      "parent_id": null,
+      "user_id": null
+    }
+  }
+}

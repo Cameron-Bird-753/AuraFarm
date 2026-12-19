@@ -1,0 +1,25 @@
+{
+  "method": "GET",
+  "path": "/api/states/person.alex",
+  "query": {},
+  "status": 200,
+  "body": {
+    "entity_id": "person.alex",
+    "state": "home",
+    "attributes": {
+      "friendly_name": "Alex",
+      "latitude": 32.87,
+      "longitude": -117.22,
+      "gps_accuracy": 10,
+      "source": "device_tracker.alex_phone",
+      "user_id": "0000000000000000"
+    },
+    "last_changed": "2025-12-01T10:00:00+00:00",
+    "last_updated": "2025-12-01T10:00:00+00:00",
+    "context": {
+      "id": "01SAMPLE",
+      "parent_id": null,
+      "user_id": null
+    }
+  }
+}

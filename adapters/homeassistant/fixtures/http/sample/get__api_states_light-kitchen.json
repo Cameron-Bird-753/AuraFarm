@@ -1,0 +1,25 @@
+{
+  "method": "GET",
+  "path": "/api/states/light.kitchen",
+  "query": {},
+  "status": 200,
+  "body": {
+    "entity_id": "light.kitchen",
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Kitchen Light",
+      "brightness": 180,
+      "supported_color_modes": [
+        "brightness"
+      ],
+      "supported_features": 0
+    },
+    "last_changed": "2025-12-01T10:00:00+00:00",
+    "last_updated": "2025-12-01T10:00:00+00:00",
+    "context": {
+      "id": "01SAMPLE",
+      "parent_id": null,
+      "user_id": null
+    }
+  }
+}

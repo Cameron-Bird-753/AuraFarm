@@ -1,0 +1,154 @@
+{
+  "method": "GET",
+  "path": "/api/states",
+  "query": {},
+  "status": 200,
+  "body": [
+    {
+      "entity_id": "light.kitchen",
+      "state": "on",
+      "attributes": {
+        "friendly_name": "Kitchen Light",
+        "brightness": 180,
+        "supported_color_modes": [
+          "brightness"
+        ],
+        "supported_features": 0
+      },
+      "last_changed": "2025-12-01T10:00:00+00:00",
+      "last_updated": "2025-12-01T10:00:00+00:00",
+      "context": {
+        "id": "01SAMPLE",
+        "parent_id": null,
+        "user_id": null
+      }
+    },
+    {
+      "entity_id": "light.hall",
+      "state": "off",
+      "attributes": {
+        "supported_features": 0
+      },
+      "last_changed": "2025-12-01T10:00:00+00:00",
+      "last_updated": "2025-12-01T10:00:00+00:00",
+      "context": {
+        "id": "01SAMPLE",
+        "parent_id": null,
+        "user_id": null
+      }
+    },
+    {
+      "entity_id": "switch.coffee_maker",
+      "state": "off",
+      "attributes": {
+        "friendly_name": "Coffee Maker",
+        "device_class": "outlet"
+      },
+      "last_changed": "2025-12-01T10:00:00+00:00",
+      "last_updated": "2025-12-01T10:00:00+00:00",
+      "context": {
+        "id": "01SAMPLE",
+        "parent_id": null,
+        "user_id": null
+      }
+    },
+    {
+      "entity_id": "sensor.living_room_temperature",
+      "state": "21.5",
+      "attributes": {
+        "friendly_name": "Living Room Temperature",
+        "device_class": "temperature",
+        "unit_of_measurement": "\u00b0C",
+        "state_class": "measurement"
+      },
+      "last_changed": "2025-12-01T10:00:00+00:00",
+      "last_updated": "2025-12-01T10:00:00+00:00",
+      "context": {
+        "id": "01SAMPLE",
+        "parent_id": null,
+        "user_id": null
+      }
+    },
+    {
+      "entity_id": "sensor.house_mode",
+      "state": "away",
+      "attributes": {
+        "friendly_name": "House Mode"
+      },
+      "last_changed": "2025-12-01T10:00:00+00:00",
+      "last_updated": "2025-12-01T10:00:00+00:00",
+      "context": {
+        "id": "01SAMPLE",
+        "parent_id": null,
+        "user_id": null
+      }
+    },
+    {
+      "entity_id": "binary_sensor.front_door",
+      "state": "unavailable",
+      "attributes": {
+        "friendly_name": "Front Door",
+        "device_class": "door"
+      },
+      "last_changed": "2025-12-01T10:00:00+00:00",
+      "last_updated": "2025-12-01T10:00:00+00:00",
+      "context": {
+        "id": "01SAMPLE",
+        "parent_id": null,
+        "user_id": null
+      }
+    },
+    {
+      "entity_id": "camera.driveway",
+      "state": "idle",
+      "attributes": {
+        "friendly_name": "Driveway",
+        "access_token": "<redacted>",
+        "entity_picture": "/api/camera_proxy/camera.driveway?sample=1",
+        "brand": "Sample"
+      },
+      "last_changed": "2025-12-01T10:00:00+00:00",
+      "last_updated": "2025-12-01T10:00:00+00:00",
+      "context": {
+        "id": "01SAMPLE",
+        "parent_id": null,
+        "user_id": null
+      }
+    },
+    {
+      "entity_id": "person.alex",
+      "state": "home",
+      "attributes": {
+        "friendly_name": "Alex",
+        "latitude": 32.87,
+        "longitude": -117.22,
+        "gps_accuracy": 10,
+        "source": "device_tracker.alex_phone",
+        "user_id": "0000000000000000"
+      },
+      "last_changed": "2025-12-01T10:00:00+00:00",
+      "last_updated": "2025-12-01T10:00:00+00:00",
+      "context": {
+        "id": "01SAMPLE",
+        "parent_id": null,
+        "user_id": null
+      }
+    },
+    {
+      "entity_id": "automation.night_mode",
+      "state": "on",
+      "attributes": {
+        "friendly_name": "Night Mode",
+        "last_triggered": null,
+        "mode": "single"
+      },
+      "last_changed": "2025-12-01T10:00:00+00:00",
+      "last_updated": "2025-12-01T10:00:00+00:00",
+      "context": {
+        "id": "01SAMPLE",
+        "parent_id": null,
+        "user_id": null
+      }
+    }
+  ]
+}

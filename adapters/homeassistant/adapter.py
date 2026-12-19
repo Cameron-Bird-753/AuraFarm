@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import httpx
+from aurafarm_sdk.fixtures import is_sensitive_key
 from aurafarm_sdk.http import AdapterHttpError, HttpConfig, get_json, health_from_error, make_client
 from aurafarm_sdk.models import ErrorCode, Health, HealthStatus
 from aurafarm_sdk.secrets import SecretReader
@@ -41,6 +42,11 @@ ALLOWED_PATHS = ("/api/", "/api/config", "/api/states")
 _DOMAIN_RE = re.compile(r"^[a-z0-9_]+$")
 _ENTITY_RE = re.compile(ENTITY_ID_PATTERN)
 _STATE_RE = re.compile(r"^[A-Z_]+$")
+
+#: Attribute keys that never leave the adapter (camera URLs with tokens, home coordinates).
+DROPPED_ATTRIBUTES = frozenset(
+    {"entity_picture", "latitude", "longitude", "gps_accuracy", "elevation"}
+)
 
 _SECRET_UNAVAILABLE = "secret 'token' not available"
 
@@ -73,6 +79,21 @@ class HaConfig(BaseModel):
         if "domains" in config:
             values["domains"] = config["domains"]
         return cls.model_validate(values)
+
+
+def safe_attributes(attrs: Any) -> dict[str, str | int | float | bool | None]:
+    """Keep only scalar attributes that are not sensitive or dropped; cut strings to 256."""
+    if not isinstance(attrs, Mapping):
+        return {}
+    kept: dict[str, str | int | float | bool | None] = {}
+    for key, value in attrs.items():
+        if not isinstance(key, str) or key in DROPPED_ATTRIBUTES or is_sensitive_key(key):
+            continue
+        if value is None or isinstance(value, bool | int | float):
+            kept[key] = value
+        elif isinstance(value, str):
+            kept[key] = value[:256]
+    return kept
 
 
 async def _get(client: httpx.AsyncClient, path: str) -> Any:
