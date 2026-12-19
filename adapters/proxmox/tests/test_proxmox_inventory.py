@@ -9,6 +9,7 @@ import pytest
 from aurafarm_sdk.fixtures import ReplayTransport
 from aurafarm_sdk.http import AdapterHttpError
 from aurafarm_sdk.models import ErrorCode
+from aurafarm_sdk.testing import contract_problems
 
 P = "proxmox:sample:"
 
@@ -129,7 +130,55 @@ async def test_wrong_envelope_raises_degraded(make_adapter, body) -> None:
     assert info.value.code is ErrorCode.DEGRADED
 
 
-async def test_manifest_lists_discover(loaded) -> None:
-    manifest, _ = loaded
+async def test_state_of_vm_and_storage(make_adapter, sample_dir) -> None:
+    adapter = make_adapter(ReplayTransport(sample_dir))
 
-    assert [c.value for c in manifest.capabilities] == ["health", "discover"]
+    vm = await adapter.state(P + "vm/100")
+    disk = await adapter.state(P + "storage/pve-sample/local")
+
+    assert vm.entity_id == P + "vm/100"
+    assert vm.observed_at.utcoffset().total_seconds() == 0
+    assert vm.data == {
+        "status": "running",
+        "cpu": 0.02,
+        "mem": 1073741824,
+        "maxmem": 2147483648,
+        "disk": 0,
+        "maxdisk": 34359738368,
+        "uptime": 86400,
+    }
+    assert disk.data == {
+        "status": "available",
+        "disk": 5368709120,
+        "maxdisk": 107374182400,
+    }
+
+
+@pytest.mark.parametrize(
+    "entity_id",
+    [
+        "proxmox:other:vm/100",
+        "demo:sample:vm/100",
+        P + "vm/424242",
+        P + "storage/pve-sample/missing",
+        "not-an-id",
+    ],
+)
+async def test_state_of_foreign_or_unknown_id_raises_key_error(
+    make_adapter, sample_dir, entity_id
+) -> None:
+    adapter = make_adapter(ReplayTransport(sample_dir))
+
+    with pytest.raises(KeyError):
+        await adapter.state(entity_id)
+
+
+async def test_manifest_and_contract(make_adapter, loaded, sample_dir) -> None:
+    manifest, _ = loaded
+    transport = ReplayTransport(sample_dir)
+
+    problems = await contract_problems(make_adapter(transport), manifest)
+
+    assert problems == []
+    assert transport.unmatched == []
+    assert [c.value for c in manifest.capabilities] == ["health", "discover", "state"]

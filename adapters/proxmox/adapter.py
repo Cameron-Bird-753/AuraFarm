@@ -13,8 +13,8 @@ from typing import Any
 
 import httpx
 from aurafarm_sdk.http import AdapterHttpError, HttpConfig, get_json, health_from_error, make_client
-from aurafarm_sdk.ids import format_id
-from aurafarm_sdk.models import Entity, ErrorCode, Health, HealthStatus
+from aurafarm_sdk.ids import format_id, parse_id
+from aurafarm_sdk.models import Entity, ErrorCode, Health, HealthStatus, State
 from aurafarm_sdk.secrets import SecretReader
 
 #: The whole Proxmox token: ``USER@REALM!TOKENID=SECRET``.
@@ -116,6 +116,31 @@ class ProxmoxAdapter:
             for native_id, item in items.items()
         ]
         return sorted(entities, key=lambda entity: entity.id)
+
+    async def state(self, entity_id: str) -> State:
+        """Return the observed numbers and status of one entity of this instance."""
+        try:
+            adapter, instance, native_id = parse_id(entity_id)
+        except ValueError:
+            raise KeyError(entity_id) from None
+        if adapter != self.adapter_id or instance != self.instance:
+            raise KeyError(entity_id)
+        item = _native_items(await self._resources()).get(native_id)
+        if item is None:
+            raise KeyError(entity_id)
+        data: dict[str, Any] = {}
+        status = item.raw.get("status")
+        if isinstance(status, str):
+            data["status"] = status
+        for key in _STATE_NUMBERS:
+            value = item.raw.get(key)
+            if _is_number(value):
+                data[key] = value
+        return State(entity_id=entity_id, data=data, observed_at=datetime.now(UTC))
+
+
+#: Numeric fields copied into ``State.data`` when present.
+_STATE_NUMBERS = ("cpu", "mem", "maxmem", "disk", "maxdisk", "uptime")
 
 
 class _Item:
