@@ -301,3 +301,19 @@ async def test_metrics_skip_non_finite_and_unitless_sensors(make_adapter) -> Non
         ("entities_unavailable", 1.0),
         ("sensor.a", 12.0),
     ]
+
+
+# --- contract ----------------------------------------------------------------
+
+
+async def test_contract_on_sample(make_adapter, loaded, sample_dir) -> None:
+    from aurafarm_sdk.testing import contract_problems
+
+    manifest, _ = loaded
+    transport = ReplayTransport(sample_dir)
+
+    problems = await contract_problems(make_adapter(transport), manifest)
+
+    assert problems == []
+    assert transport.unmatched == []
+    assert [c.value for c in manifest.capabilities] == ["health", "discover", "state", "metrics"]
