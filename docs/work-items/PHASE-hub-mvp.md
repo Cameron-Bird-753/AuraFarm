@@ -2,7 +2,7 @@
 
 Owner: developer. Agents: read only.
 
-Status: active
+Status: done
 Kind: feature
 Name: The Open Marches
 Plain: hub reads the real lab read-only: store, history, discovery, live mode, real adapters
@@ -26,3 +26,4 @@ Open questions: real adapters (Proxmox x2, OPNsense, TrueNAS, Home Assistant) ne
 Battle af-m3-store done: PRs #29, #30, #31
 Battle af-m4-views done: PRs #37, #38, #39
 Battle af-m5-live done: PRs #45, #46, #47
+Real adapters and the MCP server move to campaign `adapters` (`docs/work-items/PHASE-adapters.md`).
