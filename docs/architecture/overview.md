@@ -18,6 +18,7 @@ AuraFarm is a homelab command center: one hub that knows what exists in the lab 
 | `sdk/tests/` | Contract tests, run against every adapter's fixtures |
 | `adapters/<id>/` | One adapter per service: `manifest.yaml`, code, `fixtures/`. Adapters: `demo`, `proxmox` (Proxmox VE, read-only REST), `homeassistant` (read-only HA REST), `frigate` (Frigate NVR, read-only, login session) |
 | `inventory/` | YAML inventory (hosts, VLANs, services, dependencies); `inventory/demo/` is the fake homelab |
+| `mocklab/` | `mocklab/src/aurafarm_mocklab/`: a local fake Proxmox / Home Assistant / Frigate server built from the adapters' recorded fixtures (read-only, 127.0.0.1 only); `inventory/mocklab/` is the live inventory that points at it |
 | `ui/` | React 19 + TypeScript + Vite web UI |
 | `agent/` | Rescue agent (later) |
 | `docs/` | architecture, decisions, work items |
@@ -27,6 +28,9 @@ Python code is not installed as a package: pytest finds it through `pythonpath` 
 ## Running and testing
 - Hub: `python -m aurafarm_hub` (binds 127.0.0.1 by default), demo mode by default until real adapters exist.
 - Tests: `python -m pytest -q` and `ruff check .`, `ruff format --check .` from the repo root; UI: `cd ui && npm test`. CI job `test` runs all of them.
+
+## Testing live mode without a lab
+`mocklab/` serves the recorded fixtures of `adapters/<id>/fixtures/http/sample/` on 127.0.0.1, so the hub can run in live mode (`AURAFARM_MODE=live AURAFARM_INVENTORY=inventory/mocklab`) against fake Proxmox, Home Assistant and Frigate servers. A fault command (slow, down, error, auth) makes a server misbehave so the UI's degraded states can be seen. Steps, certificate and secret names: `mocklab/README.md`. Tests never start it: they use FastAPI's `TestClient`.
 
 ## Decisions
 `docs/decisions/stack.md`, `docs/decisions/sqlite-first.md`, `docs/decisions/yaml-inventory.md`, `docs/decisions/adapter-http.md`, `docs/decisions/proxmox-rest-adapter.md`, `docs/decisions/frigate-login-post.md`.
