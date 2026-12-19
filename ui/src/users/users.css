@@ -1,0 +1,61 @@
+.users {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.users-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.users h3 {
+  margin: 0 0 var(--space-2);
+  font-size: 1rem;
+}
+
+.users button,
+.users select {
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+}
+
+.users button:disabled,
+.users select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.users-note {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.users-scroll {
+  overflow-x: auto;
+}
+
+.users-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.users-table th,
+.users-table td {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.users-table caption {
+  padding-bottom: var(--space-2);
+  text-align: left;
+}

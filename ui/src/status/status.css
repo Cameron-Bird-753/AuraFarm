@@ -1,0 +1,62 @@
+.status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.status-overall {
+  margin: 0;
+  font-size: 1.8rem;
+  font-weight: 700;
+  color: var(--health-unknown);
+}
+
+.status-overall[data-health='up'] {
+  color: var(--health-up);
+}
+
+.status-overall[data-health='degraded'] {
+  color: var(--health-degraded);
+}
+
+.status-overall[data-health='down'] {
+  color: var(--health-down);
+}
+
+.status-note {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.status-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: var(--space-3);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.status-tile {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--space-3);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--card-shadow);
+}
+
+.status-tile[data-health='up'] .status-tile-state {
+  color: var(--health-up);
+}
+
+.status-tile[data-health='degraded'] .status-tile-state {
+  color: var(--health-degraded);
+}
+
+.status-tile[data-health='down'] .status-tile-state {
+  color: var(--health-down);
+}
