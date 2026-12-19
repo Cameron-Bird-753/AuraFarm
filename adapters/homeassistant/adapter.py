@@ -1,0 +1,160 @@
+"""Home Assistant adapter: read-only, over the REST API, one long-lived token per instance.
+
+Every request is a GET sent through ``_get``, which allows only the paths of
+``ALLOWED_PATHS`` and ``/api/states/<entity_id>``. The adapter never calls HA
+services, templates or events. The whole adapter lives in this one file
+because the hub loads it by file path.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping
+from datetime import UTC, datetime
+from typing import Any
+
+import httpx
+from aurafarm_sdk.http import AdapterHttpError, HttpConfig, get_json, health_from_error, make_client
+from aurafarm_sdk.models import ErrorCode, Health, HealthStatus
+from aurafarm_sdk.secrets import SecretReader
+from pydantic import BaseModel, ConfigDict, field_validator
+
+#: Entity domains discovered when ``domains`` is not configured.
+DEFAULT_DOMAINS = (
+    "binary_sensor",
+    "climate",
+    "cover",
+    "fan",
+    "light",
+    "lock",
+    "sensor",
+    "switch",
+    "update",
+)
+
+#: ``<domain>.<object_id>``, lower case only.
+ENTITY_ID_PATTERN = r"^[a-z0-9_]+\.[a-z0-9_]+$"
+
+#: The fixed GET paths; ``/api/states/<entity_id>`` is allowed on top of these.
+ALLOWED_PATHS = ("/api/", "/api/config", "/api/states")
+
+_DOMAIN_RE = re.compile(r"^[a-z0-9_]+$")
+_ENTITY_RE = re.compile(ENTITY_ID_PATTERN)
+_STATE_RE = re.compile(r"^[A-Z_]+$")
+
+_SECRET_UNAVAILABLE = "secret 'token' not available"
+
+
+class HaConfig(BaseModel):
+    """Per-instance config: the ``http`` block and the entity domains to discover."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    http: HttpConfig
+    domains: list[str] = list(DEFAULT_DOMAINS)
+
+    @field_validator("domains")
+    @classmethod
+    def _valid_domains(cls, value: list[str]) -> list[str]:
+        if not value:
+            raise ValueError("domains must not be empty")
+        for domain in value:
+            if not isinstance(domain, str) or not _DOMAIN_RE.fullmatch(domain):
+                raise ValueError(f"domain {domain!r} must match ^[a-z0-9_]+$")
+        return value
+
+    @classmethod
+    def from_config(cls, config: Mapping[str, Any]) -> HaConfig:
+        """Build the config from an instance's ``config`` mapping (``ValueError`` on error)."""
+        for key in config:
+            if key not in ("http", "domains"):
+                raise ValueError(f"unknown config key {key!r}: allowed keys are 'http', 'domains'")
+        values: dict[str, Any] = {"http": HttpConfig.from_config(config)}
+        if "domains" in config:
+            values["domains"] = config["domains"]
+        return cls.model_validate(values)
+
+
+async def _get(client: httpx.AsyncClient, path: str) -> Any:
+    """GET ``path`` if it is allowed, else raise ``ValueError`` before any request."""
+    if path not in ALLOWED_PATHS:
+        prefix = "/api/states/"
+        if not (path.startswith(prefix) and _ENTITY_RE.fullmatch(path[len(prefix) :])):
+            raise ValueError(f"path not allowed: {path!r}")
+    return await get_json(client, path)
+
+
+class HomeAssistantAdapter:
+    """Contract v1 adapter for one Home Assistant instance."""
+
+    adapter_id = "homeassistant"
+
+    def __init__(
+        self,
+        instance: str,
+        config: Mapping[str, Any],
+        secrets: SecretReader,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self.instance = instance
+        self._config = HaConfig.from_config(config)
+        self._secrets = secrets
+        self._transport = transport
+
+    def _headers(self) -> dict[str, str]:
+        """Read the token now (never stored) and return the Authorization header."""
+        try:
+            token = self._secrets.get("token")
+        except (LookupError, PermissionError):
+            raise AdapterHttpError(ErrorCode.AUTH_FAILED, _SECRET_UNAVAILABLE) from None
+        token = token.strip() if isinstance(token, str) else ""
+        if not token:
+            raise AdapterHttpError(ErrorCode.AUTH_FAILED, _SECRET_UNAVAILABLE)
+        return {"Authorization": f"Bearer {token}"}
+
+    def _client(self) -> httpx.AsyncClient:
+        return make_client(self._config.http, headers=self._headers(), transport=self._transport)
+
+    async def health(self) -> Health:
+        """Check the API, then the core config (spec section 3); never raises for these cases."""
+        try:
+            async with self._client() as client:
+                root = await _get(client, "/api/")
+                if not isinstance(root, dict) or "message" not in root:
+                    return _health(HealthStatus.DEGRADED, ErrorCode.DEGRADED, "unexpected response")
+                core = await _get(client, "/api/config")
+        except AdapterHttpError as err:
+            return health_from_error(err)
+        if not isinstance(core, dict):
+            return _health(HealthStatus.DEGRADED, ErrorCode.DEGRADED, "unexpected response")
+        if core.get("recovery_mode") is True:
+            return _health(HealthStatus.DEGRADED, ErrorCode.DEGRADED, "recovery mode")
+        if core.get("safe_mode") is True:
+            return _health(HealthStatus.DEGRADED, ErrorCode.DEGRADED, "safe mode")
+        if "state" in core and core["state"] != "RUNNING":
+            raw = core["state"]
+            cut = raw[:32] if isinstance(raw, str) else ""
+            detail = f"core state {cut}" if _STATE_RE.fullmatch(cut) else "core state unknown"
+            return _health(HealthStatus.DEGRADED, ErrorCode.DEGRADED, detail)
+        version = core.get("version")
+        year = _year(version)
+        if year is None:
+            return _health(HealthStatus.DEGRADED, ErrorCode.UNSUPPORTED_VERSION, "version unknown")
+        if year < 2024:
+            return _health(
+                HealthStatus.DEGRADED, ErrorCode.UNSUPPORTED_VERSION, f"version {version[:32]}"
+            )
+        return _health(HealthStatus.UP, None, f"Home Assistant {version[:32]}")
+
+
+def _health(status: HealthStatus, reason: ErrorCode | None, detail: str) -> Health:
+    return Health(status=status, reason=reason, detail=detail, checked_at=datetime.now(UTC))
+
+
+def _year(version: Any) -> int | None:
+    """Return the integer before the first ``.`` of a version string, else ``None``."""
+    if not isinstance(version, str):
+        return None
+    head = version.split(".", 1)[0]
+    return int(head) if head.isascii() and head.isdigit() else None

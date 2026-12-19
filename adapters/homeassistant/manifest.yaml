@@ -1,0 +1,17 @@
+id: homeassistant
+name: Home Assistant
+version: 0.1.0
+contract: 1
+entrypoint: adapter:HomeAssistantAdapter
+category:
+  - home-automation
+multi_instance: true
+auth:
+  - bearer-token
+secrets:
+  - token
+network:
+  - https
+capabilities:
+  - health
+supported_versions: ">=2024.1"
