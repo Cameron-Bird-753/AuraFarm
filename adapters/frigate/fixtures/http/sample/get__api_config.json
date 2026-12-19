@@ -1,0 +1,67 @@
+{
+  "method": "GET",
+  "path": "/api/config",
+  "query": {},
+  "status": 200,
+  "body": {
+    "cameras": {
+      "front_door": {
+        "enabled": true,
+        "detect": {
+          "enabled": true,
+          "width": 1280,
+          "height": 720,
+          "fps": 5
+        },
+        "record": {
+          "enabled": true
+        },
+        "ffmpeg": {
+          "inputs": [
+            {
+              "path": "rtsp://*:*@192.0.2.10:554/stream1",
+              "roles": [
+                "detect",
+                "record"
+              ]
+            }
+          ]
+        }
+      },
+      "back_yard": {
+        "enabled": true,
+        "detect": {
+          "enabled": true,
+          "width": 1280,
+          "height": 720,
+          "fps": 5
+        },
+        "record": {
+          "enabled": true
+        }
+      },
+      "porch": {
+        "enabled": false,
+        "detect": {
+          "enabled": false,
+          "width": 1280,
+          "height": 720,
+          "fps": 5
+        },
+        "record": {
+          "enabled": false
+        }
+      }
+    },
+    "detectors": {
+      "coral": {
+        "type": "edgetpu",
+        "device": "usb"
+      }
+    },
+    "mqtt": {
+      "enabled": false,
+      "host": "mqtt.example.invalid"
+    }
+  }
+}

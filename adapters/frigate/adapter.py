@@ -9,13 +9,17 @@ whole adapter lives in this one file because the hub loads it by file path.
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
-from aurafarm_sdk.http import AdapterHttpError, HttpConfig, get_json, make_client
-from aurafarm_sdk.models import ErrorCode
+from aurafarm_sdk.http import AdapterHttpError, HttpConfig, get_json, health_from_error, make_client
+from aurafarm_sdk.models import ErrorCode, Health, HealthStatus
 from aurafarm_sdk.secrets import SecretReader
+
+_VERSION_RE = re.compile(r"^(\d+)\.(\d+)")
 
 _SECRETS_MISSING = "frigate username or password secret is not configured"
 
@@ -109,3 +113,63 @@ class FrigateAdapter:
                 raise
         await self._login_once(client, seen)
         return await get_json(client, path, params=params)
+
+    async def health(self) -> Health:
+        """Check version, enabled cameras and their frames (spec section 3)."""
+        try:
+            stats = await self._get("/api/stats")
+            version = _version(stats)
+            if version is None:
+                return _health(
+                    HealthStatus.DEGRADED,
+                    ErrorCode.UNSUPPORTED_VERSION,
+                    "unknown Frigate version",
+                )
+            major, minor = version
+            if (major, minor) < (0, 14):
+                return _health(
+                    HealthStatus.DEGRADED,
+                    ErrorCode.UNSUPPORTED_VERSION,
+                    f"Frigate {major}.{minor} is not supported (needs 0.14 or later)",
+                )
+            config = await self._get("/api/config")
+        except AdapterHttpError as err:
+            return health_from_error(err)
+        cameras = config.get("cameras") if isinstance(config, dict) else None
+        enabled = (
+            [name for name, cam in cameras.items() if not _disabled(cam)]
+            if isinstance(cameras, dict)
+            else []
+        )
+        if not enabled:
+            return _health(HealthStatus.DEGRADED, ErrorCode.DEGRADED, "no enabled cameras")
+        live = stats.get("cameras") if isinstance(stats.get("cameras"), dict) else {}
+        without = sum(1 for name in enabled if not _has_frames(live.get(name)))
+        if without:
+            return _health(
+                HealthStatus.DEGRADED,
+                ErrorCode.DEGRADED,
+                f"{without} of {len(enabled)} cameras without frames",
+            )
+        return _health(HealthStatus.UP, None, f"Frigate {major}.{minor}, {len(enabled)} cameras")
+
+
+def _health(status: HealthStatus, reason: ErrorCode | None, detail: str) -> Health:
+    return Health(status=status, reason=reason, detail=detail, checked_at=datetime.now(UTC))
+
+
+def _version(stats: Any) -> tuple[int, int] | None:
+    """Return ``(major, minor)`` of ``stats["service"]["version"]``, else ``None``."""
+    service = stats.get("service") if isinstance(stats, dict) else None
+    raw = service.get("version") if isinstance(service, dict) else None
+    match = _VERSION_RE.match(raw) if isinstance(raw, str) else None
+    return (int(match.group(1)), int(match.group(2))) if match else None
+
+
+def _disabled(camera: Any) -> bool:
+    return isinstance(camera, dict) and camera.get("enabled") is False
+
+
+def _has_frames(camera_stats: Any) -> bool:
+    fps = camera_stats.get("camera_fps") if isinstance(camera_stats, dict) else None
+    return isinstance(fps, int | float) and not isinstance(fps, bool) and fps > 0

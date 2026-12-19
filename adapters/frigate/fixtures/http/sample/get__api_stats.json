@@ -1,0 +1,58 @@
+{
+  "method": "GET",
+  "path": "/api/stats",
+  "query": {},
+  "status": 200,
+  "body": {
+    "service": {
+      "version": "0.14.1-f4f3cfa",
+      "latest_version": "0.14.1",
+      "uptime": 86400,
+      "storage": {
+        "/media/frigate/recordings": {
+          "total": 1000000.0,
+          "used": 250000.5,
+          "free": 749999.5,
+          "mount_type": "ext4"
+        },
+        "/media/frigate/clips": {
+          "total": 500000.0,
+          "used": 100000.0,
+          "free": 400000.0,
+          "mount_type": "ext4"
+        },
+        "/tmp/cache": {
+          "total": 1024.0,
+          "used": 128.0,
+          "free": 896.0,
+          "mount_type": "tmpfs"
+        }
+      }
+    },
+    "cameras": {
+      "front_door": {
+        "camera_fps": 5.0,
+        "process_fps": 5.0,
+        "detection_fps": 1.0,
+        "skipped_fps": 0.0,
+        "pid": 100,
+        "capture_pid": 101
+      },
+      "back_yard": {
+        "camera_fps": 5.0,
+        "process_fps": 5.0,
+        "detection_fps": 1.0,
+        "skipped_fps": 0.0,
+        "pid": 100,
+        "capture_pid": 101
+      }
+    },
+    "detectors": {
+      "coral": {
+        "inference_speed": 8.5,
+        "detection_start": 0.0,
+        "pid": 200
+      }
+    }
+  }
+}
