@@ -7,25 +7,6 @@ interface PlaceholderProps {
 }
 
 /** Pages that are only a shell so far; each is filled in by a later task. */
-export function ConsolePlaceholder() {
-  return (
-    <>
-      <p className="page-note">The troubleshooting console is not built yet.</p>
-      <TodoBadge needs="/api/checks" id="console-checks" />{' '}
-      <TodoBadge needs="LLM provider and hub MCP" id="console-chat" />
-    </>
-  )
-}
-
-export function RunbooksPlaceholder() {
-  return (
-    <>
-      <p className="page-note">Runbooks are not built yet.</p>
-      <TodoBadge needs="/api/runbooks" id="runbooks-list" />
-    </>
-  )
-}
-
 export function LogsPlaceholder() {
   return (
     <>

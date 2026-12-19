@@ -1,14 +1,14 @@
+import { ConsolePage } from '../console/ConsolePage'
 import { DashboardPage } from '../dashboard/DashboardPage'
 import { DiscoveryPage } from '../discovery/DiscoveryPage'
 import { HubModeProvider } from '../data/useHubMode'
 import {
   CasesPlaceholder,
-  ConsolePlaceholder,
   LogsPlaceholder,
-  RunbooksPlaceholder,
   StatusPlaceholder,
   UsersPlaceholder,
 } from '../pages/PlaceholderPage'
+import { RunbooksPage } from '../runbooks/RunbooksPage'
 import { SettingsPage } from '../pages/SettingsPage'
 import { ServicesPage } from '../services/ServicesPage'
 import { TopologyPage } from '../topology/TopologyPage'
@@ -52,14 +52,14 @@ function Page({ route }: { route: HashRoute }) {
       return (
         <>
           <h2>Console</h2>
-          <ConsolePlaceholder />
+          <ConsolePage />
         </>
       )
     case 'runbooks':
       return (
         <>
           <h2>Runbooks</h2>
-          <RunbooksPlaceholder />
+          <RunbooksPage />
         </>
       )
     case 'logs':
