@@ -13,7 +13,8 @@ from typing import Any
 
 import httpx
 from aurafarm_sdk.http import AdapterHttpError, HttpConfig, get_json, health_from_error, make_client
-from aurafarm_sdk.models import ErrorCode, Health, HealthStatus
+from aurafarm_sdk.ids import format_id
+from aurafarm_sdk.models import Entity, ErrorCode, Health, HealthStatus
 from aurafarm_sdk.secrets import SecretReader
 
 #: The whole Proxmox token: ``USER@REALM!TOKENID=SECRET``.
@@ -94,6 +95,134 @@ class ProxmoxAdapter:
                 f"nodes not online: {', '.join(offline)}",
             )
         return _health(HealthStatus.UP, None, f"Proxmox VE {short}, {len(named)} node(s) online")
+
+    async def _resources(self) -> list[Any]:
+        """Return the ``data`` list of one ``GET /api2/json/cluster/resources``."""
+        async with make_client(
+            self._http, headers=self.auth_headers(), transport=self._transport
+        ) as client:
+            return _data(await get_json(client, "/api2/json/cluster/resources"), list)
+
+    async def discover(self) -> list[Entity]:
+        """Return nodes, guests and storage of this instance, sorted by id."""
+        items = _native_items(await self._resources())
+        entities = [
+            Entity(
+                id=format_id(self.adapter_id, self.instance, native_id),
+                kind=item.kind,
+                name=item.name,
+                attributes=item.attributes,
+            )
+            for native_id, item in items.items()
+        ]
+        return sorted(entities, key=lambda entity: entity.id)
+
+
+class _Item:
+    """One mapped item of ``cluster/resources``."""
+
+    def __init__(
+        self, kind: str, name: str, attributes: dict[str, Any], raw: dict[str, Any]
+    ) -> None:
+        self.kind = kind
+        self.name = name
+        self.attributes = attributes
+        self.raw = raw
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def _scalar(value: Any) -> str | int | float | bool | None:
+    """Return ``value`` when it is a scalar, else ``None``."""
+    return value if isinstance(value, str | int | float | bool) else None
+
+
+def _flag(value: Any) -> bool | None:
+    """Proxmox sends ``0``/``1``; return a bool, or ``None`` when missing or odd."""
+    if value is None:
+        return None
+    try:
+        return bool(int(value))
+    except (TypeError, ValueError):
+        return None
+
+
+def _text(value: Any) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
+def _vmid(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.isascii() and value.isdigit():
+        return int(value)
+    return None
+
+
+def _native_items(resources: list[Any]) -> dict[str, _Item]:
+    """Map ``cluster/resources`` items to native ids (spec section 3); first duplicate wins."""
+    items: dict[str, _Item] = {}
+    for raw in resources:
+        if not isinstance(raw, dict):
+            continue
+        kind = raw.get("type")
+        node = _text(raw.get("node"))
+        if kind == "node" and node:
+            native_id = f"node/{node}"
+            item = _Item(
+                "node",
+                node,
+                {
+                    "status": _scalar(raw.get("status")),
+                    "cpus": _scalar(raw.get("maxcpu")),
+                    "memory_bytes": _scalar(raw.get("maxmem")),
+                    "uptime_s": _scalar(raw.get("uptime")),
+                },
+                raw,
+            )
+        elif kind in ("qemu", "lxc") and node and _vmid(raw.get("vmid")) is not None:
+            vmid = _vmid(raw["vmid"])
+            short = "vm" if kind == "qemu" else "lxc"
+            native_id = f"{short}/{vmid}"
+            item = _Item(
+                short,
+                _text(raw.get("name")) or f"{short} {vmid}",
+                {
+                    "node": node,
+                    "vmid": vmid,
+                    "status": _scalar(raw.get("status")),
+                    "cpus": _scalar(raw.get("maxcpu")),
+                    "memory_bytes": _scalar(raw.get("maxmem")),
+                    "template": _flag(raw.get("template")),
+                    "tags": _scalar(raw.get("tags")),
+                },
+                raw,
+            )
+        elif kind == "storage" and node and _text(raw.get("storage")):
+            storage = raw["storage"]
+            native_id = f"storage/{node}/{storage}"
+            item = _Item(
+                "storage",
+                storage,
+                {
+                    "node": node,
+                    "storage": storage,
+                    "plugin": _scalar(raw.get("plugintype")),
+                    "content": _scalar(raw.get("content")),
+                    "shared": _flag(raw.get("shared")),
+                    "status": _scalar(raw.get("status")),
+                    "size_bytes": _scalar(raw.get("maxdisk")),
+                },
+                raw,
+            )
+        else:
+            continue
+        items.setdefault(native_id, item)
+    return items
 
 
 def _health(status: HealthStatus, reason: ErrorCode | None, detail: str) -> Health:

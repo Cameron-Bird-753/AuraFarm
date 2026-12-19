@@ -29,6 +29,8 @@ async def test_only_get_requests_are_sent(make_adapter, sample_dir) -> None:
     adapter = make_adapter(transport)
 
     await adapter.health()
+    entities = await adapter.discover()
+    assert entities
 
     assert transport.methods
     assert set(transport.methods) == {"GET"}
