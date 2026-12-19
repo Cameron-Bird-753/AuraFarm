@@ -1,0 +1,150 @@
+import { useState } from 'react'
+
+import type { Discovery, ServiceSummary, Topology } from '../api/types'
+import { useApi } from '../api/useApi'
+import { TodoBadge } from '../app/TodoBadge'
+import { useHubState } from '../data/useHubMode'
+import { healthKey, type HealthKey } from '../services/HealthBadge'
+import { ServiceCard } from '../services/ServiceCard'
+import { groupServices, PINNED, type Grouping, type ServiceGroup } from './grouping'
+import { usePins } from './pins'
+import { ResourcePanels } from './ResourcePanels'
+import './dashboard.css'
+
+const HEALTH_ORDER: readonly HealthKey[] = ['up', 'degraded', 'down', 'unknown']
+
+const GROUPINGS: readonly { value: Grouping; label: string }[] = [
+  { value: 'host', label: 'Host' },
+  { value: 'vlan', label: 'VLAN' },
+  { value: 'category', label: 'Category' },
+]
+
+function openService(serviceId: string) {
+  window.location.hash = `#/service/${encodeURIComponent(serviceId)}`
+}
+
+function Summary({
+  services,
+  discovery,
+}: {
+  services: ServiceSummary[]
+  discovery: Discovery | null
+}) {
+  const hub = useHubState()
+  const counts: Record<HealthKey, number> = { up: 0, degraded: 0, down: 0, unknown: 0 }
+  for (const service of services) {
+    counts[healthKey(service.health?.status ?? null)] += 1
+  }
+  const mode = hub.state === 'up' ? hub.health.mode : 'unknown'
+  return (
+    <ul className="dash-summary" aria-label="Summary">
+      {HEALTH_ORDER.map((key) => (
+        <li key={key} className="dash-stat" data-health={key}>
+          <span className="dash-stat-number">{counts[key]}</span>
+          <span className="dash-stat-label">{key}</span>
+        </li>
+      ))}
+      <li className="dash-stat">
+        <span className="dash-stat-number">{discovery === null ? '–' : discovery.new.length}</span>
+        <span className="dash-stat-label">discovery new</span>
+      </li>
+      <li className="dash-stat">
+        <span className="dash-stat-number">
+          {discovery === null ? '–' : discovery.missing.length}
+        </span>
+        <span className="dash-stat-label">discovery missing</span>
+      </li>
+      <li className="dash-stat">
+        <span className="dash-stat-number">{mode}</span>
+        <span className="dash-stat-label">hub mode</span>
+      </li>
+    </ul>
+  )
+}
+
+/**
+ * The dashboard: a summary row, service cards grouped by host, VLAN or
+ * category with pins first, and the resource panels (sample data in demo mode).
+ */
+export function DashboardPage() {
+  const services = useApi<ServiceSummary[]>('/api/services')
+  const topology = useApi<Topology>('/api/topology')
+  const discovery = useApi<Discovery>('/api/discovery')
+  const [grouping, setGrouping] = useState<Grouping>('host')
+  const { pins, isPinned, toggle } = usePins()
+
+  const topologyData = topology.state === 'ready' ? topology.data : null
+  const discoveryData = discovery.state === 'ready' ? discovery.data : null
+
+  let groups: ServiceGroup[] = []
+  if (services.state === 'ready') {
+    const pinned = services.data.filter((service) => pins.includes(service.id))
+    const rest = services.data.filter((service) => !pins.includes(service.id))
+    groups = groupServices(rest, grouping, topologyData)
+    if (pinned.length > 0) {
+      groups = [{ name: PINNED, services: groupServices(pinned, 'host', null).flatMap((g) => g.services) }, ...groups]
+    }
+  }
+
+  return (
+    <div className="dash">
+      {services.state === 'ready' && <Summary services={services.data} discovery={discoveryData} />}
+      <div className="dash-toolbar">
+        <div role="group" aria-label="Group by" className="dash-switch">
+          {GROUPINGS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={grouping === option.value}
+              onClick={() => setGrouping(option.value)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+        <button type="button" disabled>
+          Edit layout
+        </button>{' '}
+        <TodoBadge needs="server-side layouts" id="dashboard-layout" />
+      </div>
+
+      {services.state === 'loading' && <p className="dash-empty">Loading services…</p>}
+      {services.state === 'error' && (
+        <p className="dash-empty" role="alert">
+          Could not load services: {services.message}
+        </p>
+      )}
+      {services.state === 'ready' && services.data.length === 0 && (
+        <p className="dash-empty">No services in the inventory</p>
+      )}
+      {groups.map((group) => (
+        <section className="dash-group" key={group.name}>
+          <h3 className="dash-group-title">{group.name}</h3>
+          <ul className="dash-cards">
+            {group.services.map((service) => (
+              <li key={service.id}>
+                <ServiceCard
+                  service={service}
+                  onOpen={openService}
+                  actions={
+                    <button
+                      type="button"
+                      className="pin-toggle"
+                      aria-pressed={isPinned(service.id)}
+                      aria-label={`${isPinned(service.id) ? 'Unpin' : 'Pin'} ${service.name}`}
+                      onClick={() => toggle(service.id)}
+                    >
+                      {isPinned(service.id) ? '★' : '☆'}
+                    </button>
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+
+      <ResourcePanels />
+    </div>
+  )
+}

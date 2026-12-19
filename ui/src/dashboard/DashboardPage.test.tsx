@@ -1,0 +1,181 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { App } from '../app/App'
+import discovery from '../test/fixtures/discovery.json'
+import services from '../test/fixtures/services.json'
+import topology from '../test/fixtures/topology.json'
+import { PINS_KEY } from './pins'
+import { Sparkline } from './Sparkline'
+
+function jsonResponse(body: unknown): Response {
+  return { ok: true, status: 200, statusText: '', json: async () => body } as unknown as Response
+}
+
+function stubApi(mode: 'demo' | 'live', overrides: Record<string, unknown> = {}): void {
+  const answers: Record<string, unknown> = {
+    '/api/health': { status: 'ok', version: '0.1.0', mode, contract: 1 },
+    '/api/services': services,
+    '/api/topology': topology,
+    '/api/discovery': discovery,
+    ...overrides,
+  }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: unknown) => {
+      const path = String(input)
+      if (path in answers) {
+        return jsonResponse(answers[path])
+      }
+      throw new TypeError(`unexpected fetch: ${path}`)
+    }),
+  )
+}
+
+beforeEach(() => {
+  window.localStorage.clear()
+  window.history.replaceState(null, '', '#/')
+})
+
+afterEach(() => {
+  window.localStorage.clear()
+  vi.unstubAllGlobals()
+})
+
+describe('Dashboard summary', () => {
+  it('counts services by health, discovery and the hub mode', async () => {
+    stubApi('demo')
+    render(<App />)
+
+    const summary = await screen.findByRole('list', { name: 'Summary' })
+    const stat = (label: string) =>
+      within(summary).getByText(label).parentElement?.querySelector('.dash-stat-number')?.textContent
+    expect(stat('up')).toBe('4')
+    expect(stat('degraded')).toBe('1')
+    expect(stat('down')).toBe('1')
+    expect(stat('unknown')).toBe('1')
+    expect(stat('discovery new')).toBe('3')
+    expect(stat('discovery missing')).toBe('1')
+    await within(summary).findByText('demo')
+  })
+
+  it('shows an error when services cannot be loaded', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown) => {
+        if (String(input) === '/api/health') {
+          return jsonResponse({ status: 'ok', version: '0.1.0', mode: 'demo', contract: 1 })
+        }
+        throw new TypeError('Failed to fetch')
+      }),
+    )
+    render(<App />)
+    expect(await screen.findByRole('alert')).toBeDefined()
+  })
+})
+
+describe('Dashboard groups', () => {
+  it('groups by host by default and switches to category and VLAN', async () => {
+    const user = userEvent.setup()
+    stubApi('demo')
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: 'pve1' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Host' }).getAttribute('aria-pressed')).toBe('true')
+
+    await user.click(screen.getByRole('button', { name: 'Category' }))
+    expect(screen.getByRole('heading', { name: 'network' })).toBeDefined()
+
+    await user.click(screen.getByRole('button', { name: 'VLAN' }))
+    expect(screen.getByRole('heading', { name: 'Users' })).toBeDefined()
+    expect(screen.getByRole('heading', { name: 'Guests' })).toBeDefined()
+  })
+
+  it('opens a service from its card', async () => {
+    const user = userEvent.setup()
+    stubApi('demo')
+    render(<App />)
+
+    await user.click(await screen.findByRole('button', { name: 'DNS' }))
+    expect(window.location.hash).toBe('#/service/dns')
+  })
+})
+
+describe('Dashboard pins', () => {
+  it('pins a service, shows it first and stores only its id', async () => {
+    const user = userEvent.setup()
+    stubApi('demo')
+    render(<App />)
+
+    await user.click(await screen.findByRole('button', { name: 'Pin Docs' }))
+
+    const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
+    expect(headings[0]).toBe('Pinned')
+    expect(JSON.parse(window.localStorage.getItem(PINS_KEY) ?? 'null')).toEqual(['docs'])
+    expect(screen.getAllByRole('button', { name: 'Docs' })).toHaveLength(1)
+
+    await user.click(screen.getByRole('button', { name: 'Unpin Docs' }))
+    expect(screen.queryByRole('heading', { name: 'Pinned' })).toBeNull()
+    expect(JSON.parse(window.localStorage.getItem(PINS_KEY) ?? 'null')).toEqual([])
+  })
+
+  it('reads stored pins and ignores bad storage', async () => {
+    window.localStorage.setItem(PINS_KEY, JSON.stringify(['dns', 7]))
+    stubApi('demo')
+    const { unmount } = render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Pinned' })).toBeDefined()
+    unmount()
+
+    window.localStorage.setItem(PINS_KEY, '{not json')
+    render(<App />)
+    await screen.findByRole('heading', { name: 'pve1' })
+    expect(screen.queryByRole('heading', { name: 'Pinned' })).toBeNull()
+  })
+})
+
+describe('Dashboard resource panels', () => {
+  it('shows sample resources, a sample pill and a badge on every panel in demo mode', async () => {
+    stubApi('demo')
+    render(<App />)
+
+    expect(await screen.findByText('Storage pools')).toBeDefined()
+    expect(await screen.findByText('scratch')).toBeDefined()
+    expect(screen.getAllByText('TODO: needs /api/resources')).toHaveLength(3)
+    expect(screen.getAllByRole('img', { name: /CPU, last 24 samples/ }).length).toBeGreaterThan(0)
+    expect(screen.getByRole('img', { name: 'WAN inbound, last 24 samples' })).toBeDefined()
+    expect(await screen.findByText('sample data')).toBeDefined()
+  })
+
+  it('shows no sample data in live mode', async () => {
+    stubApi('live')
+    render(<App />)
+
+    await screen.findByRole('heading', { name: 'pve1' })
+    expect(screen.getAllByText('No data yet.')).toHaveLength(3)
+    expect(screen.getAllByText('TODO: needs /api/resources')).toHaveLength(3)
+    expect(screen.queryByText('scratch')).toBeNull()
+    expect(screen.queryByText('sample data')).toBeNull()
+    expect(screen.queryByRole('img')).toBeNull()
+  })
+})
+
+describe('Dashboard layout', () => {
+  it('has a disabled Edit layout button with its badge', async () => {
+    stubApi('demo')
+    render(<App />)
+
+    const button = await screen.findByRole('button', { name: 'Edit layout' })
+    expect((button as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText('TODO: needs server-side layouts')).toBeDefined()
+  })
+})
+
+describe('Sparkline', () => {
+  it('draws one point per value and nothing for fewer than two', () => {
+    const { container, rerender } = render(<Sparkline values={[1, 3, 2]} label="x" />)
+    expect(container.querySelector('polyline')?.getAttribute('points')?.split(' ')).toHaveLength(3)
+    rerender(<Sparkline values={[1]} label="x" />)
+    expect(container.querySelector('svg')).toBeNull()
+  })
+})

@@ -7,16 +7,6 @@ interface PlaceholderProps {
 }
 
 /** Pages that are only a shell so far; each is filled in by a later task. */
-export function DashboardPlaceholder() {
-  return (
-    <>
-      <p className="page-note">The dashboard is not built yet.</p>
-      <TodoBadge needs="/api/resources" id="dashboard-resources" />{' '}
-      <TodoBadge needs="server-side layouts" id="dashboard-layout" />
-    </>
-  )
-}
-
 export function ConsolePlaceholder() {
   return (
     <>

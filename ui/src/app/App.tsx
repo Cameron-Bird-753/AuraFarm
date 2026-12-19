@@ -1,9 +1,9 @@
+import { DashboardPage } from '../dashboard/DashboardPage'
 import { DiscoveryPage } from '../discovery/DiscoveryPage'
 import { HubModeProvider } from '../data/useHubMode'
 import {
   CasesPlaceholder,
   ConsolePlaceholder,
-  DashboardPlaceholder,
   LogsPlaceholder,
   RunbooksPlaceholder,
   StatusPlaceholder,
@@ -24,7 +24,7 @@ function Page({ route }: { route: HashRoute }) {
       return (
         <>
           <h2>Dashboard</h2>
-          <DashboardPlaceholder />
+          <DashboardPage />
         </>
       )
     case 'services':

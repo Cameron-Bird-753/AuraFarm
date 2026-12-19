@@ -106,10 +106,7 @@ describe('App', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: unknown) => {
-        if (String(input) === '/api/health') {
-          throw new TypeError('Failed to fetch')
-        }
-        return jsonResponse([])
+        throw new TypeError(`Failed to fetch ${String(input)}`)
       }),
     )
     render(<App />)
