@@ -13,3 +13,6 @@ venv/
 /data/
 *.sqlite3
 *.db
+
+# mocklab local self-signed certificate (see mocklab/README.md)
+mocklab/.tls/
