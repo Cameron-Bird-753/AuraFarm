@@ -148,3 +148,15 @@ async def test_token_is_read_on_every_call(make_adapter, make_secrets, fake_toke
     await adapter.health()
 
     assert secrets.calls == 2
+
+
+async def test_sample_fixtures_replay_to_up(make_adapter, sample_dir) -> None:
+    from aurafarm_sdk.fixtures import ReplayTransport
+
+    transport = ReplayTransport(sample_dir)
+
+    health = await make_adapter(transport).health()
+
+    assert transport.unmatched == []
+    assert health.status is HealthStatus.UP
+    assert health.detail == "Home Assistant 2025.12.1"
