@@ -1,17 +1,15 @@
+import { CasesPage } from '../cases/CasesPage'
 import { ConsolePage } from '../console/ConsolePage'
 import { DashboardPage } from '../dashboard/DashboardPage'
 import { DiscoveryPage } from '../discovery/DiscoveryPage'
 import { HubModeProvider } from '../data/useHubMode'
-import {
-  CasesPlaceholder,
-  LogsPlaceholder,
-  StatusPlaceholder,
-  UsersPlaceholder,
-} from '../pages/PlaceholderPage'
+import { LogsPage } from '../logs/LogsPage'
 import { RunbooksPage } from '../runbooks/RunbooksPage'
 import { SettingsPage } from '../pages/SettingsPage'
+import { StatusPage } from '../status/StatusPage'
 import { ServicesPage } from '../services/ServicesPage'
 import { TopologyPage } from '../topology/TopologyPage'
+import { UsersPage } from '../users/UsersPage'
 import { SampleDataProvider } from './SampleData'
 import { Shell } from './Shell'
 import { useHashRoute, type HashRoute } from './useHashRoute'
@@ -66,21 +64,21 @@ function Page({ route }: { route: HashRoute }) {
       return (
         <>
           <h2>Logs</h2>
-          <LogsPlaceholder />
+          <LogsPage />
         </>
       )
     case 'cases':
       return (
         <>
           <h2>Cases</h2>
-          <CasesPlaceholder />
+          <CasesPage />
         </>
       )
     case 'users':
       return (
         <>
           <h2>Users and roles</h2>
-          <UsersPlaceholder />
+          <UsersPage />
         </>
       )
     case 'settings':
@@ -94,7 +92,7 @@ function Page({ route }: { route: HashRoute }) {
       return (
         <>
           <h2>Status</h2>
-          <StatusPlaceholder />
+          <StatusPage />
         </>
       )
   }
