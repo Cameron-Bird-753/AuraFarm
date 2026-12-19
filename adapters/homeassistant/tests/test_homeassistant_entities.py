@@ -138,6 +138,8 @@ async def test_domains_override_adds_camera_and_person(make_adapter, sample_dir)
 
     assert [e.id for e in entities] == [G + "camera.driveway", G + "core", G + "person.alex"]
     dumped = json.dumps([e.model_dump() for e in entities])
+    for entity in entities:
+        dumped += json.dumps((await adapter.state(entity.id)).model_dump(mode="json"))
     assert transport.unmatched == []
     for value in FORBIDDEN_VALUES:
         assert value not in dumped
@@ -187,3 +189,115 @@ async def test_discover_without_secret_raises_auth_failed(make_adapter, make_sec
 
     assert info.value.code.value == "auth_failed"
     assert info.value.detail == "secret 'token' not available"
+
+
+# --- state -------------------------------------------------------------------
+
+
+async def test_state_of_core(make_adapter, sample_dir) -> None:
+    state = await make_adapter(ReplayTransport(sample_dir)).state(G + "core")
+
+    assert state.entity_id == G + "core"
+    assert state.observed_at.utcoffset().total_seconds() == 0
+    assert state.data == {
+        "version": "2025.12.1",
+        "state": "RUNNING",
+        "recovery_mode": False,
+        "safe_mode": False,
+        "time_zone": "Etc/UTC",
+        "components": 7,
+    }
+
+
+async def test_state_of_a_light(make_adapter, sample_dir) -> None:
+    state = await make_adapter(ReplayTransport(sample_dir)).state(G + "light.kitchen")
+
+    assert state.data == {
+        "state": "on",
+        "last_changed": "2025-12-01T10:00:00+00:00",
+        "last_updated": "2025-12-01T10:00:00+00:00",
+        "attributes": {
+            "friendly_name": "Kitchen Light",
+            "brightness": 180,
+            "supported_features": 0,
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    "entity_id",
+    [
+        "homeassistant:other:light.kitchen",
+        "demo:sample:light.kitchen",
+        G + "../services",
+        G + "Light.Kitchen",
+        "not-an-id",
+    ],
+)
+async def test_state_of_foreign_or_bad_id_raises_key_error_without_request(
+    make_adapter, entity_id
+) -> None:
+    def fail(request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"request sent: {request.url}")
+
+    with pytest.raises(KeyError):
+        await make_adapter(httpx.MockTransport(fail)).state(entity_id)
+
+
+async def test_state_404_raises_key_error(make_adapter) -> None:
+    transport = httpx.MockTransport(lambda request: httpx.Response(404, json={"message": "x"}))
+
+    with pytest.raises(KeyError):
+        await make_adapter(transport).state(G + "light.missing")
+
+
+async def test_state_other_errors_propagate(make_adapter) -> None:
+    transport = httpx.MockTransport(lambda request: httpx.Response(500, json={}))
+
+    with pytest.raises(AdapterHttpError):
+        await make_adapter(transport).state(G + "light.kitchen")
+
+
+# --- metrics -----------------------------------------------------------------
+
+
+async def test_metrics_on_sample(make_adapter, sample_dir) -> None:
+    transport = ReplayTransport(sample_dir)
+
+    metrics = await make_adapter(transport).metrics()
+
+    assert transport.unmatched == []
+    assert [(m.name, m.value, m.unit, m.entity_id) for m in metrics] == [
+        ("entities_total", 6.0, "count", None),
+        ("entities_unavailable", 1.0, "count", None),
+        (
+            "sensor.living_room_temperature",
+            21.5,
+            "\u00b0C",
+            G + "sensor.living_room_temperature",
+        ),
+    ]
+
+
+async def test_metrics_skip_non_finite_and_unitless_sensors(make_adapter) -> None:
+    def sensor(name, state, unit="W"):
+        attrs = {"unit_of_measurement": unit} if unit else {}
+        return {"entity_id": f"sensor.{name}", "state": state, "attributes": attrs}
+
+    items = [
+        sensor("a", "12"),
+        sensor("nan", "nan"),
+        sensor("inf", "inf"),
+        sensor("word", "idle"),
+        sensor("nounit", "5", None),
+        sensor("unknown", "unknown"),
+        {"entity_id": "light.x", "state": "5", "attributes": {"unit_of_measurement": "W"}},
+    ]
+
+    metrics = await make_adapter(states_transport(items)).metrics()
+
+    assert [(m.name, m.value) for m in metrics] == [
+        ("entities_total", 7.0),
+        ("entities_unavailable", 1.0),
+        ("sensor.a", 12.0),
+    ]

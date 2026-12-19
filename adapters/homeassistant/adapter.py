@@ -8,6 +8,7 @@ because the hub loads it by file path.
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -16,8 +17,8 @@ from typing import Any
 import httpx
 from aurafarm_sdk.fixtures import is_sensitive_key
 from aurafarm_sdk.http import AdapterHttpError, HttpConfig, get_json, health_from_error, make_client
-from aurafarm_sdk.ids import format_id
-from aurafarm_sdk.models import Entity, ErrorCode, Health, HealthStatus
+from aurafarm_sdk.ids import format_id, parse_id
+from aurafarm_sdk.models import Entity, ErrorCode, Health, HealthStatus, Metric, State
 from aurafarm_sdk.secrets import SecretReader
 from pydantic import BaseModel, ConfigDict, field_validator
 
@@ -221,6 +222,87 @@ class HomeAssistantAdapter:
                 attributes=attributes,
             )
         return sorted(entities.values(), key=lambda entity: entity.id)
+
+    async def state(self, entity_id: str) -> State:
+        """Return the state of ``core`` or one entity; ``KeyError`` for unknown or foreign ids."""
+        try:
+            adapter, instance, native_id = parse_id(entity_id)
+        except ValueError:
+            raise KeyError(entity_id) from None
+        if adapter != self.adapter_id or instance != self.instance:
+            raise KeyError(entity_id)
+        if native_id != "core" and not _ENTITY_RE.fullmatch(native_id):
+            raise KeyError(entity_id)
+        async with self._client() as client:
+            if native_id == "core":
+                core = await _get(client, "/api/config")
+                if not isinstance(core, dict):
+                    raise AdapterHttpError(ErrorCode.DEGRADED, "unexpected response")
+                components = core.get("components")
+                data: dict[str, Any] = {
+                    "version": _scalar(core.get("version")),
+                    "state": _scalar(core.get("state")),
+                    "recovery_mode": _scalar(core.get("recovery_mode")),
+                    "safe_mode": _scalar(core.get("safe_mode")),
+                    "time_zone": _scalar(core.get("time_zone")),
+                    "components": len(components) if isinstance(components, list) else None,
+                }
+            else:
+                try:
+                    item = await _get(client, f"/api/states/{native_id}")
+                except AdapterHttpError as err:
+                    if err.detail == "HTTP 404":
+                        raise KeyError(entity_id) from None
+                    raise
+                if not isinstance(item, dict):
+                    raise AdapterHttpError(ErrorCode.DEGRADED, "unexpected response")
+                data = {
+                    "state": _scalar(item.get("state")),
+                    "last_changed": _scalar(item.get("last_changed")),
+                    "last_updated": _scalar(item.get("last_updated")),
+                    "attributes": safe_attributes(item.get("attributes")),
+                }
+        return State(entity_id=entity_id, data=data, observed_at=datetime.now(UTC))
+
+    async def metrics(self) -> list[Metric]:
+        """Return entity counts and one metric per numeric sensor that has a unit."""
+        async with self._client() as client:
+            states = await self._states(client)
+        unavailable = sum(1 for item in states if item.get("state") in ("unavailable", "unknown"))
+        metrics = [
+            Metric(name="entities_total", value=float(len(states)), unit="count"),
+            Metric(name="entities_unavailable", value=float(unavailable), unit="count"),
+        ]
+        sensors: list[Metric] = []
+        for item in states:
+            entity_id = item["entity_id"]
+            raw = item.get("attributes")
+            unit = raw.get("unit_of_measurement") if isinstance(raw, dict) else None
+            if not entity_id.startswith("sensor.") or not isinstance(unit, str):
+                continue
+            value = _number(item.get("state"))
+            if value is not None:
+                global_id = format_id(self.adapter_id, self.instance, entity_id)
+                sensors.append(Metric(name=entity_id, value=value, unit=unit, entity_id=global_id))
+        return metrics + sorted(sensors, key=lambda m: m.name)
+
+
+def _scalar(value: Any) -> str | int | float | bool | None:
+    """Return ``value`` when it is a scalar (strings cut to 256), else ``None``."""
+    if isinstance(value, str):
+        return value[:256]
+    return value if value is None or isinstance(value, bool | int | float) else None
+
+
+def _number(value: Any) -> float | None:
+    """Parse a state string as a finite float, else ``None``."""
+    if not isinstance(value, str):
+        return None
+    try:
+        number = float(value)
+    except ValueError:
+        return None
+    return number if math.isfinite(number) else None
 
 
 def _health(status: HealthStatus, reason: ErrorCode | None, detail: str) -> Health:

@@ -15,4 +15,6 @@ network:
 capabilities:
   - health
   - discover
+  - state
+  - metrics
 supported_versions: ">=2024.1"
