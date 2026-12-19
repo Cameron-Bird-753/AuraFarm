@@ -1,0 +1,4 @@
+# Paths the recorder reads from Frigate (read-only GET requests).
+/api/stats
+/api/config
+/api/events/summary
