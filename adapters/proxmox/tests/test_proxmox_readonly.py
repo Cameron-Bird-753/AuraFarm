@@ -32,6 +32,7 @@ async def test_only_get_requests_are_sent(make_adapter, sample_dir) -> None:
     entities = await adapter.discover()
     for entity in entities:
         await adapter.state(entity.id)
+    await adapter.metrics()
 
     assert transport.methods
     assert set(transport.methods) == {"GET"}
