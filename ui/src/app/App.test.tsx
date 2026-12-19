@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -34,13 +34,13 @@ function jsonResponse(body: unknown): Response {
   } as unknown as Response
 }
 
-function stubApi(): void {
+function stubApi(health: unknown = HEALTH): void {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: unknown) => {
       const path = String(input)
       if (path === '/api/health') {
-        return jsonResponse(HEALTH)
+        return jsonResponse(health)
       }
       if (path === '/api/services') {
         return jsonResponse(SERVICES)
@@ -74,14 +74,32 @@ afterEach(() => {
 })
 
 describe('App', () => {
-  it('renders the title, the Services heading, the hub status and the services page', async () => {
+  it('renders the title, the Dashboard heading, the hub status and the mode pill', async () => {
     stubApi()
     render(<App />)
 
     expect(screen.getByRole('heading', { name: 'AuraFarm' })).toBeDefined()
-    expect(screen.getByRole('heading', { name: 'Services' })).toBeDefined()
+    expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeDefined()
     expect(await screen.findByText('Hub 0.1.0 · demo mode')).toBeDefined()
-    expect(await screen.findByText('DNS')).toBeDefined()
+    expect(screen.getByText('DEMO')).toBeDefined()
+    expect(screen.queryByText('LIVE')).toBeNull()
+  })
+
+  it('fetches /api/health once', async () => {
+    stubApi()
+    render(<App />)
+
+    await screen.findByText('Hub 0.1.0 · demo mode')
+    const calls = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls
+    expect(calls.filter((call) => String(call[0]) === '/api/health')).toHaveLength(1)
+  })
+
+  it('shows a LIVE pill for a live hub', async () => {
+    stubApi({ ...HEALTH, mode: 'live' })
+    render(<App />)
+
+    expect(await screen.findByText('LIVE')).toBeDefined()
+    expect(screen.queryByText('DEMO')).toBeNull()
   })
 
   it('reports the hub as unreachable when the health request fails', async () => {
@@ -97,7 +115,8 @@ describe('App', () => {
     render(<App />)
 
     expect(await screen.findByText('Hub unreachable')).toBeDefined()
-    expect(await screen.findByText('No services in the inventory')).toBeDefined()
+    expect(screen.queryByText('DEMO')).toBeNull()
+    expect(screen.queryByText('LIVE')).toBeNull()
   })
 
   it('shows the Topology page at #/topology', () => {
@@ -123,15 +142,88 @@ describe('App', () => {
     expect(screen.getByRole('link', { name: 'Discovery' }).getAttribute('aria-current')).toBe('page')
   })
 
-  it('shows the Services page for an unknown hash and marks it current', async () => {
+  it('shows the Services page at #/services', async () => {
+    stubApi()
+    window.history.replaceState(null, '', '#/services')
+
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: 'Services' })).toBeDefined()
+    expect(await screen.findByText('DNS')).toBeDefined()
+    expect(screen.getByRole('link', { name: 'Services' }).getAttribute('aria-current')).toBe('page')
+  })
+
+  it('shows the Dashboard for an unknown hash and marks it current', async () => {
     stubApi()
     window.history.replaceState(null, '', '#/not-a-page')
 
     render(<App />)
 
-    expect(await screen.findByRole('heading', { name: 'Services' })).toBeDefined()
-    expect(screen.getByRole('link', { name: 'Services' }).getAttribute('aria-current')).toBe('page')
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeDefined()
+    expect(screen.getByRole('link', { name: 'Dashboard' }).getAttribute('aria-current')).toBe('page')
     expect(screen.getByRole('link', { name: 'Topology' }).getAttribute('aria-current')).toBeNull()
+  })
+
+  it('has a Main nav with every group and a link for every page', () => {
+    stubApi()
+    render(<App />)
+
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    for (const group of ['Overview', 'Troubleshoot', 'Admin', 'Public']) {
+      expect(within(nav).getByText(group)).toBeDefined()
+    }
+    for (const name of [
+      'Dashboard',
+      'Services',
+      'Topology',
+      'Discovery',
+      'Console',
+      'Runbooks',
+      'Logs',
+      'Cases',
+      'Users and roles',
+      'Settings',
+      'Status page',
+    ]) {
+      expect(within(nav).getByRole('link', { name })).toBeDefined()
+    }
+  })
+
+  it.each([
+    ['#/console', 'Console'],
+    ['#/runbooks', 'Runbooks'],
+    ['#/logs', 'Logs'],
+    ['#/cases', 'Cases'],
+    ['#/users', 'Users and roles'],
+    ['#/settings', 'Settings'],
+  ])('shows the %s page', (hash, heading) => {
+    stubApi()
+    window.history.replaceState(null, '', hash)
+
+    render(<App />)
+
+    expect(screen.getByRole('heading', { name: heading })).toBeDefined()
+    expect(screen.getByRole('link', { name: heading }).getAttribute('aria-current')).toBe('page')
+  })
+
+  it('shows the Status page without the sidebar', () => {
+    stubApi()
+    window.history.replaceState(null, '', '#/status')
+
+    render(<App />)
+
+    expect(screen.getByRole('heading', { name: 'Status' })).toBeDefined()
+    expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull()
+  })
+
+  it('lists the Not built yet table on Settings', () => {
+    stubApi()
+    window.history.replaceState(null, '', '#/settings')
+
+    render(<App />)
+
+    expect(screen.getByRole('heading', { name: 'Not built yet' })).toBeDefined()
+    expect(screen.getAllByText('/api/checks').length).toBeGreaterThan(0)
   })
 
   it('switches pages when a nav link is clicked', async () => {
@@ -164,5 +256,13 @@ describe('App', () => {
     expect(await screen.findByText('No dependencies recorded')).toBeDefined()
     expect(screen.getAllByText('DNS').length).toBeGreaterThan(0)
     expect(screen.getByRole('link', { name: 'Services' }).getAttribute('aria-current')).toBe('page')
+  })
+
+  it('links the Dashboard to #/ and Services to #/services', () => {
+    stubApi()
+    render(<App />)
+
+    expect(screen.getByRole('link', { name: 'Dashboard' }).getAttribute('href')).toBe('#/')
+    expect(screen.getByRole('link', { name: 'Services' }).getAttribute('href')).toBe('#/services')
   })
 })

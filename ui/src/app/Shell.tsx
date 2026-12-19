@@ -1,0 +1,134 @@
+import type { ReactNode } from 'react'
+
+import { useHubState } from '../data/useHubMode'
+import { useShowsSampleData } from './SampleData'
+import type { HashRoute } from './useHashRoute'
+
+interface NavLink {
+  page: HashRoute['page']
+  label: string
+  href: string
+  icon: string
+}
+
+interface NavGroup {
+  title: string
+  links: readonly NavLink[]
+}
+
+/** The sidebar groups, in order, with the page each link shows. */
+export const NAV_GROUPS: readonly NavGroup[] = [
+  {
+    title: 'Overview',
+    links: [
+      { page: 'dashboard', label: 'Dashboard', href: '#/', icon: '▦' },
+      { page: 'services', label: 'Services', href: '#/services', icon: '☰' },
+      { page: 'topology', label: 'Topology', href: '#/topology', icon: '⌘' },
+      { page: 'discovery', label: 'Discovery', href: '#/discovery', icon: '⌕' },
+    ],
+  },
+  {
+    title: 'Troubleshoot',
+    links: [
+      { page: 'console', label: 'Console', href: '#/console', icon: '>' },
+      { page: 'runbooks', label: 'Runbooks', href: '#/runbooks', icon: '✓' },
+      { page: 'logs', label: 'Logs', href: '#/logs', icon: '≡' },
+      { page: 'cases', label: 'Cases', href: '#/cases', icon: '▤' },
+    ],
+  },
+  {
+    title: 'Admin',
+    links: [
+      { page: 'users', label: 'Users and roles', href: '#/users', icon: '☺' },
+      { page: 'settings', label: 'Settings', href: '#/settings', icon: '⚙' },
+    ],
+  },
+  {
+    title: 'Public',
+    links: [{ page: 'status', label: 'Status page', href: '#/status', icon: '●' }],
+  },
+]
+
+function hubStatusText(hub: ReturnType<typeof useHubState>): string {
+  switch (hub.state) {
+    case 'checking':
+      return 'Checking hub…'
+    case 'up':
+      return `Hub ${hub.health.version} · ${hub.health.mode} mode`
+    case 'down':
+      return 'Hub unreachable'
+  }
+}
+
+function TopBar({ guest }: { guest: boolean }) {
+  const hub = useHubState()
+  const sample = useShowsSampleData()
+  const mode = hub.state === 'up' ? hub.health.mode : null
+  return (
+    <header className="top-bar">
+      <h1 className="app-title">AuraFarm</h1>
+      {!guest && (
+        <>
+          <p className="hub-status" data-state={hub.state}>
+            {hubStatusText(hub)}
+          </p>
+          {mode === 'demo' && (
+            <span className="pill" data-kind="demo">
+              DEMO
+            </span>
+          )}
+          {mode === 'live' && (
+            <span className="pill" data-kind="live">
+              LIVE
+            </span>
+          )}
+          {sample && (
+            <span className="pill" data-kind="sample">
+              sample data
+            </span>
+          )}
+        </>
+      )}
+    </header>
+  )
+}
+
+/**
+ * The page frame: sidebar (a `nav` named Main), top bar and main area. The
+ * guest view (status page) has no sidebar and none of the admin status.
+ */
+export function Shell({ route, children }: { route: HashRoute; children: ReactNode }) {
+  const guest = route.page === 'status'
+  return (
+    <div className={guest ? 'shell shell-guest' : 'shell'}>
+      <TopBar guest={guest} />
+      {!guest && (
+        <div className="side-bar">
+          <nav className="side-nav" aria-label="Main">
+            {NAV_GROUPS.map((group) => (
+              <div key={group.title}>
+                <p className="side-group-title">{group.title}</p>
+                <ul className="side-group">
+                  {group.links.map((link) => (
+                    <li key={link.page}>
+                      <a
+                        href={link.href}
+                        aria-current={route.page === link.page ? 'page' : undefined}
+                      >
+                        <span className="side-icon" aria-hidden="true">
+                          {link.icon}
+                        </span>
+                        <span className="side-label">{link.label}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </nav>
+        </div>
+      )}
+      <main className="app-main">{children}</main>
+    </div>
+  )
+}

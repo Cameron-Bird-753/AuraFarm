@@ -13,17 +13,13 @@ const HEALTH_ORDER: readonly HealthKey[] = ['up', 'degraded', 'down', 'unknown']
 /** Prefix of the URL hash that names the open service. */
 const SERVICE_HASH_PREFIX = '#/service/'
 
+/** Hash of the Services list (closing the detail panel returns here). */
+const SERVICES_HASH = '#/services'
+
 /** Replace the current URL hash without adding a history entry. */
 function replaceHash(hash: string) {
   if (window.location.hash !== hash) {
     window.history.replaceState(null, '', hash)
-  }
-}
-
-/** Clear the URL hash without adding a history entry. */
-function clearHash() {
-  if (window.location.hash !== '') {
-    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
   }
 }
 
@@ -124,7 +120,7 @@ export function ServicesPage() {
 
   function closeService() {
     setSelectedId(null)
-    clearHash()
+    replaceHash(SERVICES_HASH)
     if (selectedId !== null) {
       nameButtons.current.get(selectedId)?.focus()
     }
