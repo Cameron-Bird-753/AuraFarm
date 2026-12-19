@@ -1,0 +1,17 @@
+id: proxmox
+name: Proxmox VE
+version: 0.1.0
+contract: 1
+entrypoint: adapter:ProxmoxAdapter
+category:
+  - hypervisor
+multi_instance: true
+auth:
+  - api_token
+secrets:
+  - api_token
+network:
+  - "https to the configured base_url only"
+capabilities:
+  - health
+supported_versions: ">=8.0"
