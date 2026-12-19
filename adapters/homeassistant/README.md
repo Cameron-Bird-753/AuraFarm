@@ -41,3 +41,30 @@ Config keys: `http` (required: `base_url`, optional `ca_bundle`, `allow_http`,
 `timeout`) and `domains` (optional list of entity domains matching
 `^[a-z0-9_]+$`; default: `binary_sensor`, `climate`, `cover`, `fan`, `light`,
 `lock`, `sensor`, `switch`, `update`). Any other key is refused.
+
+## Recording fixtures from your lab
+
+Recorded responses become test fixtures: the tests then also run `health()` and
+`discover()` on your own folder. PowerShell, on the PC, from the repo root. The
+token only ever sits in `AF_AUTH`:
+
+```powershell
+$env:PYTHONPATH = "sdk/src"
+$env:AF_AUTH = "Bearer " + (Get-Content -Raw <path of the secret file homeassistant__ha__token>).Trim()
+python -m aurafarm_sdk.record `
+  --base-url https://ha.example.invalid `
+  --out adapters/homeassistant/fixtures/http/ha `
+  --paths-file adapters/homeassistant/fixtures/record-paths.txt `
+  --header-env Authorization=AF_AUTH `
+  --redact-key latitude --redact-key longitude --redact-key elevation `
+  --redact-key gps_accuracy --redact-key entity_picture `
+  --redact-key external_url --redact-key internal_url
+Remove-Item Env:AF_AUTH
+```
+
+Add `--ca-bundle <pem file>` for a host with a private certificate. Edit
+`record-paths.txt` first: uncomment `/api/states/<entity_id>` lines for the
+entities whose state you want recorded.
+
+**Review every recorded file before you commit it.** It can hold room, device
+and person names; edit or replace them with fictional values.

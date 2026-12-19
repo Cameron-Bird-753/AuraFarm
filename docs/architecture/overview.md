@@ -16,7 +16,7 @@ AuraFarm is a homelab command center: one hub that knows what exists in the lab 
 | `hub/tests/` | pytest tests for the hub |
 | `sdk/src/aurafarm_sdk/` | Adapter contract v1: models, `Adapter` protocol, manifest schema, global IDs, error codes |
 | `sdk/tests/` | Contract tests, run against every adapter's fixtures |
-| `adapters/<id>/` | One adapter per service: `manifest.yaml`, code, `fixtures/`. Adapters: `demo`, `proxmox` (Proxmox VE, read-only REST) |
+| `adapters/<id>/` | One adapter per service: `manifest.yaml`, code, `fixtures/`. Adapters: `demo`, `proxmox` (Proxmox VE, read-only REST), `homeassistant` (read-only HA REST) |
 | `inventory/` | YAML inventory (hosts, VLANs, services, dependencies); `inventory/demo/` is the fake homelab |
 | `ui/` | React 19 + TypeScript + Vite web UI |
 | `agent/` | Rescue agent (later) |

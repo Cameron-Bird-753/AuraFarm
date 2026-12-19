@@ -1,0 +1,7 @@
+# Paths the recorder reads from Home Assistant (read-only GET requests).
+/api/
+/api/config
+/api/states
+# One line per entity you want state fixtures for; remove the leading "# " and edit the id:
+# /api/states/light.example
+# /api/states/sensor.example
