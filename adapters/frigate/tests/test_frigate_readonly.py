@@ -59,12 +59,18 @@ def scan_userinfo(root: Path) -> list[str]:
 async def test_login_is_the_only_post_even_with_a_relogin(make_adapter, sample_dir) -> None:
     transport = RecordingTransport(ReplayTransport(sample_dir), expire_first_get=True)
 
-    health = await make_adapter(transport).health()
+    adapter = make_adapter(transport)
+
+    health = await adapter.health()
+    entities = await adapter.discover()
+    for entity in entities:
+        await adapter.state(entity.id)
 
     assert health.status.value == "up"
+    assert entities
     posts = [entry for entry in transport.log if entry[0] != "GET"]
     assert posts == [("POST", "/api/login")] * 2
-    assert transport.log.count(("GET", "/api/stats")) == 2
+    assert transport.log.count(("GET", "/api/stats")) > 2
 
 
 def test_source_has_one_post_and_no_other_write_call() -> None:
