@@ -62,7 +62,7 @@ def _transport(stats, summary) -> httpx.MockTransport:
     return httpx.MockTransport(handler)
 
 
-@pytest.mark.parametrize("summary", [{"a": 1}, "nope", None])
+@pytest.mark.parametrize("summary", [{"a": 1}, "nope", 5])
 async def test_non_list_summary_keeps_the_other_metrics(make_adapter, summary) -> None:
     stats = {"detectors": {"d": {"inference_speed": 3}}}
 
