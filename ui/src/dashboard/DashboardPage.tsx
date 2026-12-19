@@ -82,7 +82,8 @@ export function DashboardPage() {
     const rest = services.data.filter((service) => !pins.includes(service.id))
     groups = groupServices(rest, grouping, topologyData)
     if (pinned.length > 0) {
-      groups = [{ name: PINNED, services: groupServices(pinned, 'host', null).flatMap((g) => g.services) }, ...groups]
+      const sorted = [...pinned].sort((left, right) => left.name.localeCompare(right.name))
+      groups = [{ name: PINNED, services: sorted }, ...groups]
     }
   }
 
