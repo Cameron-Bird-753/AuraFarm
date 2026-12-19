@@ -64,22 +64,22 @@ export async function getRunbooks(mode: HubMode): Promise<DataResult<Runbook[]>>
   return sample(mode, [...SAMPLE_RUNBOOKS], [])
 }
 
-/** Cases. Will call `GET /api/cases`. */
+/** Cases. Needs the cases store. */
 export async function getCases(mode: HubMode): Promise<DataResult<CaseRecord[]>> {
   return sample(mode, [...SAMPLE_CASES], [])
 }
 
-/** Users with their role. Will call `GET /api/users` (needs auth and RBAC). */
+/** Users with their role. Needs auth and RBAC. */
 export async function getUsers(mode: HubMode): Promise<DataResult<UserRecord[]>> {
   return sample(mode, [...SAMPLE_USERS], [])
 }
 
-/** Public status tiles: which services are public. Will call `GET /api/status-tiles`. */
+/** Public status tiles: which services are public. Needs the public tiles setting. */
 export async function getStatusTiles(mode: HubMode): Promise<DataResult<StatusTile[]>> {
   return sample(mode, [...SAMPLE_STATUS_TILES], [])
 }
 
-/** The example chat exchange. Will be replaced by `POST /api/chat` (LLM provider and hub MCP). */
+/** The example chat exchange. Needs an LLM provider and hub MCP. */
 export async function getChatExample(mode: HubMode): Promise<DataResult<ChatMessage[]>> {
   return sample(mode, [...SAMPLE_CHAT], [])
 }

@@ -31,7 +31,7 @@ export function RunbooksPlaceholder() {
   return (
     <>
       <p className="page-note">Runbooks are not built yet.</p>
-      <TodoBadge needs="/api/runbooks and /api/checks" id="runbooks-list" />
+      <TodoBadge needs="/api/runbooks" id="runbooks-list" />
     </>
   )
 }

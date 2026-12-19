@@ -4,30 +4,43 @@ import { useDeclareSample } from '../app/SampleData'
 import type { DataResult, HubMode } from './types'
 import { useHubMode } from './useHubMode'
 
+export interface FeatureData<T> {
+  /** Null while loading or after an error. */
+  result: DataResult<T> | null
+  /** Plain-text message when the load failed, else null. */
+  error: string | null
+}
+
 /**
  * Load a feature through one of the `ui/src/data` functions for the current
- * hub mode (`load` must be a stable function, e.g. an export of data/index.ts). Returns null while loading. It declares sample data to the top bar
- * while the result's source is 'sample'.
+ * hub mode (`load` must be a stable function, e.g. an export of data/index.ts).
+ * It declares sample data to the top bar while the result's source is 'sample'.
  */
 export function useFeatureData<T>(
   load: (mode: HubMode) => Promise<DataResult<T>>,
-): DataResult<T> | null {
+): FeatureData<T> {
   const mode = useHubMode()
-  const [result, setResult] = useState<DataResult<T> | null>(null)
+  const [state, setState] = useState<FeatureData<T>>({ result: null, error: null })
 
   useEffect(() => {
     let cancelled = false
-    setResult(null)
-    load(mode).then((next) => {
-      if (!cancelled) {
-        setResult(next)
-      }
-    })
+    setState({ result: null, error: null })
+    load(mode)
+      .then((result) => {
+        if (!cancelled) {
+          setState({ result, error: null })
+        }
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setState({ result: null, error: error instanceof Error ? error.message : String(error) })
+        }
+      })
     return () => {
       cancelled = true
     }
   }, [mode, load])
 
-  useDeclareSample(result?.source === 'sample')
-  return result
+  useDeclareSample(state.result?.source === 'sample')
+  return state
 }

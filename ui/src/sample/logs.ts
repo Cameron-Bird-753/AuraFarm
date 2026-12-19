@@ -14,7 +14,7 @@ const TEMPLATES: readonly Template[] = [
   { service: 'dns', host: 'pve1', source: 'journald', severity: 'warning', message: 'Upstream 9.9.9.9 answered slowly (410 ms)' },
   { service: 'media', host: 'pve2', source: 'docker', severity: 'info', message: 'Library scan finished: 12 new items' },
   { service: 'media', host: 'pve2', source: 'docker', severity: 'error', message: 'Transcode failed: no free hardware slot' },
-  { service: 'media-share', host: 'truenas', source: 'syslog', severity: 'info', message: 'SMB session opened by 10.10.10.50' },
+  { service: 'media-share', host: 'truenas', source: 'syslog', severity: 'info', message: 'SMB session opened by a Users VLAN client' },
   { service: 'storage', host: 'truenas', source: 'syslog', severity: 'warning', message: 'Pool scratch is DEGRADED: disk sdc has read errors' },
   { service: 'storage', host: 'truenas', source: 'syslog', severity: 'info', message: 'Scrub of pool tank finished with 0 errors' },
   { service: 'docs', host: 'pve2', source: 'docker', severity: 'debug', message: 'GET /health 200 2 ms' },

@@ -8,7 +8,7 @@ Everything the UI shows but the hub cannot do yet. The source is `ui/src/app/tod
 | `dashboard-layout` | Dashboard | Edit and save a dashboard layout | `server-side layouts` | Phase 2: UI (Views, Layouts) |
 | `console-checks` | Console | Manual checks: ping, DNS, port, HTTP, TLS, traceroute | `/api/checks` | Phase 2: UI (Manual mode) |
 | `console-chat` | Console | Chat assistant with result cards and action buttons | `LLM provider and hub MCP` | Phase 2: UI (Chat panel) |
-| `runbooks-list` | Runbooks | Runbook library and running a runbook step with a check | `/api/runbooks and /api/checks` | Phase 2: UI (Guided runbooks) |
+| `runbooks-list` | Runbooks | Runbook library | `/api/runbooks` | Phase 2: UI (Guided runbooks) |
 | `logs-feed` | Logs | Log search across all sources | `/api/logs (roadmap Phase 3)` | Phase 3: Log intelligence and monitoring |
 | `cases-store` | Cases | Case history: open, link checks, close | `cases store` | Case history |
 | `users-rbac` | Users and roles | Sign-in, users, role changes | `auth and RBAC` | Users, roles and privileges |

@@ -46,8 +46,8 @@ export const TODOS: readonly Todo[] = [
   {
     id: 'runbooks-list',
     page: 'Runbooks',
-    text: 'Runbook library and running a runbook step with a check',
-    needs: '/api/runbooks and /api/checks',
+    text: 'Runbook library',
+    needs: '/api/runbooks',
     roadmap: 'Phase 2: UI (Guided runbooks)',
   },
   {

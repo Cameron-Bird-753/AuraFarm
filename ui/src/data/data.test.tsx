@@ -14,7 +14,7 @@ import {
 } from './index'
 import type { DataResult } from './types'
 import { useFeatureData } from './useFeatureData'
-import { HubModeProvider } from './useHubMode'
+import { HubModeProvider, useHubMode } from './useHubMode'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -71,6 +71,32 @@ describe('data functions', () => {
   })
 })
 
+describe('sample content', () => {
+  const hosts = ['pve1', 'pve2', 'opnsense', 'truenas', 'homeassistant']
+  const services = ['dns', 'media', 'media-share', 'storage', 'docs', 'home', 'firewall']
+
+  it('names only demo inventory hosts and services', async () => {
+    const resources = (await getResources('demo')).data
+    for (const host of resources.hosts) expect(hosts).toContain(host.id)
+    for (const pool of resources.pools) expect(hosts).toContain(pool.host)
+    for (const line of (await getLogs('demo')).data) expect(services).toContain(line.service)
+    for (const item of (await getCases('demo')).data) expect(services).toContain(item.service)
+    for (const tile of (await getStatusTiles('demo')).data) expect(services).toContain(tile.serviceId)
+  })
+
+  it('has runbooks, users and a chat example', async () => {
+    expect((await getRunbooks('demo')).data.length).toBeGreaterThan(0)
+    expect((await getUsers('demo')).data.length).toBeGreaterThan(0)
+    expect((await getChatExample('demo')).data.length).toBeGreaterThan(1)
+  })
+
+  it('has no IP addresses in log messages', async () => {
+    for (const line of (await getLogs('demo')).data) {
+      expect(line.message).not.toMatch(/\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b(?<!9\.9\.9\.9)/)
+    }
+  })
+})
+
 describe('runCheck', () => {
   it('resolves in demo mode after 300 to 900 ms', async () => {
     vi.useFakeTimers()
@@ -102,9 +128,9 @@ describe('runCheck', () => {
 })
 
 function Probe() {
-  const result = useFeatureData(getCases)
+  const { result, error } = useFeatureData(getCases)
   const flagged = useShowsSampleData()
-  return <p>{`${result === null ? 'loading' : result.source}:${flagged ? 'flag' : 'noflag'}`}</p>
+  return <p>{`${error !== null ? 'error' : result === null ? 'loading' : result.source}:${flagged ? 'flag' : 'noflag'}`}</p>
 }
 
 function stubHealth(mode: string): void {
@@ -118,6 +144,42 @@ function stubHealth(mode: string): void {
     })),
   )
 }
+
+function HubProbe() {
+  return <p>{useHubMode()}</p>
+}
+
+describe('useHubMode', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('counts an unreachable hub as live and fetches health once', async () => {
+    const fetchStub = vi.fn(async () => {
+      throw new TypeError('Failed to fetch')
+    })
+    vi.stubGlobal('fetch', fetchStub)
+    render(
+      <HubModeProvider>
+        <HubProbe />
+        <HubProbe />
+      </HubModeProvider>,
+    )
+    expect(screen.getAllByText('live')).toHaveLength(2)
+    await vi.waitFor(() => expect(fetchStub).toHaveBeenCalledTimes(1))
+    expect(screen.getAllByText('live')).toHaveLength(2)
+  })
+
+  it('counts a demo hub as demo', async () => {
+    stubHealth('demo')
+    render(
+      <HubModeProvider>
+        <HubProbe />
+      </HubModeProvider>,
+    )
+    expect(await screen.findByText('demo')).toBeDefined()
+  })
+})
 
 describe('sample data flag', () => {
   afterEach(() => {
