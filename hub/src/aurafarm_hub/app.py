@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -10,8 +11,18 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from aurafarm_hub import __version__
-from aurafarm_hub.api import cases, discovery, health, instances, resources, services, topology
+from aurafarm_hub.api import (
+    cases,
+    checks,
+    discovery,
+    health,
+    instances,
+    resources,
+    services,
+    topology,
+)
 from aurafarm_hub.api.guard import write_guard
+from aurafarm_hub.checks import MAX_CHECKS
 from aurafarm_hub.config import Settings, load_settings
 from aurafarm_hub.inventory import load_inventory
 from aurafarm_hub.poller import Poller
@@ -74,6 +85,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_exception_handler(RequestValidationError, _invalid_request)
     app.state.store = None
     app.state.poller = None
+    app.state.check_slots = asyncio.Semaphore(MAX_CHECKS)
     app.state.inventory = load_inventory(app.state.settings.inventory_dir)
     app.state.registry = Registry(app.state.settings)
     app.include_router(health.router)
@@ -83,4 +95,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(instances.router)
     app.include_router(resources.router)
     app.include_router(cases.router)
+    app.include_router(checks.router)
     return app

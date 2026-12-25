@@ -1,32 +1,61 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from '../app/App'
 import services from '../test/fixtures/services.json'
 import topology from '../test/fixtures/topology.json'
-import { copyLine, parsePort } from './checks'
+import { copyLine } from './checks'
 
 function jsonResponse(body: unknown): Response {
   return { ok: true, status: 200, statusText: '', json: async () => body } as unknown as Response
 }
 
-function stubApi(mode: 'demo' | 'live'): void {
+interface Posted {
+  path: string
+  body: Record<string, unknown>
+}
+
+function stubApi(mode: 'demo' | 'live', refuse = false): Posted[] {
   const answers: Record<string, unknown> = {
     '/api/health': { status: 'ok', version: '0.1.0', mode, contract: 1 },
     '/api/services': services,
     '/api/topology': topology,
   }
+  const posted: Posted[] = []
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: unknown) => {
+    vi.fn(async (input: unknown, init?: RequestInit) => {
       const path = String(input)
+      if (init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>
+        posted.push({ path, body })
+        if (refuse) {
+          return {
+            ok: false,
+            status: 422,
+            statusText: '',
+            json: async () => ({ detail: 'the port is not listed for this service' }),
+          } as unknown as Response
+        }
+        if (path === '/api/cases') {
+          return jsonResponse({ ...body, id: 7 })
+        }
+        return jsonResponse({
+          port: null,
+          ...body,
+          outcome: 'pass',
+          detail: 'all good',
+          duration_ms: 4,
+        })
+      }
       if (path in answers) {
         return jsonResponse(answers[path])
       }
       throw new TypeError(`unexpected fetch: ${path}`)
     }),
   )
+  return posted
 }
 
 beforeEach(() => {
@@ -36,8 +65,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
 })
-
-const WAIT = { timeout: 3000 }
 
 describe('Console page', () => {
   it('has the three columns', async () => {
@@ -49,72 +76,89 @@ describe('Console page', () => {
     expect(screen.getByRole('heading', { name: 'Chat' })).toBeDefined()
   })
 
-  it('lists services and hosts as targets', async () => {
-    stubApi('demo')
+  it('runs a check on the chosen service and adds a timeline card', async () => {
+    const user = userEvent.setup()
+    const posted = stubApi('live')
     render(<App />)
 
     await screen.findByRole('option', { name: 'DNS' })
-    const select = screen.getByRole('combobox', { name: 'Target' })
-    expect(within(select).getByRole('option', { name: 'pve1' })).toBeDefined()
+    await user.selectOptions(screen.getByLabelText('Target'), 'media')
+    await user.click(screen.getByRole('button', { name: 'Port' }))
+
+    const card = (await screen.findByText('all good')).closest('li')
+    expect(card?.textContent).toContain('Port · Media server:8096')
+    expect(posted).toEqual([
+      { path: '/api/checks', body: { kind: 'port', service: 'media', port: 8096 } },
+    ])
+    expect(screen.queryByText('sample data')).toBeNull()
   })
 
-  it('runs a check, adds a timeline card, and shows the sample pill', async () => {
+  it('puts the newest card first and re-runs the same check', async () => {
     const user = userEvent.setup()
-    stubApi('demo')
+    const posted = stubApi('demo')
     render(<App />)
 
     await screen.findByRole('option', { name: 'DNS' })
-    await user.click(screen.getByRole('button', { name: 'Ping' }))
-    expect(screen.getByText('running')).toBeDefined()
-
-    const card = (await screen.findByText(/^(pass|warn|fail)$/, undefined, WAIT)).closest('li')
-    expect(card?.textContent).toContain('Ping')
-    expect(screen.getByText('sample data')).toBeDefined()
-  })
-
-  it('puts the newest card first and re-runs a check', async () => {
-    const user = userEvent.setup()
-    stubApi('demo')
-    render(<App />)
-
-    await screen.findByRole('option', { name: 'DNS' })
-    await user.click(screen.getByRole('button', { name: 'Ping' }))
-    await vi.waitFor(() => expect(screen.queryByText('running')).toBeNull(), WAIT)
+    await user.click(screen.getByRole('button', { name: 'DNS lookup' }))
     await user.click(screen.getByRole('button', { name: 'HTTP' }))
 
-    const cards = screen.getAllByRole('listitem').filter((item) => item.classList.contains('console-card'))
+    const cards = screen
+      .getAllByRole('listitem')
+      .filter((item) => item.classList.contains('console-card'))
     expect(cards).toHaveLength(2)
     expect(cards[0].textContent).toContain('HTTP')
 
-    await vi.waitFor(() => expect(screen.queryByText('running')).toBeNull(), WAIT)
     await user.click(screen.getAllByRole('button', { name: 'Re-run' })[1])
-    expect(screen.getAllByText('running')).toHaveLength(1)
-    await vi.waitFor(() => expect(screen.queryByText('running')).toBeNull(), WAIT)
-    expect(screen.getAllByText(/^(pass|warn|fail)$/)).toHaveLength(3)
+    expect(posted[2].body).toEqual({ kind: 'dns', service: 'dns' })
   })
 
-  it('checks the port number before a Port check', async () => {
+  it('offers only checks the inventory can serve', async () => {
     const user = userEvent.setup()
     stubApi('demo')
     render(<App />)
 
     await screen.findByRole('option', { name: 'DNS' })
-    const input = screen.getByLabelText('Port number (for the Port check)')
-    for (const bad of ['', '0', '65536', 'abc', '80x']) {
-      await user.clear(input)
-      if (bad !== '') {
-        await user.type(input, bad)
-      }
-      await user.click(screen.getByRole('button', { name: 'Port' }))
-      expect(screen.getByRole('alert').textContent).toContain('1 to 65535')
-      expect(screen.getByText('No checks yet.')).toBeDefined()
-    }
-    await user.clear(input)
-    await user.type(input, '8096')
+    const disabled = (name: string) =>
+      (screen.getByRole('button', { name }) as HTMLButtonElement).disabled
+    expect(disabled('Ping')).toBe(true)
+    expect(disabled('Traceroute')).toBe(true)
+    expect(disabled('Port')).toBe(false)
+    expect(screen.getByText('TODO: needs raw sockets or a subprocess')).toBeDefined()
+
+    await user.selectOptions(screen.getByLabelText('Target'), 'firewall')
+    expect(disabled('Port')).toBe(true)
+    expect(disabled('DNS lookup')).toBe(false)
+  })
+
+  it('shows why a check was refused', async () => {
+    const user = userEvent.setup()
+    stubApi('live', true)
+    render(<App />)
+
+    await screen.findByRole('option', { name: 'DNS' })
     await user.click(screen.getByRole('button', { name: 'Port' }))
-    expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.getByText(/:8096/)).toBeDefined()
-    await vi.waitFor(() => expect(screen.queryByText('running')).toBeNull(), WAIT)
+
+    expect((await screen.findByRole('alert')).textContent).toContain('not listed')
+    expect(screen.getByText('No checks yet.')).toBeDefined()
+  })
+
+  it('saves the checks of the chosen service as a case', async () => {
+    const user = userEvent.setup()
+    const posted = stubApi('live')
+    render(<App />)
+
+    await screen.findByRole('option', { name: 'DNS' })
+    const save = screen.getByRole('button', { name: 'Save as case' }) as HTMLButtonElement
+    expect(save.disabled).toBe(true)
+    await user.click(screen.getByRole('button', { name: 'DNS lookup' }))
+    await screen.findByText('all good')
+    await user.click(save)
+
+    expect(await screen.findByText(/Saved as case 7/)).toBeDefined()
+    const sent = posted.find((item) => item.path === '/api/cases')?.body
+    expect(sent).toMatchObject({ title: 'Console checks: DNS', service: 'dns' })
+    expect((sent?.checks as string[])[0]).toContain('DNS lookup DNS: pass (4 ms) all good')
+    expect(save.disabled).toBe(true)
   })
 
   it('expands details, copies a plain-text line and clears the timeline', async () => {
@@ -124,7 +168,7 @@ describe('Console page', () => {
 
     await screen.findByRole('option', { name: 'DNS' })
     await user.click(screen.getByRole('button', { name: 'DNS lookup' }))
-    await vi.waitFor(() => expect(screen.queryByText('running')).toBeNull(), WAIT)
+    await screen.findByText('all good')
 
     const details = screen.getByRole('button', { name: 'Details' })
     expect(details.getAttribute('aria-expanded')).toBe('false')
@@ -134,22 +178,10 @@ describe('Console page', () => {
 
     await user.click(screen.getByRole('button', { name: 'Copy' }))
     const copied = await navigator.clipboard.readText()
-    expect(copied).toMatch(/DNS lookup DNS: (pass|warn|fail) \(\d+ ms\)/)
+    expect(copied).toContain('DNS lookup DNS: pass (4 ms) all good')
 
     await user.click(screen.getByRole('button', { name: 'Clear' }))
     expect(screen.getByText('No checks yet.')).toBeDefined()
-  })
-
-  it('disables the checks in live mode and shows the TODO', async () => {
-    stubApi('live')
-    render(<App />)
-
-    await screen.findByRole('option', { name: 'DNS' })
-    for (const name of ['Ping', 'DNS lookup', 'Port', 'HTTP', 'TLS', 'Traceroute']) {
-      expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true)
-    }
-    expect(screen.getByText('TODO: needs /api/checks')).toBeDefined()
-    expect(screen.queryByText('sample data')).toBeNull()
   })
 
   it('shows the chat panel inert, with an example in demo mode only', async () => {
@@ -188,22 +220,28 @@ describe('Console page', () => {
 })
 
 describe('checks helpers', () => {
-  it('parses ports', () => {
-    expect(parsePort('1')).toBe(1)
-    expect(parsePort(' 65535 ')).toBe(65535)
-    for (const bad of ['', '0', '65536', '-1', '1.5', '1e3', '123456']) {
-      expect(parsePort(bad)).toBeNull()
-    }
-  })
-
   it('formats the copy line', () => {
-    const base = { id: 1, kind: 'ping' as const, target: 'DNS', startedAt: '2026-12-06T00:00:00.000Z' }
+    const base = {
+      id: 1,
+      kind: 'dns' as const,
+      service: 'dns',
+      port: undefined,
+      target: 'DNS',
+      startedAt: '2026-12-06T00:00:00.000Z',
+    }
     expect(copyLine({ ...base, result: null })).toContain('running')
     expect(
       copyLine({
         ...base,
-        result: { kind: 'ping', target: 'DNS', outcome: 'pass', detail: 'ok', durationMs: 5 },
+        result: {
+          kind: 'dns',
+          service: 'dns',
+          port: null,
+          outcome: 'pass',
+          detail: 'ok',
+          durationMs: 5,
+        },
       }),
-    ).toBe('2026-12-06T00:00:00.000Z Ping DNS: pass (5 ms) ok')
+    ).toBe('2026-12-06T00:00:00.000Z DNS lookup DNS: pass (5 ms) ok')
   })
 })

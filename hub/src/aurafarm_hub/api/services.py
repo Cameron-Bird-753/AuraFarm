@@ -57,6 +57,7 @@ def _service_payload(
         "host": service.host,
         "category": service.category,
         "url": service.url,
+        "ports": list(service.ports),
         "entity": service.entity,
         "health": health_payload(health, redact),
     }

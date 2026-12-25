@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react'
 import { getJson } from '../api/client'
 import type { ServiceDetail, ServiceSummary, Topology } from '../api/types'
 import { useApi } from '../api/useApi'
-import { useDeclareSample } from '../app/SampleData'
 import { TodoBadge } from '../app/TodoBadge'
 import { runCheck, getRunbooks } from '../data'
 import type { CheckResult } from '../data/types'
@@ -19,12 +18,8 @@ type DetailState =
   | { state: 'ready'; detail: ServiceDetail }
 
 function Walk({ steps }: { steps: RunbookStep[] }) {
-  const mode = useHubMode()
-  const live = mode === 'live'
   const [marks, setMarks] = useState<Record<string, StepMark>>({})
-  const [results, setResults] = useState<Record<string, CheckResult | 'running' | null>>({})
-
-  useDeclareSample(mode === 'demo' && Object.values(results).some((value) => value !== null && value !== 'running'))
+  const [results, setResults] = useState<Record<string, CheckResult | 'running' | 'failed'>>({})
 
   const epoch = useRef(0)
   const current = currentIndex(steps, marks)
@@ -32,19 +27,19 @@ function Walk({ steps }: { steps: RunbookStep[] }) {
   const stopAt = failed === -1 ? -1 : failed
 
   function run(item: RunbookStep) {
-    if (item.check === null || item.target === null) {
+    if (item.check === null || item.service === null) {
       return
     }
     const startedEpoch = epoch.current
-    const settle = (value: CheckResult | null) => {
+    const settle = (value: CheckResult | 'failed') => {
       if (epoch.current === startedEpoch) {
         setResults((previous) => ({ ...previous, [item.id]: value }))
       }
     }
     setResults((previous) => ({ ...previous, [item.id]: 'running' }))
-    runCheck(mode, item.check, item.target)
+    runCheck(item.service, item.check)
       .then(({ data }) => settle(data))
-      .catch(() => settle(null))
+      .catch(() => settle('failed'))
   }
 
   function mark(item: RunbookStep, value: StepMark) {
@@ -70,7 +65,7 @@ function Walk({ steps }: { steps: RunbookStep[] }) {
                   {item.check !== null && (
                     <button
                       type="button"
-                      disabled={live || !reachable || result === 'running'}
+                      disabled={!reachable || result === 'running'}
                       onClick={() => run(item)}
                     >
                       Run
@@ -84,8 +79,16 @@ function Walk({ steps }: { steps: RunbookStep[] }) {
                   </button>
                 </div>
               )}
+              {!item.skipped && item.check === null && item.id !== 'client' && (
+                <p className="runbook-note">No automatic check: look by hand.</p>
+              )}
               {result === 'running' && <p className="runbook-note">Running…</p>}
-              {result !== undefined && result !== null && result !== 'running' && (
+              {result === 'failed' && (
+                <p className="runbook-note" role="alert">
+                  The check could not be run.
+                </p>
+              )}
+              {result !== undefined && result !== 'failed' && result !== 'running' && (
                 <p className="runbook-note">
                   {result.outcome}: {result.detail}
                 </p>
@@ -96,7 +99,7 @@ function Walk({ steps }: { steps: RunbookStep[] }) {
           )
         })}
       </ol>
-      {live && <TodoBadge needs="/api/checks" id="console-checks" />}
+      <TodoBadge needs="raw sockets or a subprocess" id="console-checks" />
       {current === steps.length && (
         <p className="runbook-note">Every step passed or was skipped: nothing found on this chain.</p>
       )}
@@ -192,7 +195,7 @@ function CantReachRunbook() {
       {detail.state === 'ready' && started !== null && (
         <Walk
           key={`${started}-${mode}`}
-          steps={buildSteps(detail.detail, topology.state === 'ready' ? topology.data : null)}
+          steps={buildSteps(detail.detail, topology.state === 'ready' ? topology.data : null, list)}
         />
       )}
     </div>

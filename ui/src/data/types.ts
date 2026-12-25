@@ -56,7 +56,10 @@ export type CheckOutcome = 'pass' | 'fail' | 'warn'
 
 export interface CheckResult {
   kind: CheckKind
-  target: string
+  /** Inventory service id. */
+  service: string
+  /** The port looked at; null for a DNS check. */
+  port: number | null
   outcome: CheckOutcome
   /** Short detail text. */
   detail: string

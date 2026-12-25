@@ -8,7 +8,6 @@ import {
   getRunbooks,
   getStatusTiles,
   getUsers,
-  runCheck,
 } from './index'
 import type { DataResult } from './types'
 import { useFeatureData } from './useFeatureData'
@@ -76,36 +75,6 @@ describe('sample content', () => {
     for (const line of (await getLogs('demo')).data) {
       expect(line.message).not.toMatch(/\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b(?<!9\.9\.9\.9)/)
     }
-  })
-})
-
-describe('runCheck', () => {
-  it('resolves in demo mode after 300 to 900 ms', async () => {
-    vi.useFakeTimers()
-    let done = false
-    const promise = runCheck('demo', 'ping', 'pve1').then((result) => {
-      done = true
-      return result
-    })
-    await vi.advanceTimersByTimeAsync(299)
-    expect(done).toBe(false)
-    await vi.advanceTimersByTimeAsync(601)
-    const result = await promise
-    expect(result.source).toBe('sample')
-    expect(['pass', 'warn', 'fail']).toContain(result.data?.outcome)
-    expect(result.data?.detail).not.toBe('')
-  })
-
-  it('gives the same answer for the same kind and target', async () => {
-    vi.useFakeTimers()
-    const first = runCheck('demo', 'http', 'dns')
-    const second = runCheck('demo', 'http', 'dns')
-    await vi.advanceTimersByTimeAsync(900)
-    expect((await first).data).toEqual((await second).data)
-  })
-
-  it('returns none in live mode without waiting', async () => {
-    expect(await runCheck('live', 'ping', 'pve1')).toEqual({ source: 'none', data: null })
   })
 })
 

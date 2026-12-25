@@ -7,7 +7,6 @@
 import { getJson, sendJson } from '../api/client'
 import type { AdapterInstance, HubResources } from '../api/types'
 
-import { sampleCheck, sampleCheckDelay } from '../sample/checks'
 import { SAMPLE_LOGS } from '../sample/logs'
 import {
   SAMPLE_CHAT,
@@ -69,20 +68,30 @@ export async function getResources(): Promise<DataResult<Resources>> {
 }
 
 /**
- * Run one diagnostic check. Will call `POST /api/checks`. In demo mode it
- * resolves after 300 to 900 ms with a result that is the same every time for
- * the same (kind, target).
+ * Run one diagnostic check with `POST /api/checks`. The target is an inventory
+ * service: the hub takes the address from the inventory.
  */
 export async function runCheck(
-  mode: HubMode,
+  service: string,
   kind: CheckKind,
-  target: string,
-): Promise<DataResult<CheckResult | null>> {
-  if (mode !== 'demo') {
-    return { source: 'none', data: null }
+  port?: number,
+): Promise<DataResult<CheckResult>> {
+  const body = await sendJson<Omit<CheckResult, 'durationMs'> & { duration_ms: number }>(
+    'POST',
+    '/api/checks',
+    { kind, service, ...(port === undefined ? {} : { port }) },
+  )
+  return {
+    source: 'hub',
+    data: {
+      kind: body.kind,
+      service: body.service,
+      port: body.port,
+      outcome: body.outcome,
+      detail: body.detail,
+      durationMs: body.duration_ms,
+    },
   }
-  await new Promise<void>((resolve) => setTimeout(resolve, sampleCheckDelay(kind, target)))
-  return { source: 'sample', data: sampleCheck(kind, target) }
 }
 
 /** Log lines, newest first. Will call `GET /api/logs` (roadmap Phase 3). */

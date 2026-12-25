@@ -1,19 +1,36 @@
 import { useRef, useState } from 'react'
 
-import { useDeclareSample } from '../app/SampleData'
+import type { ServiceSummary } from '../api/types'
+import { useApi } from '../api/useApi'
 import { TodoBadge } from '../app/TodoBadge'
-import { runCheck } from '../data'
+import { createCase, runCheck } from '../data'
 import type { CheckKind } from '../data/types'
 import { useHubMode } from '../data/useHubMode'
 import { ChatPanel } from './ChatPanel'
-import { CHECK_BUTTONS, checkLabel, copyLine, parsePort, type TimelineEntry } from './checks'
-import { useTargets, type Target } from './useTargets'
+import { CHECK_BUTTONS, checkLabel, copyLine, NOT_BUILT, type TimelineEntry } from './checks'
 import './console.css'
+
+/** Whether the inventory has what a check of `kind` needs for `service`. */
+function canRun(kind: CheckKind, service: ServiceSummary): boolean {
+  if (NOT_BUILT.includes(kind)) {
+    return false
+  }
+  if (kind === 'dns') {
+    return true
+  }
+  if (kind === 'port') {
+    return service.ports.length > 0
+  }
+  const url = service.url ?? ''
+  return service.ports.length > 0 || url.startsWith(kind === 'tls' ? 'https:' : 'http')
+}
+
+type SaveState = { state: 'idle' | 'saving' } | { state: 'saved'; id: number } | { state: 'error'; message: string }
 
 /**
  * The troubleshooting console: manual checks, a timeline of every check run,
- * and the chat panel (not built yet). Everything is read-only; the timeline is
- * kept in memory only.
+ * and the chat panel (not built yet). Checks run on the hub against inventory
+ * targets; the timeline is kept in memory until it is saved as a case.
  */
 export function ConsolePage() {
   const mode = useHubMode()
@@ -22,39 +39,48 @@ export function ConsolePage() {
 }
 
 function ConsoleBody() {
-  const mode = useHubMode()
-  const { targets, loading, error } = useTargets()
+  const services = useApi<ServiceSummary[]>('/api/services')
   const [selected, setSelected] = useState('')
-  const [portText, setPortText] = useState('443')
-  const [portError, setPortError] = useState<string | null>(null)
+  const [portText, setPortText] = useState('')
   const [entries, setEntries] = useState<TimelineEntry[]>([])
+  const [failure, setFailure] = useState<string | null>(null)
+  const [save, setSave] = useState<SaveState>({ state: 'idle' })
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set())
   const nextId = useRef(1)
-  const live = mode === 'live'
 
-  useDeclareSample(mode === 'demo' && entries.some((entry) => entry.result !== null))
+  const targets = services.state === 'ready' ? services.data : []
+  const target = targets.find((item) => item.id === selected) ?? targets[0]
+  const ports = target?.ports ?? []
+  const port = ports.find((item) => String(item) === portText) ?? ports[0]
+  const saveable =
+    target === undefined
+      ? []
+      : entries.filter((entry) => entry.service === target.id && entry.result !== null)
 
-  const target = targets.find((item) => item.value === selected) ?? targets[0]
-
-  function start(kind: CheckKind, name: string) {
+  function start(kind: CheckKind, service: string, name: string, chosen: number | undefined) {
     const id = nextId.current
     nextId.current += 1
     const entry: TimelineEntry = {
       id,
       kind,
+      service,
+      port: chosen,
       target: name,
       startedAt: new Date().toISOString(),
       result: null,
     }
+    setFailure(null)
+    setSave({ state: 'idle' })
     setEntries((current) => [entry, ...current])
-    runCheck(mode, kind, name)
+    runCheck(service, kind, chosen)
       .then(({ data }) => {
         setEntries((current) =>
           current.map((item) => (item.id === id ? { ...item, result: data } : item)),
         )
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         setEntries((current) => current.filter((item) => item.id !== id))
+        setFailure(error instanceof Error ? error.message : String(error))
       })
   }
 
@@ -62,17 +88,29 @@ function ConsoleBody() {
     if (target === undefined) {
       return
     }
-    if (kind === 'port') {
-      const port = parsePort(portText)
-      if (port === null) {
-        setPortError('Enter a port number from 1 to 65535.')
-        return
-      }
-      setPortError(null)
-      start(kind, `${target.label}:${port}`)
+    const chosen = kind === 'port' ? port : undefined
+    const name = chosen === undefined ? target.name : `${target.name}:${chosen}`
+    start(kind, target.id, name, chosen)
+  }
+
+  function saveAsCase() {
+    if (target === undefined) {
       return
     }
-    start(kind, target.label)
+    setSave({ state: 'saving' })
+    createCase({
+      title: `Console checks: ${target.name}`.slice(0, 200),
+      service: target.id,
+      // Oldest first, and no more than a case holds.
+      checks: saveable
+        .slice(0, 50)
+        .reverse()
+        .map((entry) => copyLine(entry).slice(0, 1000)),
+    })
+      .then((created) => setSave({ state: 'saved', id: created.id }))
+      .catch((error: unknown) =>
+        setSave({ state: 'error', message: error instanceof Error ? error.message : String(error) }),
+      )
   }
 
   function toggleDetails(id: number) {
@@ -91,72 +129,89 @@ function ConsoleBody() {
     navigator.clipboard?.writeText(copyLine(entry)).catch(() => undefined)
   }
 
-  const groups: Target['group'][] = ['Services', 'Hosts']
-
   return (
     <div className="console">
       <section className="console-col" aria-labelledby="console-checks-title">
         <h3 id="console-checks-title">Manual checks</h3>
-        {live && <TodoBadge needs="/api/checks" id="console-checks" />}
-        {error !== null && (
+        {services.state === 'error' && (
           <p className="console-note" role="alert">
-            Could not load targets: {error}
+            Could not load targets: {services.message}
           </p>
         )}
         <label htmlFor="console-target">Target</label>
         <select
           id="console-target"
-          value={target?.value ?? ''}
+          value={target?.id ?? ''}
           onChange={(event) => setSelected(event.target.value)}
           disabled={targets.length === 0}
         >
-          {targets.length === 0 && <option value="">{loading ? 'Loading…' : 'No targets'}</option>}
-          {groups.map((group) => (
-            <optgroup key={group} label={group}>
-              {targets
-                .filter((item) => item.group === group)
-                .map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {item.label}
-                  </option>
-                ))}
-            </optgroup>
+          {targets.length === 0 && (
+            <option value="">{services.state === 'loading' ? 'Loading…' : 'No targets'}</option>
+          )}
+          {targets.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
+            </option>
           ))}
         </select>
-        <label htmlFor="console-port">Port number (for the Port check)</label>
-        <input
+        <label htmlFor="console-port">Port (for the Port check)</label>
+        <select
           id="console-port"
-          type="text"
-          inputMode="numeric"
-          value={portText}
+          value={port ?? ''}
           onChange={(event) => setPortText(event.target.value)}
-          aria-invalid={portError !== null}
-          aria-describedby={portError !== null ? 'console-port-error' : undefined}
-        />
-        {portError !== null && (
-          <p id="console-port-error" className="console-note" role="alert">
-            {portError}
-          </p>
-        )}
+          disabled={ports.length === 0}
+        >
+          {ports.length === 0 && <option value="">No port in the inventory</option>}
+          {ports.map((item) => (
+            <option key={item} value={item}>
+              {item}
+            </option>
+          ))}
+        </select>
         <div className="console-buttons">
           {CHECK_BUTTONS.map((button) => (
             <button
               key={button.kind}
               type="button"
-              disabled={live || target === undefined}
+              disabled={target === undefined || !canRun(button.kind, target)}
               onClick={() => onCheck(button.kind)}
             >
               {button.label}
             </button>
           ))}
         </div>
+        <TodoBadge needs="raw sockets or a subprocess" id="console-checks" />
+        {failure !== null && (
+          <p className="console-note" role="alert">
+            Check not run: {failure}
+          </p>
+        )}
       </section>
 
       <section className="console-col" aria-labelledby="console-timeline-title">
         <h3 id="console-timeline-title">Timeline</h3>
-        <button type="button" disabled={entries.length === 0} onClick={() => setEntries([])}>
-          Clear
-        </button>
+        <div className="console-buttons">
+          <button type="button" disabled={entries.length === 0} onClick={() => setEntries([])}>
+            Clear
+          </button>
+          <button
+            type="button"
+            disabled={saveable.length === 0 || save.state === 'saving' || save.state === 'saved'}
+            onClick={saveAsCase}
+          >
+            Save as case
+          </button>
+        </div>
+        {save.state === 'saved' && (
+          <p className="console-note" role="status">
+            Saved as case {save.id}. <a href="#/cases">Open Cases</a>
+          </p>
+        )}
+        {save.state === 'error' && (
+          <p className="console-note" role="alert">
+            Could not save the case: {save.message}
+          </p>
+        )}
         {entries.length === 0 && <p className="console-note">No checks yet.</p>}
         <ol className="console-timeline">
           {entries.map((entry) => (
@@ -181,8 +236,8 @@ function ConsoleBody() {
               <div className="console-buttons">
                 <button
                   type="button"
-                  disabled={live || entry.result === null}
-                  onClick={() => start(entry.kind, entry.target)}
+                  disabled={entry.result === null}
+                  onClick={() => start(entry.kind, entry.service, entry.target, entry.port)}
                 >
                   Re-run
                 </button>

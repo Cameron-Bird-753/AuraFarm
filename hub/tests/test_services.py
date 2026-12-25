@@ -45,7 +45,16 @@ def test_list_services_is_sorted_with_health() -> None:
     services = response.json()
     assert [service["id"] for service in services] == DEMO_SERVICE_IDS
     for service in services:
-        assert set(service) == {"id", "name", "host", "category", "url", "entity", "health"}
+        assert set(service) == {
+            "id",
+            "name",
+            "host",
+            "category",
+            "url",
+            "ports",
+            "entity",
+            "health",
+        }
         assert set(service["health"]) == HEALTH_KEYS
 
 

@@ -32,8 +32,8 @@ export const TODOS: readonly Todo[] = [
   {
     id: 'console-checks',
     page: 'Console',
-    text: 'Manual checks: ping, DNS, port, HTTP, TLS, traceroute',
-    needs: '/api/checks',
+    text: 'Ping and traceroute checks',
+    needs: 'raw sockets or a subprocess',
     roadmap: 'Phase 2: UI (Manual mode)',
   },
   {

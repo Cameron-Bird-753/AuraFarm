@@ -15,6 +15,7 @@ function service(overrides: Partial<ServiceSummary> = {}): ServiceSummary {
     host: 'pve1',
     category: 'network',
     url: null,
+    ports: [53],
     entity: 'demo:pve1:vm/101',
     health: { status: 'up', reason: null, detail: null, checked_at: CHECKED_AT },
     ...overrides,

@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { ServiceDetail, Topology } from '../api/types'
+import type { ServiceDetail, ServiceSummary, Topology } from '../api/types'
 import { App } from '../app/App'
 import services from '../test/fixtures/services.json'
 import topology from '../test/fixtures/topology.json'
@@ -11,6 +11,8 @@ import { buildSteps, currentIndex } from './cantReach'
 function jsonResponse(body: unknown): Response {
   return { ok: true, status: 200, statusText: '', json: async () => body } as unknown as Response
 }
+
+const SERVICES = services as unknown as ServiceSummary[]
 
 const MEDIA_DETAIL = {
   ...services.find((service) => service.id === 'media'),
@@ -29,8 +31,12 @@ function stubApi(mode: 'demo' | 'live'): void {
   }
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: unknown) => {
+    vi.fn(async (input: unknown, init?: RequestInit) => {
       const path = String(input)
+      if (path === '/api/checks') {
+        const sent = JSON.parse(String(init?.body)) as { kind: string; service: string }
+        return jsonResponse({ ...sent, port: null, outcome: 'pass', detail: 'ok', duration_ms: 3 })
+      }
       if (path in answers) {
         return jsonResponse(answers[path])
       }
@@ -48,7 +54,7 @@ afterEach(() => {
 })
 
 describe('buildSteps', () => {
-  const steps = buildSteps(MEDIA_DETAIL, topology as Topology)
+  const steps = buildSteps(MEDIA_DETAIL, topology as Topology, SERVICES)
 
   it('has the nine steps in order', () => {
     expect(steps.map((step) => step.title)).toEqual([
@@ -140,22 +146,7 @@ describe('Runbooks page', () => {
     expect(pass()[3].disabled).toBe(false)
   })
 
-  it('runs a step with a check in demo mode', async () => {
-    const user = userEvent.setup()
-    stubApi('demo')
-    render(<App />)
-
-    await screen.findByRole('option', { name: 'Media server' })
-    await user.selectOptions(screen.getByLabelText('Service'), 'media')
-    await user.click(screen.getByRole('button', { name: 'Start' }))
-    await screen.findByText(/Host · pve2/)
-    await user.click(screen.getAllByRole('button', { name: 'Mark pass' })[0])
-    await user.click(screen.getAllByRole('button', { name: 'Run' })[0])
-    expect(screen.getByText('Running…')).toBeDefined()
-    expect(await screen.findByText(/^(pass|warn|fail): /, undefined, { timeout: 3000 })).toBeDefined()
-  })
-
-  it('disables Run in live mode but keeps the manual marks', async () => {
+  it('runs a step on an inventory service, in live mode too', async () => {
     const user = userEvent.setup()
     stubApi('live')
     render(<App />)
@@ -164,13 +155,23 @@ describe('Runbooks page', () => {
     await user.selectOptions(screen.getByLabelText('Service'), 'media')
     await user.click(screen.getByRole('button', { name: 'Start' }))
     await screen.findByText(/Host · pve2/)
-
-    for (const button of screen.getAllByRole('button', { name: 'Run' })) {
-      expect((button as HTMLButtonElement).disabled).toBe(true)
-    }
-    expect(screen.getByText('TODO: needs /api/checks')).toBeDefined()
     await user.click(screen.getAllByRole('button', { name: 'Mark pass' })[0])
-    expect(screen.getByText('Marked pass')).toBeDefined()
+    await user.click(screen.getAllByRole('button', { name: 'Run' })[0])
+    expect(await screen.findByText('pass: ok')).toBeDefined()
+    const calls = vi.mocked(fetch).mock.calls.filter((call) => call[0] === '/api/checks')
+    expect(calls.map((call) => JSON.parse(String(call[1]?.body)))).toEqual([
+      { kind: 'dns', service: 'dns' },
+    ])
+    expect(screen.getByText('TODO: needs raw sockets or a subprocess')).toBeDefined()
+  })
+
+  it('gives no Run button to a step without an inventory service', () => {
+    const steps = buildSteps(MEDIA_DETAIL, topology as Topology, SERVICES)
+    const byId = Object.fromEntries(steps.map((step) => [step.id, step]))
+    expect(byId.firewall.check).toBeNull()
+    expect(byId.dns).toMatchObject({ check: 'dns', service: 'dns' })
+    expect(byId.host).toMatchObject({ check: 'port', service: 'media' })
+    expect(byId.storage).toMatchObject({ check: 'port', service: 'media-share' })
   })
 
   it('drops the walk when another service is chosen', async () => {

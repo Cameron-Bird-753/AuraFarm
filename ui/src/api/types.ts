@@ -27,6 +27,8 @@ export interface ServiceSummary {
   host: string
   category: string
   url: string | null
+  /** Ports the inventory lists for the service. */
+  ports: number[]
   entity: string | null
   health: ServiceHealth | null
 }
