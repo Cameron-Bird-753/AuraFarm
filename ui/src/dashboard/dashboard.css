@@ -1,0 +1,178 @@
+.dash {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.dash-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dash-stat {
+  padding: var(--space-3);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--card-shadow);
+}
+
+.dash-stat[data-health='up'] .dash-stat-number {
+  color: var(--health-up);
+}
+
+.dash-stat[data-health='degraded'] .dash-stat-number {
+  color: var(--health-degraded);
+}
+
+.dash-stat[data-health='down'] .dash-stat-number {
+  color: var(--health-down);
+}
+
+.dash-stat-number {
+  display: block;
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+
+.dash-stat-label {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.dash-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.dash-switch {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+
+.dash button {
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.dash button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.dash button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.dash-empty {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.dash-group-title {
+  margin: 0 0 var(--space-2);
+  font-size: 1rem;
+}
+
+.dash-cards,
+.dash-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dash-panels {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+}
+
+.dash-panel {
+  padding: var(--space-4);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--card-shadow);
+}
+
+.dash-panel h3 {
+  margin: 0 0 var(--space-2);
+  font-size: 1rem;
+}
+
+.dash-row-title {
+  margin: var(--space-2) 0 0;
+  font-weight: 600;
+}
+
+.dash-row-meta {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.dash-health[data-health='ONLINE'],
+.dash-health[data-health='up'] {
+  color: var(--health-up);
+}
+
+.dash-health[data-health='DEGRADED'] {
+  color: var(--health-degraded);
+}
+
+.dash-health[data-health='FAULTED'],
+.dash-health[data-health='down'] {
+  color: var(--health-down);
+}
+
+.bar {
+  height: 0.5rem;
+  margin: var(--space-1) 0;
+  background: var(--bg);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  background: var(--accent);
+}
+
+.sparkline {
+  display: block;
+  color: var(--accent);
+}
+
+.pin-toggle {
+  padding: 0 0.4rem;
+  line-height: 1.4;
+}
+
+@media (min-width: 700px) {
+  .dash-cards,
+  .dash-panels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1100px) {
+  .dash-cards,
+  .dash-panels {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

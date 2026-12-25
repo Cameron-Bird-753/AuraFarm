@@ -8,7 +8,7 @@ extend-exclude = ["docs"]
 select = ["E", "F", "I", "B", "UP"]
 
 [tool.pytest.ini_options]
-pythonpath = ["hub/src", "sdk/src"]
-testpaths = ["hub/tests", "sdk/tests", "adapters"]
+pythonpath = ["hub/src", "sdk/src", "mocklab/src"]
+testpaths = ["hub/tests", "sdk/tests", "adapters", "mocklab/tests"]
 asyncio_mode = "auto"
 addopts = "-q --import-mode=importlib"

@@ -1,0 +1,23 @@
+# Live-mode instances that talk to mocklab on 127.0.0.1 (mocklab/README.md).
+# Run the hub from the repo root: ca_bundle is a relative path.
+- adapter: proxmox
+  instance: sample
+  config:
+    http:
+      base_url: http://127.0.0.1:8801
+      allow_http: true
+      timeout: 2
+- adapter: homeassistant
+  instance: sample
+  config:
+    http:
+      base_url: http://127.0.0.1:8802
+      allow_http: true
+      timeout: 2
+- adapter: frigate
+  instance: sample
+  config:
+    http:
+      base_url: https://127.0.0.1:8803
+      ca_bundle: mocklab/.tls/cert.pem
+      timeout: 2

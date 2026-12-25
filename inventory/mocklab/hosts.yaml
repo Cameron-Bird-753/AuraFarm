@@ -1,0 +1,22 @@
+# Hosts the mocklab fixtures describe. Entities are `<adapter>:sample:<native id>`.
+- id: pve-sample
+  name: pve-sample
+  kind: hypervisor
+  entity: proxmox:sample:node/pve-sample
+  addresses:
+    - ip: 10.20.0.11
+      vlan: lab
+- id: ha-sample
+  name: ha-sample
+  kind: automation
+  entity: homeassistant:sample:core
+  addresses:
+    - ip: 10.20.0.12
+      vlan: lab
+- id: nvr-sample
+  name: nvr-sample
+  kind: nvr
+  entity: frigate:sample:server
+  addresses:
+    - ip: 10.20.0.13
+      vlan: lab

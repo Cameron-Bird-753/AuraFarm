@@ -1,0 +1,49 @@
+# Services the mocklab fixtures describe.
+- id: dns
+  name: DNS
+  host: pve-sample
+  category: network
+  entity: proxmox:sample:lxc/101
+  ports:
+    - 53
+- id: web
+  name: Web
+  host: pve-sample
+  category: web
+  entity: proxmox:sample:vm/100
+  ports:
+    - 443
+  depends_on:
+    - dns
+- id: media
+  name: Media server
+  host: pve-sample
+  category: media
+  entity: proxmox:sample:vm/105
+  ports:
+    - 8096
+  depends_on:
+    - dns
+- id: home
+  name: Home automation
+  host: ha-sample
+  category: automation
+  entity: homeassistant:sample:light.kitchen
+  ports:
+    - 8123
+  depends_on:
+    - dns
+- id: frigate
+  name: Frigate NVR
+  host: nvr-sample
+  category: security
+  entity: frigate:sample:server
+  ports:
+    - 8971
+- id: front-door
+  name: Front door camera
+  host: nvr-sample
+  category: security
+  entity: frigate:sample:camera/front_door
+  depends_on:
+    - frigate

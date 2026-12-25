@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest'
+
+import { parseHash } from './useHashRoute'
+
+describe('parseHash', () => {
+  it.each(['', '#', '#/', '#/nope', '#/services/extra'])('maps %j to the Dashboard', (hash) => {
+    expect(parseHash(hash)).toEqual({ page: 'dashboard' })
+  })
+
+  it('maps #/services to Services without an open service', () => {
+    expect(parseHash('#/services')).toEqual({ page: 'services', serviceId: null })
+  })
+
+  it('maps #/service/<id> to Services with the decoded id', () => {
+    expect(parseHash('#/service/media%2Fshare')).toEqual({
+      page: 'services',
+      serviceId: 'media/share',
+    })
+  })
+
+  it.each([
+    'topology',
+    'discovery',
+    'console',
+    'runbooks',
+    'logs',
+    'cases',
+    'users',
+    'settings',
+    'status',
+  ])('maps #/%s to its page', (page) => {
+    expect(parseHash(`#/${page}`)).toEqual({ page })
+  })
+})

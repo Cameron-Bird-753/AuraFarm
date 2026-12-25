@@ -3,11 +3,35 @@ import { useEffect, useState } from 'react'
 /** Prefix of the URL hash that names the open service. */
 const SERVICE_HASH_PREFIX = '#/service/'
 
-/** The page the URL hash names. Unknown hashes show the Services page. */
+/** Pages that have a plain `#/<name>` hash and no parameters. */
+export type SimplePage =
+  | 'topology'
+  | 'discovery'
+  | 'console'
+  | 'runbooks'
+  | 'logs'
+  | 'cases'
+  | 'users'
+  | 'settings'
+  | 'status'
+
+/** The page the URL hash names. Unknown hashes show the Dashboard. */
 export type HashRoute =
+  | { page: 'dashboard' }
   | { page: 'services'; serviceId: string | null }
-  | { page: 'topology' }
-  | { page: 'discovery' }
+  | { page: SimplePage }
+
+const SIMPLE_PAGES: readonly SimplePage[] = [
+  'topology',
+  'discovery',
+  'console',
+  'runbooks',
+  'logs',
+  'cases',
+  'users',
+  'settings',
+  'status',
+]
 
 /**
  * The service id in a `#/service/<encoded id>` hash, or null when the hash is
@@ -29,17 +53,19 @@ export function serviceIdFromHash(hash: string): string | null {
 }
 
 /**
- * Parse a URL hash into a route. `#/topology` and `#/discovery` are their own
- * pages; `#/`, `#/service/<id>` and every unknown (or empty) hash are Services.
+ * Parse a URL hash into a route. `#/services` and `#/service/<id>` are the
+ * Services page; each name in SIMPLE_PAGES is its own page; `#/`, the empty
+ * hash and every unknown hash are the Dashboard.
  */
 export function parseHash(hash: string): HashRoute {
-  if (hash === '#/topology') {
-    return { page: 'topology' }
+  if (hash === '#/services' || hash.startsWith(SERVICE_HASH_PREFIX)) {
+    return { page: 'services', serviceId: serviceIdFromHash(hash) }
   }
-  if (hash === '#/discovery') {
-    return { page: 'discovery' }
+  const match = SIMPLE_PAGES.find((page) => hash === `#/${page}`)
+  if (match !== undefined) {
+    return { page: match }
   }
-  return { page: 'services', serviceId: serviceIdFromHash(hash) }
+  return { page: 'dashboard' }
 }
 
 /** The current hash route; re-renders on `hashchange`. */

@@ -248,7 +248,7 @@ describe('ServicesPage', () => {
     expect(await screen.findByText('No dependencies recorded')).toBeDefined()
   })
 
-  it('clears the URL hash when the panel closes', async () => {
+  it('sets the URL hash to #/services when the panel closes', async () => {
     const user = userEvent.setup()
     vi.stubGlobal(
       'fetch',
@@ -271,7 +271,7 @@ describe('ServicesPage', () => {
 
     await user.keyboard('{Escape}')
 
-    expect(window.location.hash).toBe('')
+    expect(window.location.hash).toBe('#/services')
   })
 
   it('opens the panel when the page loads with a service hash', async () => {

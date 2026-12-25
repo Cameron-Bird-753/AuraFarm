@@ -1,0 +1,6 @@
+# mocklab sample lab: one VLAN. The servers are fake (mocklab/README.md).
+- id: lab
+  name: Lab
+  vid: 10
+  subnets:
+    - 10.20.0.0/24
