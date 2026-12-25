@@ -4,19 +4,20 @@
 // returns source 'none' and empty data, so a page shows its empty state and
 // TodoBadge.
 
-import { getJson } from '../api/client'
+import { getJson, sendJson } from '../api/client'
 import type { AdapterInstance, HubResources } from '../api/types'
 
 import { sampleCheck, sampleCheckDelay } from '../sample/checks'
 import { SAMPLE_LOGS } from '../sample/logs'
 import {
-  SAMPLE_CASES,
   SAMPLE_CHAT,
   SAMPLE_RUNBOOKS,
   SAMPLE_STATUS_TILES,
   SAMPLE_USERS,
 } from '../sample/misc'
 import type {
+  CaseFields,
+  CaseQuery,
   CaseRecord,
   ChatMessage,
   CheckKind,
@@ -95,9 +96,26 @@ export async function getRunbooks(mode: HubMode): Promise<DataResult<Runbook[]>>
   return sample(mode, [...SAMPLE_RUNBOOKS], [])
 }
 
-/** Cases. Needs the cases store. */
-export async function getCases(mode: HubMode): Promise<DataResult<CaseRecord[]>> {
-  return sample(mode, [...SAMPLE_CASES], [])
+/** Cases, newest first, from `GET /api/cases`. */
+export async function getCases(query: CaseQuery): Promise<DataResult<CaseRecord[]>> {
+  const params = new URLSearchParams({ limit: '200' })
+  if (query.text.trim() !== '') {
+    params.set('q', query.text.trim())
+  }
+  if (query.status !== '') {
+    params.set('status', query.status)
+  }
+  return { source: 'hub', data: await getJson<CaseRecord[]>(`/api/cases?${params}`) }
+}
+
+/** Open a case with `POST /api/cases`. */
+export function createCase(fields: Partial<CaseFields>): Promise<CaseRecord> {
+  return sendJson<CaseRecord>('POST', '/api/cases', fields)
+}
+
+/** Change a case with `PATCH /api/cases/{id}`. */
+export function updateCase(id: number, changes: Partial<CaseFields>): Promise<CaseRecord> {
+  return sendJson<CaseRecord>('PATCH', `/api/cases/${id}`, changes)
 }
 
 /** Users with their role. Needs auth and RBAC. */

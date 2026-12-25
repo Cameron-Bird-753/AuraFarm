@@ -58,13 +58,6 @@ export const TODOS: readonly Todo[] = [
     roadmap: 'Phase 3: Log intelligence and monitoring',
   },
   {
-    id: 'cases-store',
-    page: 'Cases',
-    text: 'Case history: open, link checks, close',
-    needs: 'cases store',
-    roadmap: 'Case history',
-  },
-  {
     id: 'users-rbac',
     page: 'Users and roles',
     text: 'Sign-in, users, role changes',

@@ -34,7 +34,7 @@ def test_lifespan_opens_the_store_and_closes_it_afterwards(tmp_path: Path) -> No
         opened = app.state.store
         assert opened is not None
         assert opened.closed is False
-        assert opened.schema_version() == 1
+        assert opened.schema_version() == 2
         assert settings.db_path.exists()
         assert client.get("/api/health").status_code == 200
 

@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { SampleDataProvider, useShowsSampleData } from '../app/SampleData'
 import {
-  getCases,
   getChatExample,
   getLogs,
   getRunbooks,
@@ -22,7 +21,6 @@ afterEach(() => {
 const LOADERS: [string, (mode: 'demo' | 'live') => Promise<DataResult<unknown>>][] = [
   ['getLogs', getLogs],
   ['getRunbooks', getRunbooks],
-  ['getCases', getCases],
   ['getUsers', getUsers],
   ['getStatusTiles', getStatusTiles],
   ['getChatExample', getChatExample],
@@ -65,7 +63,6 @@ describe('sample content', () => {
 
   it('names only demo inventory hosts and services', async () => {
     for (const line of (await getLogs('demo')).data) expect(services).toContain(line.service)
-    for (const item of (await getCases('demo')).data) expect(services).toContain(item.service)
     for (const tile of (await getStatusTiles('demo')).data) expect(services).toContain(tile.serviceId)
   })
 
@@ -113,7 +110,7 @@ describe('runCheck', () => {
 })
 
 function Probe() {
-  const { result, error } = useFeatureData(getCases)
+  const { result, error } = useFeatureData(getUsers)
   const flagged = useShowsSampleData()
   return <p>{`${error !== null ? 'error' : result === null ? 'loading' : result.source}:${flagged ? 'flag' : 'noflag'}`}</p>
 }

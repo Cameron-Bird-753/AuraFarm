@@ -1,78 +1,307 @@
-import { useState } from 'react'
+import { useCallback, useState, type FormEvent } from 'react'
 
-import { TodoBadge } from '../app/TodoBadge'
-import { getCases } from '../data'
+import type { ServiceSummary } from '../api/types'
+import { useApi } from '../api/useApi'
+import { createCase, getCases, updateCase } from '../data'
+import type { CaseFields, CaseQuery, CaseRecord } from '../data/types'
 import { useFeatureData } from '../data/useFeatureData'
 import './cases.css'
 
-/** Case history: list and detail. Sample cases in demo mode; read-only. */
+const EMPTY: CaseFields = {
+  title: '',
+  service: '',
+  status: 'open',
+  symptoms: '',
+  root_cause: '',
+  resolution: '',
+  checks: [],
+}
+
+const TEXTS = [
+  { key: 'symptoms', label: 'Symptoms' },
+  { key: 'root_cause', label: 'Root cause' },
+  { key: 'resolution', label: 'Resolution' },
+] as const
+
+function formatTime(iso: string): string {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString()
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+/** The form for a new case (`existing` null) or an edit. */
+function CaseForm({
+  existing,
+  onSaved,
+  onCancel,
+}: {
+  existing: CaseRecord | null
+  onSaved: (saved: CaseRecord) => void
+  onCancel: () => void
+}) {
+  const services = useApi<ServiceSummary[]>('/api/services')
+  const list = services.state === 'ready' ? services.data : []
+  const [fields, setFields] = useState<CaseFields>(existing ?? EMPTY)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const service = fields.service !== '' ? fields.service : (list[0]?.id ?? '')
+
+  function set<K extends keyof CaseFields>(key: K, value: CaseFields[K]) {
+    setFields((current) => ({ ...current, [key]: value }))
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    // Only the editable fields: the hub refuses unknown ones such as `id`.
+    const body: CaseFields = {
+      title: fields.title,
+      service,
+      status: fields.status,
+      symptoms: fields.symptoms,
+      root_cause: fields.root_cause,
+      resolution: fields.resolution,
+      checks: fields.checks,
+    }
+    setBusy(true)
+    setError(null)
+    const request = existing === null ? createCase(body) : updateCase(existing.id, body)
+    request.then(onSaved).catch((failure: unknown) => {
+      setError(errorText(failure))
+      setBusy(false)
+    })
+  }
+
+  return (
+    <form className="cases-form" onSubmit={submit}>
+      <h3>{existing === null ? 'New case' : 'Edit case'}</h3>
+      <label htmlFor="case-title">Title</label>
+      <input
+        id="case-title"
+        type="text"
+        required
+        maxLength={200}
+        value={fields.title}
+        onChange={(event) => set('title', event.target.value)}
+      />
+      <label htmlFor="case-service">Service</label>
+      <select
+        id="case-service"
+        value={service}
+        onChange={(event) => set('service', event.target.value)}
+      >
+        {list.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.name}
+          </option>
+        ))}
+      </select>
+      <label htmlFor="case-status">Status</label>
+      <select
+        id="case-status"
+        value={fields.status}
+        onChange={(event) => set('status', event.target.value as CaseFields['status'])}
+      >
+        <option value="open">open</option>
+        <option value="resolved">resolved</option>
+      </select>
+      {TEXTS.map(({ key, label }) => (
+        <div key={key} className="cases-field">
+          <label htmlFor={`case-${key}`}>{label}</label>
+          <textarea
+            id={`case-${key}`}
+            rows={3}
+            maxLength={4000}
+            value={fields[key]}
+            onChange={(event) => set(key, event.target.value)}
+          />
+        </div>
+      ))}
+      {services.state === 'error' && (
+        <p role="alert">Could not load services: {services.message}</p>
+      )}
+      {error !== null && <p role="alert">Could not save the case: {error}</p>}
+      <div className="cases-toolbar">
+        <button type="submit" disabled={busy || service === ''}>
+          Save
+        </button>
+        <button type="button" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  )
+}
+
+/** One case, read-only, with Edit and Resolve or Reopen. */
+function CaseDetail({
+  item,
+  onEdit,
+  onSaved,
+}: {
+  item: CaseRecord
+  onEdit: () => void
+  onSaved: (saved: CaseRecord) => void
+}) {
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  function toggle() {
+    setBusy(true)
+    setError(null)
+    updateCase(item.id, { status: item.status === 'open' ? 'resolved' : 'open' })
+      .then(onSaved)
+      .catch((failure: unknown) => setError(errorText(failure)))
+      .finally(() => setBusy(false))
+  }
+
+  return (
+    <>
+      <h3>{item.title}</h3>
+      <dl>
+        <dt>Service</dt>
+        <dd>{item.service}</dd>
+        <dt>Status</dt>
+        <dd>{item.status}</dd>
+        <dt>Opened</dt>
+        <dd>{formatTime(item.opened_at)}</dd>
+        {item.resolved_at !== null && (
+          <>
+            <dt>Resolved</dt>
+            <dd>{formatTime(item.resolved_at)}</dd>
+          </>
+        )}
+        {TEXTS.map(({ key, label }) => (
+          <div key={key} className="cases-field">
+            <dt>{label}</dt>
+            <dd className="cases-text">{item[key] === '' ? 'None' : item[key]}</dd>
+          </div>
+        ))}
+        <dt>Linked checks</dt>
+        <dd>
+          {item.checks.length === 0 ? (
+            'None'
+          ) : (
+            <ul>
+              {item.checks.map((check, index) => (
+                <li key={index}>{check}</li>
+              ))}
+            </ul>
+          )}
+        </dd>
+      </dl>
+      {error !== null && <p role="alert">Could not save the case: {error}</p>}
+      <div className="cases-toolbar">
+        <button type="button" onClick={onEdit}>
+          Edit
+        </button>
+        <button type="button" disabled={busy} onClick={toggle}>
+          {item.status === 'open' ? 'Resolve' : 'Reopen'}
+        </button>
+      </div>
+    </>
+  )
+}
+
+type Panel =
+  | { kind: 'none' }
+  | { kind: 'new' }
+  | { kind: 'view'; item: CaseRecord }
+  | { kind: 'edit'; item: CaseRecord }
+
+/** Case history from `/api/cases`: search, open, edit and resolve. */
 export function CasesPage() {
-  const { result, error } = useFeatureData(getCases)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [query, setQuery] = useState<CaseQuery>({ text: '', status: '' })
+  const [panel, setPanel] = useState<Panel>({ kind: 'none' })
+  const load = useCallback(() => getCases(query), [query])
+  const { result, error } = useFeatureData(load)
   const cases = result?.data ?? []
-  const selected = cases.find((item) => item.id === selectedId) ?? null
+  const openId = panel.kind === 'view' || panel.kind === 'edit' ? panel.item.id : null
+  const filtered = query.text.trim() !== '' || query.status !== ''
+
+  function saved(item: CaseRecord) {
+    setPanel({ kind: 'view', item })
+    // A new query object makes a new loader, so the list is read again.
+    setQuery((current) => ({ ...current }))
+  }
 
   return (
     <div className="cases">
       <div className="cases-toolbar">
-        <button type="button" disabled>
+        <button type="button" onClick={() => setPanel({ kind: 'new' })}>
           New case
         </button>
-        <TodoBadge needs="cases store" id="cases-store" />
+        <label htmlFor="cases-search">Search</label>
+        <input
+          id="cases-search"
+          type="search"
+          maxLength={200}
+          value={query.text}
+          onChange={(event) => setQuery({ ...query, text: event.target.value })}
+        />
+        <label htmlFor="cases-status">Show</label>
+        <select
+          id="cases-status"
+          value={query.status}
+          onChange={(event) =>
+            setQuery({ ...query, status: event.target.value as CaseQuery['status'] })
+          }
+        >
+          <option value="">All</option>
+          <option value="open">open</option>
+          <option value="resolved">resolved</option>
+        </select>
       </div>
       {error !== null && <p role="alert">Could not load cases: {error}</p>}
       {result === null && error === null && <p className="cases-note">Loading cases…</p>}
-      {result !== null && cases.length === 0 && <p className="cases-note">No cases yet.</p>}
-      {cases.length > 0 && (
-        <div className="cases-layout">
-          <ul className="cases-list" aria-label="Cases">
-            {cases.map((item) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  className="cases-item"
-                  aria-pressed={item.id === selectedId}
-                  onClick={() => setSelectedId(item.id)}
-                >
-                  <span className="cases-title">{item.title}</span>
-                  <span className="cases-note">
-                    {item.service} · {item.status} · {item.opened}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <section className="cases-detail" aria-label="Case detail">
-            {selected === null ? (
-              <p className="cases-note">Select a case to see its details.</p>
-            ) : (
-              <>
-                <h3>{selected.title}</h3>
-                <dl>
-                  <dt>Service</dt>
-                  <dd>{selected.service}</dd>
-                  <dt>Opened</dt>
-                  <dd>{selected.opened}</dd>
-                  <dt>Status</dt>
-                  <dd>{selected.status}</dd>
-                  <dt>Linked checks</dt>
-                  <dd>
-                    {selected.checks.length === 0 ? (
-                      'None'
-                    ) : (
-                      <ul>
-                        {selected.checks.map((check) => (
-                          <li key={check}>{check}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </dd>
-                </dl>
-              </>
-            )}
-          </section>
-        </div>
+      {result !== null && cases.length === 0 && (
+        <p className="cases-note">{filtered ? 'No cases match.' : 'No cases yet.'}</p>
       )}
+      <div className="cases-layout">
+        <ul className="cases-list" aria-label="Cases">
+          {cases.map((item) => (
+            <li key={item.id}>
+              <button
+                type="button"
+                className="cases-item"
+                aria-pressed={item.id === openId}
+                onClick={() => setPanel({ kind: 'view', item })}
+              >
+                <span className="cases-title">{item.title}</span>
+                <span className="cases-note">
+                  {item.service} · {item.status} · {formatTime(item.opened_at)}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <section className="cases-detail" aria-label="Case detail">
+          {panel.kind === 'none' && (
+            <p className="cases-note">Select a case to see its details.</p>
+          )}
+          {panel.kind === 'new' && (
+            <CaseForm existing={null} onSaved={saved} onCancel={() => setPanel({ kind: 'none' })} />
+          )}
+          {panel.kind === 'edit' && (
+            <CaseForm
+              key={panel.item.id}
+              existing={panel.item}
+              onSaved={saved}
+              onCancel={() => setPanel({ kind: 'view', item: panel.item })}
+            />
+          )}
+          {panel.kind === 'view' && (
+            <CaseDetail
+              key={panel.item.id}
+              item={panel.item}
+              onEdit={() => setPanel({ kind: 'edit', item: panel.item })}
+              onSaved={saved}
+            />
+          )}
+        </section>
+      </div>
     </div>
   )
 }

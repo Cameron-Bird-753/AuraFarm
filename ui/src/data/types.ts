@@ -84,16 +84,30 @@ export interface Runbook {
   summary: string
 }
 
-export interface CaseRecord {
-  id: string
+/** The fields of a case the user edits (`POST` and `PATCH /api/cases`). */
+export interface CaseFields {
   title: string
   /** Inventory service id. */
   service: string
-  /** ISO timestamp. */
-  opened: string
   status: 'open' | 'resolved'
-  /** Short descriptions of the checks linked to the case. */
+  symptoms: string
+  root_cause: string
+  resolution: string
+  /** Lines describing the checks linked to the case. */
   checks: string[]
+}
+
+/** A case as the hub returns it. */
+export interface CaseRecord extends CaseFields {
+  id: number
+  /** ISO timestamp. */
+  opened_at: string
+  resolved_at: string | null
+}
+
+export interface CaseQuery {
+  text: string
+  status: '' | 'open' | 'resolved'
 }
 
 export interface UserRecord {

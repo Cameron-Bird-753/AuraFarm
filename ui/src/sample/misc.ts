@@ -1,4 +1,4 @@
-import type { CaseRecord, ChatMessage, Runbook, StatusTile, UserRecord } from '../data/types'
+import type { ChatMessage, Runbook, StatusTile, UserRecord } from '../data/types'
 
 /** Sample runbooks. The built-in "Can't reach a service" runbook is a constant, not listed here. */
 export const SAMPLE_RUNBOOKS: readonly Runbook[] = [
@@ -16,33 +16,6 @@ export const SAMPLE_RUNBOOKS: readonly Runbook[] = [
     id: 'slow-dns',
     title: 'DNS answers slowly',
     summary: 'Compare resolvers, check the upstream, look at the cache.',
-  },
-]
-
-export const SAMPLE_CASES: readonly CaseRecord[] = [
-  {
-    id: 'case-1',
-    title: 'Docs unreachable after reboot',
-    service: 'docs',
-    opened: '2026-12-04T18:20:00Z',
-    status: 'resolved',
-    checks: ['ping pve2: pass', 'http docs: fail (HTTP 502)', 'port docs:3000: pass'],
-  },
-  {
-    id: 'case-2',
-    title: 'Scratch pool shows DEGRADED',
-    service: 'storage',
-    opened: '2026-12-05T09:05:00Z',
-    status: 'open',
-    checks: ['ping truenas: pass', 'port storage:445: pass'],
-  },
-  {
-    id: 'case-3',
-    title: 'Kitchen light unavailable',
-    service: 'home',
-    opened: '2026-12-06T07:40:00Z',
-    status: 'open',
-    checks: ['http home: warn (HTTP 301 redirect)'],
   },
 ]
 

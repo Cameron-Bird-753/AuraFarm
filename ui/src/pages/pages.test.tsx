@@ -118,40 +118,6 @@ describe('Logs page', () => {
   })
 })
 
-describe('Cases page', () => {
-  it('lists sample cases and shows the detail of the selected one', async () => {
-    const user = userEvent.setup()
-    stubApi('demo')
-    go('#/cases')
-    render(<App />)
-
-    await user.click(await screen.findByRole('button', { name: /Docs unreachable after reboot/ }))
-    const detail = screen.getByRole('region', { name: 'Case detail' })
-    expect(within(detail).getByText('http docs: fail (HTTP 502)')).toBeDefined()
-    expect(within(detail).getByText('resolved')).toBeDefined()
-    expect(await screen.findByText('sample data')).toBeDefined()
-  })
-
-  it('has a disabled New case button with its TODO', async () => {
-    stubApi('demo')
-    go('#/cases')
-    render(<App />)
-
-    expect((screen.getByRole('button', { name: 'New case' }) as HTMLButtonElement).disabled).toBe(true)
-    expect(screen.getByText('TODO: needs cases store')).toBeDefined()
-  })
-
-  it('is empty in live mode', async () => {
-    stubApi('live')
-    go('#/cases')
-    render(<App />)
-
-    expect(await screen.findByText('No cases yet.')).toBeDefined()
-    expect(screen.queryByText(/Docs unreachable/)).toBeNull()
-    expect(screen.queryByText('sample data')).toBeNull()
-  })
-})
-
 describe('Users page', () => {
   it('renders the role matrix from the roadmap in both modes', async () => {
     for (const mode of ['demo', 'live'] as const) {
