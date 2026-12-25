@@ -5,19 +5,22 @@ from __future__ import annotations
 import pytest
 from aurafarm_hub.app import create_app
 from aurafarm_hub.config import Settings
+from fastapi import APIRouter
 from fastapi.testclient import TestClient
 
 LOCAL = "http://127.0.0.1:8470"
 
 
-def _client(host: str = "127.0.0.1", base_url: str = LOCAL) -> TestClient:
+def _client(host: str = "127.0.0.1", base_url: str = LOCAL, peer: str = "127.0.0.1") -> TestClient:
     app = create_app(Settings(host=host))
+    router = APIRouter()
 
-    @app.api_route("/api/probe", methods=["GET", "POST", "PATCH", "PUT", "DELETE"])
+    @router.api_route("/api/probe", methods=["GET", "POST", "PATCH", "PUT", "DELETE"])
     def probe() -> dict[str, bool]:
         return {"ok": True}
 
-    return TestClient(app, base_url=base_url)
+    app.include_router(router)
+    return TestClient(app, base_url=base_url, client=(peer, 50000))
 
 
 JSON = {"Content-Type": "application/json"}
@@ -83,3 +86,28 @@ def test_reads_are_not_guarded() -> None:
     client = _client(host="0.0.0.0", base_url="http://hub.lan")
 
     assert client.get("/api/probe", headers={"Origin": "http://evil.example"}).status_code == 200
+
+
+@pytest.mark.parametrize("peer", ["::1", "127.0.0.5", "::ffff:127.0.0.1"])
+def test_loopback_peers_pass(peer: str) -> None:
+    assert _client(peer=peer).post("/api/probe", headers=JSON, content="{}").is_success
+
+
+@pytest.mark.parametrize(
+    "peer", ["192.168.1.20", "::ffff:192.168.1.20", "2001:db8::1", "testclient"]
+)
+def test_refused_for_a_client_elsewhere_whatever_it_claims(peer: str) -> None:
+    response = _client(peer=peer).post("/api/probe", headers=JSON, content="{}")
+
+    assert response.status_code == 403
+
+
+@pytest.mark.parametrize("host", ["localhost", "::1"])
+def test_other_loopback_bind_addresses_allow_writes(host: str) -> None:
+    assert _client(host=host).post("/api/probe", headers=JSON, content="{}").is_success
+
+
+def test_a_content_type_with_a_charset_passes() -> None:
+    headers = {"Content-Type": "application/json; charset=utf-8"}
+
+    assert _client().post("/api/probe", headers=headers, content="{}").is_success

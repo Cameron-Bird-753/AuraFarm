@@ -10,7 +10,8 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     proxy: {
-      '/api': 'http://127.0.0.1:8470',
+      // xfwd: the hub sees the real client, so `--host` does not open writes to the network.
+      '/api': { target: 'http://127.0.0.1:8470', changeOrigin: true, xfwd: true },
     },
   },
   test: {

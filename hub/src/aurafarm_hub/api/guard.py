@@ -1,12 +1,13 @@
 """The guard every write passes while the hub has no login.
 
 See ``docs/decisions/local-writes.md``. It is an application-wide dependency, so
-a new route is covered without opting in.
+a new API route is covered without opting in (mounted sub-apps would not be).
 """
 
 from __future__ import annotations
 
 import re
+from ipaddress import IPv6Address, ip_address
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Request
@@ -36,6 +37,19 @@ def _loopback_origin(value: str) -> bool:
     return parts.scheme in {"http", "https"} and name in LOOPBACK_NAMES
 
 
+def _loopback_peer(request: Request) -> bool:
+    """Whether the connection itself comes from this machine, however it was started."""
+    if request.client is None:
+        return False
+    try:
+        address = ip_address(request.client.host)
+    except ValueError:
+        return False
+    if isinstance(address, IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    return address.is_loopback
+
+
 def write_guard(request: Request) -> None:
     """Refuse a write (403) unless it is local JSON from a local page."""
     if request.method in SAFE_METHODS:
@@ -44,6 +58,8 @@ def write_guard(request: Request) -> None:
     origin = request.headers.get("origin")
     if request.app.state.settings.host not in LOOPBACK_NAMES:
         reason = "writes need a hub bound to a loopback address"
+    elif not _loopback_peer(request):
+        reason = "writes need a client on this machine"
     elif not _loopback_host(request.headers.get("host", "")):
         reason = "writes need a loopback Host"
     elif content_type != "application/json":

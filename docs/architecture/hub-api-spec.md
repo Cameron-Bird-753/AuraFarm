@@ -33,7 +33,7 @@ Built from `metrics()` of every instance whose manifest declares `metrics`.
 - `cpu_history` holds up to 24 CPU samples (percent, oldest first), added by the health poller; kept in memory only.
 
 ## 3. Writes
-Every request that is not `GET`, `HEAD` or `OPTIONS` passes one guard (`docs/decisions/local-writes.md`), else 403: the hub is bound to a loopback address, `Host` is a loopback name, `Content-Type` is `application/json`, and `Origin`, when present, is a loopback origin.
+Every request that is not `GET`, `HEAD` or `OPTIONS` passes one guard (`docs/decisions/local-writes.md`), else 403: the hub is bound to a loopback address, the client is on this machine, `Host` is a loopback name, `Content-Type` is `application/json`, and `Origin`, when present, is a loopback origin.
 
 ## 4. Cases
 ```json
