@@ -25,8 +25,11 @@ interface Call {
   body: unknown
 }
 
-function stubApi(mode: 'demo' | 'live', options: { refuse?: boolean } = {}): Call[] {
-  let cases: CaseRecord[] = [STORED]
+function stubApi(
+  mode: 'demo' | 'live',
+  options: { refuse?: boolean; broken?: boolean; stored?: CaseRecord } = {},
+): Call[] {
+  let cases: CaseRecord[] = [options.stored ?? STORED]
   const calls: Call[] = []
   vi.stubGlobal(
     'fetch',
@@ -55,7 +58,7 @@ function stubApi(mode: 'demo' | 'live', options: { refuse?: boolean } = {}): Cal
         cases = cases.map((item) => ({ ...item, ...(body as Partial<CaseRecord>) }))
         return json(cases[0])
       }
-      if (path.startsWith('/api/cases?')) {
+      if (path.startsWith('/api/cases?') && !options.broken) {
         return json(path.includes('q=nothing') ? [] : cases)
       }
       throw new TypeError(`unexpected fetch: ${path}`)
@@ -117,7 +120,36 @@ describe('Cases page', () => {
     expect(edit.path).toBe('/api/cases/1')
     expect(Object.keys(edit.body as object)).not.toContain('id')
     expect(edit.body).toMatchObject({ root_cause: 'database' })
+    expect(edit.body).toEqual({ root_cause: 'database' })
     expect(resolve.body).toEqual({ status: 'resolved' })
+
+    await user.click(screen.getByRole('button', { name: 'Reopen' }))
+    expect(await screen.findByRole('button', { name: 'Resolve' })).toBeDefined()
+    expect(calls.filter((call) => call.method === 'PATCH')[2].body).toEqual({ status: 'open' })
+  })
+
+  it('edits a case whose service left the inventory without changing the service', async () => {
+    const user = userEvent.setup()
+    const calls = stubApi('live', { stored: { ...STORED, service: 'retired' } })
+    render(<App />)
+
+    await user.click(await screen.findByRole('button', { name: /Docs unreachable/ }))
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
+    await screen.findByRole('option', { name: 'retired (not in the inventory)' })
+    await user.type(screen.getByLabelText('Linked checks (one per line)'), '{enter}port: pass')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await screen.findByRole('button', { name: 'Edit' })
+    expect(calls.find((call) => call.method === 'PATCH')?.body).toEqual({
+      checks: ['http docs: fail', 'port: pass'],
+    })
+  })
+
+  it('says when the cases cannot be loaded', async () => {
+    stubApi('live', { broken: true })
+    render(<App />)
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not load cases')
   })
 
   it('searches and filters on the hub', async () => {

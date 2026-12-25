@@ -5,7 +5,9 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 from aurafarm_hub import __version__
 from aurafarm_hub.api import cases, discovery, health, instances, resources, services, topology
@@ -40,6 +42,26 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.poller = None
 
 
+def _printable(value: object) -> object:
+    if isinstance(value, str):
+        return value.encode("utf-8", "replace").decode("utf-8")
+    return value
+
+
+async def _invalid_request(request: Request, exc: Exception) -> JSONResponse:
+    """A 422 naming the bad fields, without echoing what was sent."""
+    assert isinstance(exc, RequestValidationError)
+    errors = [
+        {
+            "loc": [_printable(part) for part in error["loc"]],
+            "msg": error["msg"],
+            "type": error["type"],
+        }
+        for error in exc.errors()
+    ]
+    return JSONResponse({"detail": errors}, status_code=422)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the hub application, using ``settings`` or the environment."""
     app = FastAPI(
@@ -49,6 +71,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         dependencies=[Depends(write_guard)],
     )
     app.state.settings = settings if settings is not None else load_settings()
+    app.add_exception_handler(RequestValidationError, _invalid_request)
     app.state.store = None
     app.state.poller = None
     app.state.inventory = load_inventory(app.state.settings.inventory_dir)

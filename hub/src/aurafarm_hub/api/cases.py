@@ -9,17 +9,37 @@ from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from aurafarm_hub.store import Case, CaseStatus, Store
 
 router = APIRouter()
 
-Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
-ServiceId = Annotated[str, StringConstraints(max_length=200)]
-LongText = Annotated[str, StringConstraints(max_length=4000)]
+
+def _storable(value: str) -> str:
+    """Refuse lone surrogates: SQLite and JSON cannot encode them."""
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError("text is not valid Unicode") from None
+    return value
+
+
+_text = AfterValidator(_storable)
+Title = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200), _text
+]
+ServiceId = Annotated[str, StringConstraints(max_length=200), _text]
+LongText = Annotated[str, StringConstraints(max_length=4000), _text]
 CheckLines = Annotated[
-    list[Annotated[str, StringConstraints(max_length=1000)]], Field(max_length=50)
+    list[Annotated[str, StringConstraints(max_length=1000), _text]], Field(max_length=50)
 ]
 
 #: Largest id SQLite can hold.

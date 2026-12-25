@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import shutil
+import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from importlib.resources import files
 from pathlib import Path
 
@@ -120,10 +122,51 @@ def test_migrates_an_existing_version_one_database(tmp_path: Path) -> None:
     shutil.copy(str(migrations / "0001_initial.sql"), old / "0001_initial.sql")
     path = tmp_path / "hub.db"
     Store.open(path, migrations_dir=old).close()
+    with closing(sqlite3.connect(path)) as database, database:
+        database.execute(
+            "INSERT INTO health_latest VALUES ('demo:a', 'up', NULL, NULL, '2026-01-01T00:00:00')"
+        )
 
     store = Store.open(path)
     try:
         assert store.schema_version() == 2
         assert store.list_cases("", None, 10) == []
+        assert store.latest_health("demo:a") is not None
     finally:
         store.close()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        r'{"title":"\ud800","service":"docs"}',
+        r'{"title":"x","service":"docs","checks":["\udfff"]}',
+        r'{"title":"x","service":"docs","\ud800":1}',
+    ],
+)
+def test_lone_surrogates_are_refused(client: TestClient, body: str) -> None:
+    response = client.post("/api/cases", content=body, headers={"Content-Type": "application/json"})
+
+    assert response.status_code == 422
+
+
+def test_a_refusal_does_not_echo_the_input(client: TestClient) -> None:
+    body = {"title": "x", "service": "docs", "symptoms": "private-note" * 500}
+
+    response = client.post("/api/cases", json=body)
+
+    assert response.status_code == 422
+    assert "private-note" not in response.text
+
+
+def test_edits_and_queries_have_limits_too(client: TestClient) -> None:
+    case = _create(client, status="resolved", resolution="rebooted")
+    url = f"/api/cases/{case['id']}"
+
+    assert case["resolved_at"] is not None
+    assert client.patch(url, json={"resolution": "y" * 4001}).status_code == 422
+    assert client.patch(url, json={"checks": ["c"] * 51}).status_code == 422
+    for query in ("limit=0", "limit=201", "status=done", "q=" + "a" * 201):
+        assert client.get(f"/api/cases?{query}").status_code == 422
+    for query in ("q=docs", "q=rebooted"):
+        assert len(client.get(f"/api/cases?{query}").json()) == 1

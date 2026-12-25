@@ -32,6 +32,16 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+/** The fields of `next` that differ from `previous`. */
+function changed(previous: CaseRecord, next: CaseFields): Partial<CaseFields> {
+  return Object.fromEntries(
+    Object.entries(next).filter(
+      ([key, value]) =>
+        JSON.stringify(value) !== JSON.stringify(previous[key as keyof CaseFields]),
+    ),
+  )
+}
+
 /** The form for a new case (`existing` null) or an edit. */
 function CaseForm({
   existing,
@@ -45,6 +55,7 @@ function CaseForm({
   const services = useApi<ServiceSummary[]>('/api/services')
   const list = services.state === 'ready' ? services.data : []
   const [fields, setFields] = useState<CaseFields>(existing ?? EMPTY)
+  const [checksText, setChecksText] = useState((existing?.checks ?? []).join('\n'))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const service = fields.service !== '' ? fields.service : (list[0]?.id ?? '')
@@ -63,11 +74,17 @@ function CaseForm({
       symptoms: fields.symptoms,
       root_cause: fields.root_cause,
       resolution: fields.resolution,
-      checks: fields.checks,
+      checks: checksText.split('\n').filter((line) => line.trim() !== ''),
+    }
+    if (body.checks.length > 50 || body.checks.some((line) => line.length > 1000)) {
+      setError('at most 50 check lines of 1000 characters each')
+      return
     }
     setBusy(true)
     setError(null)
-    const request = existing === null ? createCase(body) : updateCase(existing.id, body)
+    // An edit sends only what changed, so it cannot undo a change made elsewhere.
+    const request =
+      existing === null ? createCase(body) : updateCase(existing.id, changed(existing, body))
     request.then(onSaved).catch((failure: unknown) => {
       setError(errorText(failure))
       setBusy(false)
@@ -92,6 +109,11 @@ function CaseForm({
         value={service}
         onChange={(event) => set('service', event.target.value)}
       >
+        {services.state === 'ready' &&
+          service !== '' &&
+          !list.some((item) => item.id === service) && (
+            <option value={service}>{service} (not in the inventory)</option>
+          )}
         {list.map((item) => (
           <option key={item.id} value={item.id}>
             {item.name}
@@ -119,6 +141,13 @@ function CaseForm({
           />
         </div>
       ))}
+      <label htmlFor="case-checks">Linked checks (one per line)</label>
+      <textarea
+        id="case-checks"
+        rows={4}
+        value={checksText}
+        onChange={(event) => setChecksText(event.target.value)}
+      />
       {services.state === 'error' && (
         <p role="alert">Could not load services: {services.message}</p>
       )}
@@ -127,7 +156,7 @@ function CaseForm({
         <button type="submit" disabled={busy || service === ''}>
           Save
         </button>
-        <button type="button" onClick={onCancel}>
+        <button type="button" disabled={busy} onClick={onCancel}>
           Cancel
         </button>
       </div>
@@ -194,7 +223,7 @@ function CaseDetail({
       </dl>
       {error !== null && <p role="alert">Could not save the case: {error}</p>}
       <div className="cases-toolbar">
-        <button type="button" onClick={onEdit}>
+        <button type="button" disabled={busy} onClick={onEdit}>
           Edit
         </button>
         <button type="button" disabled={busy} onClick={toggle}>
@@ -221,8 +250,12 @@ export function CasesPage() {
   const openId = panel.kind === 'view' || panel.kind === 'edit' ? panel.item.id : null
   const filtered = query.text.trim() !== '' || query.status !== ''
 
-  function saved(item: CaseRecord) {
-    setPanel({ kind: 'view', item })
+  /** Show the saved case, unless the user has moved on to another one meanwhile. */
+  function saved(item: CaseRecord, from: number | null) {
+    setPanel((current) => {
+      const showing = current.kind === 'view' || current.kind === 'edit' ? current.item.id : null
+      return showing === from ? { kind: 'view', item } : current
+    })
     // A new query object makes a new loader, so the list is read again.
     setQuery((current) => ({ ...current }))
   }
@@ -259,6 +292,9 @@ export function CasesPage() {
       {result !== null && cases.length === 0 && (
         <p className="cases-note">{filtered ? 'No cases match.' : 'No cases yet.'}</p>
       )}
+      {cases.length === 200 && (
+        <p className="cases-note">Showing the newest 200 cases; search to find older ones.</p>
+      )}
       <div className="cases-layout">
         <ul className="cases-list" aria-label="Cases">
           {cases.map((item) => (
@@ -282,13 +318,13 @@ export function CasesPage() {
             <p className="cases-note">Select a case to see its details.</p>
           )}
           {panel.kind === 'new' && (
-            <CaseForm existing={null} onSaved={saved} onCancel={() => setPanel({ kind: 'none' })} />
+            <CaseForm existing={null} onSaved={(item) => saved(item, null)} onCancel={() => setPanel({ kind: 'none' })} />
           )}
           {panel.kind === 'edit' && (
             <CaseForm
               key={panel.item.id}
               existing={panel.item}
-              onSaved={saved}
+              onSaved={(item) => saved(item, panel.item.id)}
               onCancel={() => setPanel({ kind: 'view', item: panel.item })}
             />
           )}
@@ -297,7 +333,7 @@ export function CasesPage() {
               key={panel.item.id}
               item={panel.item}
               onEdit={() => setPanel({ kind: 'edit', item: panel.item })}
-              onSaved={saved}
+              onSaved={(item) => saved(item, panel.item.id)}
             />
           )}
         </section>
