@@ -6,6 +6,7 @@ See ``docs/architecture/hub-api-spec.md`` section 2.
 from __future__ import annotations
 
 import asyncio
+import math
 from typing import Any
 
 from aurafarm_sdk.ids import parse_id
@@ -27,7 +28,8 @@ _STORAGE_PAIRS = (("disk_used", "disk_total"), ("storage_used", "storage_total")
 def _bytes(metric: Metric | None) -> int | None:
     if metric is None or metric.unit not in _UNITS:
         return None
-    return int(metric.value * _UNITS[metric.unit])
+    size = metric.value * _UNITS[metric.unit]
+    return int(size) if math.isfinite(size) else None
 
 
 def _by_entity(metrics: list[Metric]) -> dict[str, dict[str, Metric]]:
@@ -48,6 +50,8 @@ def _host_row(
     _, _, native = parse_id(entity_id)
     cpu = values.get("cpu_usage")
     if not native.startswith("node/") or cpu is None or cpu.unit != "ratio":
+        return None
+    if not math.isfinite(cpu.value * 100):
         return None
     host = next((item for item in inventory.hosts if item.entity == entity_id), None)
     node = registry.redact(native.removeprefix("node/"))

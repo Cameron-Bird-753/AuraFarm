@@ -32,6 +32,7 @@ Order: c1, c2, c6, c3, c4, c5 (mocklab before the big pages). If time runs short
 
 ## 2. Sample data layer (task c2-sample-data)
 - `ui/src/sample/` holds typed sample data for features the hub does not serve: resource metrics per host (CPU %, RAM used/total, storage pools with used/total and health, WAN status and throughput), check results, log lines, runbooks, cases, users and roles, public status tiles. Names use the demo inventory (hosts and services in `inventory/demo/`), so they line up with real demo data. Never real hostnames or IPs from the owner's lab.
+- Features with a hub endpoint (`docs/architecture/hub-api-spec.md`) call it in both modes and return `source: 'hub'`; the sample rules below apply to the rest.
 - `ui/src/data/` is the only place pages get data from. One function per feature (`getResources`, `runCheck`, `getLogs`, `getRunbooks`, `getCases`, `getUsers`, `getStatusTiles`), each returning `{ source: 'hub' | 'sample' | 'none', data }`.
   - In demo mode they return sample data with `source: 'sample'`.
   - In live mode they return `source: 'none'` and empty data; the page shows an empty state with its TodoBadge. Sample data is never shown in live mode (test this for each function).
@@ -43,7 +44,7 @@ Order: c1, c2, c6, c3, c4, c5 (mocklab before the big pages). If time runs short
 ## 3. Dashboard (task c3-dashboard)
 - Summary row: counts of services up / degraded / down / unknown (real, from `/api/services`), discovery new and missing counts (real, `/api/discovery`), hub mode.
 - Service cards grouped by a switch: Host | VLAN | Category (default Host). Host and category from `ServiceSummary`; VLAN from `/api/topology`: `in_vlan` edges go from `host:<id>` to `vlan:<id>`; a service appears under every VLAN its host is in; no VLAN = "No VLAN". Cards reuse `ServiceCard` and open `#/service/<id>`; give `ServiceCard` an optional slot for the pin toggle. Pinned services (stored in `localStorage` key `aurafarm.pins`, ids only; tests clear `localStorage` in `afterEach`) show first in a "Pinned" group.
-- Resource panels (sample in demo, TodoBadge `needs /api/resources`): per Proxmox host CPU and RAM bars plus a 24-point SVG sparkline; storage pools with capacity bar and health; WAN status and in/out throughput. Each panel has its TodoBadge.
+- Resource panels (from `/api/resources`; WAN keeps a TodoBadge): per Proxmox host CPU and RAM bars plus a 24-point SVG sparkline; storage pools with capacity bar and health; WAN status and in/out throughput. Each panel has its TodoBadge.
 - Layout: CSS grid, responsive (1 / 2 / 3 columns). No drag-and-drop; a disabled "Edit layout" button with TodoBadge `needs: server-side layouts`.
 
 ## 4. Troubleshooting console and runbooks (task c4-console)

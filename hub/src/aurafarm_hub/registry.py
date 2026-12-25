@@ -14,6 +14,7 @@ call is bounded by a hub-side timeout. See
 from __future__ import annotations
 
 import asyncio
+import math
 import re
 from collections import deque
 from collections.abc import Mapping
@@ -26,7 +27,7 @@ from typing import Any
 import yaml
 from aurafarm_sdk.adapter import Adapter
 from aurafarm_sdk.http import AdapterHttpError
-from aurafarm_sdk.ids import SLUG_PATTERN
+from aurafarm_sdk.ids import SLUG_PATTERN, parse_id
 from aurafarm_sdk.loader import load_adapter
 from aurafarm_sdk.manifest import Capability, Manifest
 from aurafarm_sdk.models import Entity, ErrorCode, Health, HealthStatus, Metric
@@ -275,9 +276,15 @@ class Registry:
         return cached[1]
 
     async def sample_metrics(self, key: str) -> None:
-        """Take a fresh reading and add each CPU value to its history (the poller)."""
+        """Take a fresh reading and add each host's CPU value to its history (the poller)."""
         for metric in await self.metrics(key, refresh=True):
-            if metric.name == "cpu_usage" and metric.unit == "ratio" and metric.entity_id:
+            if (
+                metric.name == "cpu_usage"
+                and metric.unit == "ratio"
+                and metric.entity_id
+                and parse_id(metric.entity_id)[2].startswith("node/")
+                and math.isfinite(metric.value * 100)
+            ):
                 history = self._cpu_history.setdefault(metric.entity_id, deque(maxlen=CPU_HISTORY))
                 history.append(round(metric.value * 100, 1))
 

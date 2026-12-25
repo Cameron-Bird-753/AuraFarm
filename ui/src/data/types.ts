@@ -16,6 +16,8 @@ export interface HostResources {
   /** Inventory host id, or the node name when the inventory has no such host. */
   id: string
   name: string
+  /** Adapter instance that reported the host. */
+  instance: string
   cpuPct: number
   ramUsedBytes: number | null
   ramTotalBytes: number | null

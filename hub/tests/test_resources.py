@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
 from aurafarm_hub.app import create_app
 from aurafarm_hub.config import load_settings
-from aurafarm_hub.registry import CPU_HISTORY, Registry
+from aurafarm_hub.registry import CPU_HISTORY, METRICS_MAX_AGE, MetricsError, Registry
 from aurafarm_sdk.http import AdapterHttpError
 from aurafarm_sdk.models import ErrorCode, Metric
 from fastapi.testclient import TestClient
@@ -54,6 +55,11 @@ def test_one_failing_or_slow_instance_does_not_fail_the_answer() -> None:
     registry._adapters["demo:pve1"] = _Adapter(AdapterHttpError(ErrorCode.AUTH_FAILED, "secretive"))
     registry._adapters["demo:pve2"] = _Adapter("hang")
     registry._adapters["demo:truenas"] = _Adapter(RuntimeError("password=hunter2"))
+    registry._adapters["demo:opnsense"] = _Adapter(
+        [
+            Metric(name="cpu_usage", value=0.1, unit="ratio", entity_id="demo:opnsense:node/ok"),
+        ]
+    )
 
     response = TestClient(app).get("/api/resources")
 
@@ -63,6 +69,7 @@ def test_one_failing_or_slow_instance_does_not_fail_the_answer() -> None:
         {"instance": "demo:pve2", "reason": "timeout"},
         {"instance": "demo:truenas", "reason": "unreachable"},
     ]
+    assert [host["id"] for host in response.json()["hosts"]] == ["ok"]
     assert "hunter2" not in response.text
     assert "secretive" not in response.text
 
@@ -101,3 +108,60 @@ async def test_metrics_are_cached_and_history_is_bounded() -> None:
         await registry.sample_metrics("demo:pve1")
 
     assert registry.cpu_history(entity) == [25.0] * CPU_HISTORY
+
+
+def test_non_finite_and_unknown_unit_values_are_skipped() -> None:
+    app = create_app(load_settings(env={"AURAFARM_POLL_SECONDS": "0"}))
+    registry: Registry = app.state.registry
+    node = "demo:pve1:node/pve1"
+    mount = "demo:pve1:storage/media"
+    other = "demo:pve1:storage/odd"
+    registry._adapters["demo:pve1"] = _Adapter(
+        [
+            Metric(name="cpu_usage", value=float("nan"), unit="ratio", entity_id=node),
+            Metric(name="storage_used", value=1, unit="MiB", entity_id=mount),
+            Metric(name="storage_total", value=2, unit="MiB", entity_id=mount),
+            Metric(name="disk_used", value=float("inf"), unit="bytes", entity_id=other),
+            Metric(name="disk_total", value=2, unit="bytes", entity_id=other),
+            Metric(name="memory_used", value=1, unit="parsecs", entity_id=other),
+        ]
+    )
+
+    response = TestClient(app).get("/api/resources")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [host["id"] for host in body["hosts"]] == ["pve2"]
+    rows = {row["id"]: row for row in body["storage"]}
+    assert rows[mount]["total_bytes"] == 2 * 1024**2
+    assert other not in rows
+
+
+async def test_a_failure_is_cached_until_it_expires(monkeypatch) -> None:
+    registry = create_app(load_settings(env={})).state.registry
+    adapter = _Adapter(RuntimeError("down"))
+    registry._adapters["demo:pve1"] = adapter
+    now = [100.0]
+    monkeypatch.setattr("aurafarm_hub.registry.monotonic", lambda: now[0])
+
+    for _ in range(2):
+        with pytest.raises(MetricsError):
+            await registry.metrics("demo:pve1")
+    assert adapter.calls == 1
+
+    now[0] += METRICS_MAX_AGE
+    with pytest.raises(MetricsError):
+        await registry.metrics("demo:pve1")
+    assert adapter.calls == 2
+
+
+async def test_guests_get_no_cpu_history() -> None:
+    registry = create_app(load_settings(env={})).state.registry
+    guest = "demo:pve1:vm/101"
+    registry._adapters["demo:pve1"] = _Adapter(
+        [Metric(name="cpu_usage", value=0.2, unit="ratio", entity_id=guest)]
+    )
+
+    await registry.sample_metrics("demo:pve1")
+
+    assert registry.cpu_history(guest) == []

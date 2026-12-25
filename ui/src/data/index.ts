@@ -48,6 +48,7 @@ export async function getResources(): Promise<DataResult<Resources>> {
       hosts: body.hosts.map((host) => ({
         id: host.id,
         name: host.name,
+        instance: host.instance,
         cpuPct: host.cpu_pct,
         ramUsedBytes: host.memory_used_bytes,
         ramTotalBytes: host.memory_total_bytes,

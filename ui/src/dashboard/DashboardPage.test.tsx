@@ -168,12 +168,40 @@ describe('Dashboard resource panels', () => {
     }
   })
 
+  it('tells same-named hosts of two instances apart and hides unknown RAM', async () => {
+    const host = {
+      id: 'pve',
+      name: 'pve',
+      cpu_pct: 1,
+      memory_used_bytes: null,
+      memory_total_bytes: null,
+      cpu_history: [],
+    }
+    const hosts = [
+      { ...host, instance: 'proxmox:a' },
+      { ...host, instance: 'proxmox:b' },
+    ]
+    stubApi('live', { '/api/resources': { ...resources, hosts } })
+    render(<App />)
+
+    expect(await screen.findByText('pve (proxmox:a)')).toBeDefined()
+    expect(screen.getByText('pve (proxmox:b)')).toBeDefined()
+    expect(screen.queryByText(/^RAM /)).toBeNull()
+  })
+
+  it('says when the resources cannot be loaded', async () => {
+    stubApi('live')
+    render(<App />)
+
+    expect(await screen.findAllByText(/^Could not load resources:/)).toHaveLength(2)
+  })
+
   it('says when there is no data', async () => {
     stubApi('live', { '/api/resources': { hosts: [], storage: [], wan: null, errors: [] } })
     render(<App />)
 
     await screen.findByRole('heading', { name: 'pve1' })
-    expect(await screen.findAllByText('No data yet.')).toHaveLength(3)
+    await vi.waitFor(() => expect(screen.getAllByText('No data yet.')).toHaveLength(3))
   })
 })
 

@@ -43,8 +43,12 @@ export function ResourcePanels() {
         {hostsNote !== null && <p className="dash-empty">{hostsNote}</p>}
         <ul className="dash-list">
           {resources?.hosts.map((host) => (
-            <li key={`${host.id}:${host.name}`}>
-              <p className="dash-row-title">{host.name}</p>
+            <li key={`${host.instance}:${host.id}`}>
+              <p className="dash-row-title">
+                {host.name}
+                {resources.hosts.filter((other) => other.name === host.name).length > 1 &&
+                  ` (${host.instance})`}
+              </p>
               <p className="dash-row-meta">CPU {host.cpuPct}%</p>
               <Bar value={host.cpuPct} max={100} label={`${host.name} CPU`} />
               {host.ramUsedBytes !== null && host.ramTotalBytes !== null && (

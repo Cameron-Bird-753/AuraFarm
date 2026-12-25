@@ -98,9 +98,11 @@ class ProxmoxAdapter:
 
     async def _resources(self) -> list[Any]:
         """Return the ``data`` list of one ``GET /api2/json/cluster/resources``."""
-        async with make_client(
-            self._http, headers=self.auth_headers(), transport=self._transport
-        ) as client:
+        try:
+            headers = self.auth_headers()
+        except ValueError:
+            raise AdapterHttpError(ErrorCode.AUTH_FAILED, _TOKEN_FORM) from None
+        async with make_client(self._http, headers=headers, transport=self._transport) as client:
             return _data(await get_json(client, "/api2/json/cluster/resources"), list)
 
     async def discover(self) -> list[Entity]:

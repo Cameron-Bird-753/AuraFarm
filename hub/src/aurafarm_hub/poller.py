@@ -55,10 +55,17 @@ class Poller:
             for key in list(self._registry.instances):
                 try:
                     await self._registry.health(key, refresh=True)
-                    await self._registry.sample_metrics(key)
                 except Exception as exc:  # one broken instance must not stop the loop
                     logger.warning(
                         "health poll failed for %s: %s",
+                        key,
+                        self._registry.redact(str(exc)),
+                    )
+                try:
+                    await self._registry.sample_metrics(key)
+                except Exception as exc:
+                    logger.warning(
+                        "metrics poll failed for %s: %s",
                         key,
                         self._registry.redact(str(exc)),
                     )

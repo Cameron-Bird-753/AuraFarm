@@ -64,7 +64,7 @@ function Summary({
 
 /**
  * The dashboard: a summary row, service cards grouped by host, VLAN or
- * category with pins first, and the resource panels (sample data in demo mode).
+ * category with pins first, and the resource panels.
  */
 export function DashboardPage() {
   const services = useApi<ServiceSummary[]>('/api/services')

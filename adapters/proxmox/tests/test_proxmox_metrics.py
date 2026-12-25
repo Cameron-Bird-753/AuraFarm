@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import httpx
+import pytest
 from aurafarm_sdk.fixtures import ReplayTransport
+from aurafarm_sdk.http import AdapterHttpError
+from aurafarm_sdk.models import ErrorCode
 
 P = "proxmox:sample:"
 
@@ -58,3 +61,13 @@ async def test_missing_bool_and_string_values_are_skipped(make_adapter) -> None:
     metrics = await make_adapter(resources(items)).metrics()
 
     assert [(m.entity_id, m.name, m.value) for m in metrics] == [(P + "vm/2", "cpu_usage", 0.5)]
+
+
+async def test_a_malformed_token_is_auth_failed(make_adapter, make_secrets, sample_dir) -> None:
+    adapter = make_adapter(ReplayTransport(sample_dir), secrets=make_secrets("nonsense"))
+
+    with pytest.raises(AdapterHttpError) as error:
+        await adapter.metrics()
+
+    assert error.value.code is ErrorCode.AUTH_FAILED
+    assert "nonsense" not in str(error.value)
