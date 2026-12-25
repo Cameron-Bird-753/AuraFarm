@@ -25,7 +25,7 @@ function canRun(kind: CheckKind, service: ServiceSummary): boolean {
   return service.ports.length > 0 || url.startsWith(kind === 'tls' ? 'https:' : 'http')
 }
 
-type SaveState = { state: 'idle' | 'saving' } | { state: 'saved'; id: number } | { state: 'error'; message: string }
+type SaveState = { state: 'idle' | 'saving' } | { state: 'saved'; id: number; service: string } | { state: 'error'; message: string }
 
 /**
  * The troubleshooting console: manual checks, a timeline of every check run,
@@ -45,6 +45,7 @@ function ConsoleBody() {
   const [entries, setEntries] = useState<TimelineEntry[]>([])
   const [failure, setFailure] = useState<string | null>(null)
   const [save, setSave] = useState<SaveState>({ state: 'idle' })
+  const [savedEntries, setSavedEntries] = useState<ReadonlySet<number>>(new Set())
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set())
   const nextId = useRef(1)
 
@@ -70,7 +71,6 @@ function ConsoleBody() {
       result: null,
     }
     setFailure(null)
-    setSave({ state: 'idle' })
     setEntries((current) => [entry, ...current])
     runCheck(service, kind, chosen)
       .then(({ data }) => {
@@ -98,6 +98,8 @@ function ConsoleBody() {
       return
     }
     setSave({ state: 'saving' })
+    const service = target.id
+    const ids = saveable.map((entry) => entry.id)
     createCase({
       title: `Console checks: ${target.name}`.slice(0, 200),
       service: target.id,
@@ -107,7 +109,10 @@ function ConsoleBody() {
         .reverse()
         .map((entry) => copyLine(entry).slice(0, 1000)),
     })
-      .then((created) => setSave({ state: 'saved', id: created.id }))
+      .then((created) => {
+        setSavedEntries((current) => new Set([...current, ...ids]))
+        setSave({ state: 'saved', id: created.id, service })
+      })
       .catch((error: unknown) =>
         setSave({ state: 'error', message: error instanceof Error ? error.message : String(error) }),
       )
@@ -196,13 +201,15 @@ function ConsoleBody() {
           </button>
           <button
             type="button"
-            disabled={saveable.length === 0 || save.state === 'saving' || save.state === 'saved'}
+            disabled={
+              save.state === 'saving' || saveable.every((entry) => savedEntries.has(entry.id))
+            }
             onClick={saveAsCase}
           >
             Save as case
           </button>
         </div>
-        {save.state === 'saved' && (
+        {save.state === 'saved' && save.service === target?.id && (
           <p className="console-note" role="status">
             Saved as case {save.id}. <a href="#/cases">Open Cases</a>
           </p>

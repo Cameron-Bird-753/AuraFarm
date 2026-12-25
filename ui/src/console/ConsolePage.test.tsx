@@ -159,6 +159,12 @@ describe('Console page', () => {
     expect(sent).toMatchObject({ title: 'Console checks: DNS', service: 'dns' })
     expect((sent?.checks as string[])[0]).toContain('DNS lookup DNS: pass (4 ms) all good')
     expect(save.disabled).toBe(true)
+
+    // Another service has its own checks to save, and its own message.
+    await user.selectOptions(screen.getByLabelText('Target'), 'media')
+    expect(screen.queryByText(/Saved as case/)).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'DNS lookup' }))
+    await vi.waitFor(() => expect(save.disabled).toBe(false))
   })
 
   it('expands details, copies a plain-text line and clears the timeline', async () => {

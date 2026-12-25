@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import asyncio
 import os
-import re
 import socket
 import ssl
 import tempfile
+import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from ipaddress import ip_address
 from time import monotonic
@@ -35,6 +36,8 @@ SLOW_SECONDS = 1.0
 #: A certificate with fewer days left is a warning.
 EXPIRY_WARN_DAYS = 14
 _HTTPS_PORTS = frozenset({443, 8443, 8971})
+#: Lookups cannot be cancelled, so a hung resolver may only ever hold these threads.
+_LOOKUPS = ThreadPoolExecutor(max_workers=MAX_CHECKS, thread_name_prefix="aurafarm-dns")
 
 
 class TargetError(ValueError):
@@ -81,6 +84,12 @@ def _netloc(host: str, port: int) -> str:
     return f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
 
 
+def _without_credentials(url: str) -> str:
+    """Drop ``user:password@``: a reachability check never needs to send it."""
+    parts = urlsplit(url)
+    return parts._replace(netloc=parts.netloc.rpartition("@")[2]).geturl()
+
+
 def resolve_target(inventory: Inventory, service: Service, kind: Kind, port: int | None) -> Target:
     """Build the target of a ``kind`` check on ``service`` from the inventory."""
     if port is not None and port not in service.ports:
@@ -107,7 +116,9 @@ def resolve_target(inventory: Inventory, service: Service, kind: Kind, port: int
         if url is not None and port is None:
             scheme, _, url_port = url
             default = 443 if scheme == "https" else 80
-            return Target(kind, port=url_port or default, url=service.url or "")
+            return Target(
+                kind, port=url_port or default, url=_without_credentials(service.url or "")
+            )
         chosen = port if port is not None else first
         if chosen is None or not address:
             raise TargetError("the inventory has no URL or port for this service")
@@ -124,7 +135,10 @@ def resolve_target(inventory: Inventory, service: Service, kind: Kind, port: int
 
 
 async def _resolve(name: str) -> list[str]:
-    found = await asyncio.get_running_loop().getaddrinfo(name, None, type=socket.SOCK_STREAM)
+    loop = asyncio.get_running_loop()
+    found = await loop.run_in_executor(
+        _LOOKUPS, socket.getaddrinfo, name, None, 0, socket.SOCK_STREAM
+    )
     return [str(item[4][0]) for item in found]
 
 
@@ -197,7 +211,8 @@ async def _certificate(target: Target, context: ssl.SSLContext) -> tuple[dict[st
         tls = writer.get_extra_info("ssl_object")
         return tls.getpeercert() or {}, tls.getpeercert(binary_form=True) or b""
     finally:
-        await _close(writer)
+        # No graceful close: a server that never answers it must not turn a result into a timeout.
+        writer.transport.abort()
 
 
 async def fetch_certificate(target: Target) -> tuple[dict[str, Any], bool]:
@@ -216,7 +231,8 @@ async def fetch_certificate(target: Target) -> tuple[dict[str, Any], bool]:
 def _issuer(cert: dict[str, Any]) -> str:
     names = {key: value for part in cert.get("issuer", ()) for key, value in part}
     text = str(names.get("organizationName") or names.get("commonName") or "unknown")
-    return re.sub(r"[^\x20-\x7e\u00a0-\ud7ff]", "", text)[:100] or "unknown"
+    # Category C covers control, bidi and zero-width characters that could disguise the text.
+    return "".join(c for c in text if unicodedata.category(c)[0] != "C")[:100] or "unknown"
 
 
 def evaluate_certificate(cert: dict[str, Any], verified: bool, now: float) -> tuple[Outcome, str]:
@@ -228,7 +244,7 @@ def evaluate_certificate(cert: dict[str, Any], verified: bool, now: float) -> tu
     days = int((expires - now) // 86400)
     state = "verifies" if verified else "does not verify"
     when = "Expired" if expires <= now else f"Expires in {days} days"
-    detail = f"{when} ({cert['notAfter']}), issuer {_issuer(cert)}, {state}"
+    detail = f"{when} ({cert['notAfter']}), {state}, issuer {_issuer(cert)}"
     if expires <= now:
         return "fail", detail
     if not verified or days < EXPIRY_WARN_DAYS:

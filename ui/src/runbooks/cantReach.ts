@@ -106,7 +106,8 @@ export function buildSteps(
   return [
     make('client', 'Client', { name: 'this client', service: null }, 'port'),
     make('gateway', 'Gateway', find(detail, router) ?? inVlan(router), 'port'),
-    make('dns', 'DNS', find(detail, /dns/i), 'dns'),
+    // Looks up this service's own name, which is what a client fails to resolve.
+    make('dns', 'DNS', self, 'dns'),
     make('firewall', 'Firewall', find(detail, filter) ?? inVlan(filter), 'port'),
     make('proxy', 'Reverse proxy', find(detail, /proxy|traefik|nginx|caddy/i), 'http'),
     make('host', 'Host', { name: detail.host, service: detail.id }, 'port'),

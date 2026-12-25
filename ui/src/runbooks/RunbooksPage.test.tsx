@@ -73,7 +73,7 @@ describe('buildSteps', () => {
   it('takes targets from the service detail and topology', () => {
     const byId = Object.fromEntries(steps.map((step) => [step.id, step]))
     expect(byId.host.target).toBe('pve2')
-    expect(byId.dns.target).toBe('DNS')
+    expect(byId.dns.target).toBe('Media server')
     expect(byId.storage.target).toBe('Media share')
     expect(byId.gateway.skipped).toBe(true)
     expect(byId.firewall.target).toBe('opnsense')
@@ -160,7 +160,7 @@ describe('Runbooks page', () => {
     expect(await screen.findByText('pass: ok')).toBeDefined()
     const calls = vi.mocked(fetch).mock.calls.filter((call) => call[0] === '/api/checks')
     expect(calls.map((call) => JSON.parse(String(call[1]?.body)))).toEqual([
-      { kind: 'dns', service: 'dns' },
+      { kind: 'dns', service: 'media' },
     ])
     expect(screen.getByText('TODO: needs raw sockets or a subprocess')).toBeDefined()
   })
@@ -169,7 +169,7 @@ describe('Runbooks page', () => {
     const steps = buildSteps(MEDIA_DETAIL, topology as Topology, SERVICES)
     const byId = Object.fromEntries(steps.map((step) => [step.id, step]))
     expect(byId.firewall.check).toBeNull()
-    expect(byId.dns).toMatchObject({ check: 'dns', service: 'dns' })
+    expect(byId.dns).toMatchObject({ check: 'dns', service: 'media' })
     expect(byId.host).toMatchObject({ check: 'port', service: 'media' })
     expect(byId.storage).toMatchObject({ check: 'port', service: 'media-share' })
   })
