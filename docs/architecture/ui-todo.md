@@ -12,5 +12,4 @@ Everything the UI shows but the hub cannot do yet. The source is `ui/src/app/tod
 | `logs-feed` | Logs | Log search across all sources | `/api/logs (roadmap Phase 3)` | Phase 3: Log intelligence and monitoring |
 | `cases-store` | Cases | Case history: open, link checks, close | `cases store` | Case history |
 | `users-rbac` | Users and roles | Sign-in, users, role changes | `auth and RBAC` | Users, roles and privileges |
-| `settings-instances` | Settings | Adapter instances list and health | `/api/instances` | Phase 2: UI |
 | `status-public` | Status page | Choose which services show on the public status page | `public tiles setting` | Phase 2: UI (Views, Guest) |

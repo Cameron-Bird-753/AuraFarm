@@ -208,8 +208,8 @@ describe('Users page', () => {
 })
 
 describe('Settings page', () => {
-  it('shows the hub version, mode and contract and fetches no instances', async () => {
-    const stub = stubApi('demo')
+  it('shows the hub version, mode and contract', async () => {
+    stubApi('demo', { '/api/instances': [] })
     go('#/settings')
     render(<App />)
 
@@ -217,9 +217,33 @@ describe('Settings page', () => {
     const list = hub.closest('dl')
     expect(list?.textContent).toContain('demo')
     expect(list?.textContent).toContain('1')
-    expect(screen.getByText('TODO: needs /api/instances')).toBeDefined()
-    const paths = stub.mock.calls.map((call) => String(call[0]))
-    expect(paths).toEqual(['/api/health'])
+    expect(await screen.findByText('No adapter instances are configured.')).toBeDefined()
+  })
+
+  it('lists the adapter instances with their health', async () => {
+    stubApi('live', {
+      '/api/instances': [
+        {
+          key: 'proxmox:sample',
+          adapter: 'proxmox',
+          adapter_name: 'Proxmox VE',
+          instance: 'sample',
+          version: '0.1.0',
+          category: ['hypervisor'],
+          capabilities: ['health', 'metrics'],
+          health: { status: 'down', reason: 'timeout', checked_at: '2026-12-25T10:00:00Z' },
+        },
+      ],
+    })
+    go('#/settings')
+    render(<App />)
+
+    const table = await screen.findByRole('table', { name: 'Adapter instances' })
+    const row = within(table).getAllByRole('row')[1]
+    expect(row.textContent).toContain('proxmox:sample')
+    expect(row.textContent).toContain('Proxmox VE')
+    expect(row.textContent).toContain('down timeout')
+    expect(screen.queryByText('sample data')).toBeNull()
   })
 
   it('has the Not built yet table', async () => {

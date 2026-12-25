@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from aurafarm_hub import __version__
-from aurafarm_hub.api import discovery, health, services, topology
+from aurafarm_hub.api import discovery, health, instances, services, topology
 from aurafarm_hub.config import Settings, load_settings
 from aurafarm_hub.inventory import load_inventory
 from aurafarm_hub.poller import Poller
@@ -51,4 +51,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(services.router)
     app.include_router(topology.router)
     app.include_router(discovery.router)
+    app.include_router(instances.router)
     return app

@@ -105,3 +105,15 @@ export interface Discovery {
   errors: DiscoveryError[]
   checked_at: string
 }
+
+/** `GET /api/instances`: one configured adapter instance. */
+export interface AdapterInstance {
+  key: string
+  adapter: string
+  adapter_name: string
+  instance: string
+  version: string
+  category: string[]
+  capabilities: string[]
+  health: { status: HealthStatus; reason: string | null; checked_at: string }
+}

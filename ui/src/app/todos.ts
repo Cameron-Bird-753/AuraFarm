@@ -72,13 +72,6 @@ export const TODOS: readonly Todo[] = [
     roadmap: 'Users, roles and privileges',
   },
   {
-    id: 'settings-instances',
-    page: 'Settings',
-    text: 'Adapter instances list and health',
-    needs: '/api/instances',
-    roadmap: 'Phase 2: UI',
-  },
-  {
     id: 'status-public',
     page: 'Status page',
     text: 'Choose which services show on the public status page',

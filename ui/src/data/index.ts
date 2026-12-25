@@ -1,7 +1,11 @@
-// The only place pages get data from for features the hub cannot serve yet.
-// One function per feature. In demo mode they return sample data; in live mode
-// they return source 'none' and empty data, so a page shows its empty state and
-// TodoBadge. When a hub endpoint exists, only the function body changes.
+// The only place pages get data from for the features added after the first
+// views. One function per feature. A feature the hub serves calls it and returns
+// source 'hub'. For the others, demo mode returns sample data and live mode
+// returns source 'none' and empty data, so a page shows its empty state and
+// TodoBadge.
+
+import { getJson } from '../api/client'
+import type { AdapterInstance } from '../api/types'
 
 import { sampleCheck, sampleCheckDelay } from '../sample/checks'
 import { SAMPLE_LOGS } from '../sample/logs'
@@ -29,6 +33,11 @@ import type {
 
 function sample<T>(mode: HubMode, data: T, empty: T): DataResult<T> {
   return mode === 'demo' ? { source: 'sample', data } : { source: 'none', data: empty }
+}
+
+/** Configured adapter instances, from `GET /api/instances`. */
+export async function getInstances(): Promise<DataResult<AdapterInstance[]>> {
+  return { source: 'hub', data: await getJson<AdapterInstance[]>('/api/instances') }
 }
 
 /** Host resource metrics. Will call `GET /api/resources`. */
