@@ -52,11 +52,12 @@ def test_no_config_values_addresses_or_secret_names(tmp_path: Path, monkeypatch)
         "      allow_http: true\n",
         encoding="utf-8",
     )
-    monkeypatch.delenv("AURAFARM_SECRET_PROXMOX__SAMPLE__API_TOKEN", raising=False)
+    # A malformed token is read, then refused before any request is made.
+    monkeypatch.setenv("AURAFARM_SECRET_PROXMOX__SAMPLE__API_TOKEN", "sentinel-token-value")
     settings = Settings(inventory_dir=tmp_path, secrets_dir=tmp_path / "none", mode="live")
 
     response = TestClient(create_app(settings)).get("/api/instances")
 
     assert response.json()[0]["health"]["reason"] == "auth_failed"
-    for leak in ("private-path", "base_url", "api_token", "allow_http"):
+    for leak in ("private-path", "base_url", "api_token", "allow_http", "sentinel-token-value"):
         assert leak not in response.text

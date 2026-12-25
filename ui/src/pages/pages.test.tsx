@@ -220,6 +220,17 @@ describe('Settings page', () => {
     expect(await screen.findByText('No adapter instances are configured.')).toBeDefined()
   })
 
+  it('says when the adapter instances cannot be loaded', async () => {
+    stubApi('demo')
+    go('#/settings')
+    render(<App />)
+
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('Could not load adapter instances')
+    expect(screen.queryByRole('table', { name: 'Adapter instances' })).toBeNull()
+    expect(screen.queryByText('No adapter instances are configured.')).toBeNull()
+  })
+
   it('lists the adapter instances with their health', async () => {
     stubApi('live', {
       '/api/instances': [
