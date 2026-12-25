@@ -29,26 +29,28 @@ export function SettingsPage() {
         <TodoBadge needs="/api/instances" id="settings-instances" />
       </p>
       <h3>Not built yet</h3>
-      <table className="todo-table">
-        <thead>
-          <tr>
-            <th scope="col">Page</th>
-            <th scope="col">What</th>
-            <th scope="col">Needs</th>
-            <th scope="col">Roadmap</th>
-          </tr>
-        </thead>
-        <tbody>
-          {TODOS.map((todo) => (
-            <tr key={todo.id}>
-              <td>{todo.page}</td>
-              <td>{todo.text}</td>
-              <td>{todo.needs}</td>
-              <td>{todo.roadmap}</td>
+      <div className="table-scroll">
+        <table className="todo-table">
+          <thead>
+            <tr>
+              <th scope="col">Page</th>
+              <th scope="col">What</th>
+              <th scope="col">Needs</th>
+              <th scope="col">Roadmap</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {TODOS.map((todo) => (
+              <tr key={todo.id}>
+                <td>{todo.page}</td>
+                <td>{todo.text}</td>
+                <td>{todo.needs}</td>
+                <td>{todo.roadmap}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   )
 }

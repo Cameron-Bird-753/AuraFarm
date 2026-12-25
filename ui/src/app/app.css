@@ -180,11 +180,31 @@ body {
 
 .todo-badge {
   display: inline-block;
+  width: fit-content;
   padding: 0.05rem 0.5rem;
   border: 1px dashed var(--demo);
   border-radius: var(--radius-sm);
   color: var(--demo);
   font-size: 0.75rem;
+}
+
+.settings-hub {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-4);
+  margin: 0 0 var(--space-4);
+}
+
+.settings-hub dt {
+  color: var(--text-muted);
+}
+
+.settings-hub dd {
+  margin: 0;
+}
+
+.table-scroll {
+  overflow-x: auto;
 }
 
 .todo-table {

@@ -82,12 +82,12 @@ function TopBar({ guest }: { guest: boolean }) {
               LIVE
             </span>
           )}
-          {sample && (
-            <span className="pill" data-kind="sample">
-              sample data
-            </span>
-          )}
         </>
+      )}
+      {sample && (
+        <span className="pill" data-kind="sample">
+          sample data
+        </span>
       )}
     </header>
   )
@@ -95,7 +95,8 @@ function TopBar({ guest }: { guest: boolean }) {
 
 /**
  * The page frame: sidebar (a `nav` named Main), top bar and main area. The
- * guest view (status page) has no sidebar and none of the admin status.
+ * guest view (status page) has no sidebar and none of the admin status; it
+ * still says when it shows sample data.
  */
 export function Shell({ route, children }: { route: HashRoute; children: ReactNode }) {
   const guest = route.page === 'status'
