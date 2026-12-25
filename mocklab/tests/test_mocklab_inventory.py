@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from aurafarm_hub.inventory.loader import load_inventory
 from aurafarm_hub.registry import load_instances
@@ -34,3 +35,12 @@ def test_instances_point_at_loopback_with_a_short_timeout() -> None:
     assert ports["proxmox"] == "http://127.0.0.1:8801"
     assert ports["homeassistant"] == "http://127.0.0.1:8802"
     assert ports["frigate"] == "https://127.0.0.1:8803"
+
+
+def test_checks_cannot_leave_the_machine() -> None:
+    inventory = load_inventory(INVENTORY)
+    for host in inventory.hosts:
+        assert all(address.ip.is_loopback for address in host.addresses)
+    for service in inventory.services:
+        if service.url is not None:
+            assert urlsplit(service.url).hostname == "localhost"

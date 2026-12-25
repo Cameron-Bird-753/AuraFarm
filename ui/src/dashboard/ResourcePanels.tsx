@@ -32,14 +32,15 @@ export function ResourcePanels() {
 
   return (
     <div className="dash-panels">
+      {/* Above all panels: a failed instance is missing from hosts and storage alike. */}
+      {resources !== undefined && resources.errors.length > 0 && (
+        <p className="dash-empty dash-failed" role="alert">
+          Not answering:{' '}
+          {resources.errors.map((item) => `${item.instance} (${item.reason})`).join(', ')}
+        </p>
+      )}
       <section className="dash-panel" aria-labelledby="panel-hosts">
         <h3 id="panel-hosts">Host CPU and RAM</h3>
-        {resources !== undefined && resources.errors.length > 0 && (
-          <p className="dash-empty" role="alert">
-            Not answering:{' '}
-            {resources.errors.map((item) => `${item.instance} (${item.reason})`).join(', ')}
-          </p>
-        )}
         {hostsNote !== null && <p className="dash-empty">{hostsNote}</p>}
         <ul className="dash-list">
           {resources?.hosts.map((host) => (

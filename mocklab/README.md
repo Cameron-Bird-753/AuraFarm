@@ -78,6 +78,10 @@ python -m aurafarm_mocklab fault --port 8801 ok
 
 Setting a fault on port 8802 affects Home Assistant, on 8803 the Frigate services. `GET http://127.0.0.1:<port>/_mocklab/fault` shows the current mode.
 
+## Checks and cases
+
+The inventory's addresses and URLs are loopback, so port, HTTP and TLS checks reach only this machine. A DNS lookup of a service without a URL asks the system resolver for the made-up host name (`pve-sample`, `nvr-sample`), and fails. With everything healthy: HTTP and port on Web and Home automation pass; TLS on Frigate warns (the certificate is self-signed). After `fault --port 8801 down`, the HTTP check on Web fails with `HTTP 503`. DNS, Media server and Front door camera list ports or names that nothing answers, so their checks fail. Cases are stored in `data/mocklab/aurafarm.db`.
+
 ## Fixtures
 
 One JSON file per request (`docs/architecture/hub-live-spec.md` section 3). An unmatched request gets 404 `{"error": "no fixture"}`. A `POST /api/login` fixture also sets the cookie `frigate_token=mocklab`.

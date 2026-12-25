@@ -1,22 +1,24 @@
-# Hosts the mocklab fixtures describe. Entities are `<adapter>:sample:<native id>`.
+# Hosts the mocklab fixtures describe. Every address is loopback, so a diagnostic check
+# never leaves this machine.
+# Entities are `<adapter>:sample:<native id>`.
 - id: pve-sample
   name: pve-sample
   kind: hypervisor
   entity: proxmox:sample:node/pve-sample
   addresses:
-    - ip: 10.20.0.11
+    - ip: 127.0.0.1
       vlan: lab
 - id: ha-sample
   name: ha-sample
   kind: automation
   entity: homeassistant:sample:core
   addresses:
-    - ip: 10.20.0.12
+    - ip: 127.0.0.1
       vlan: lab
 - id: nvr-sample
   name: nvr-sample
   kind: nvr
   entity: frigate:sample:server
   addresses:
-    - ip: 10.20.0.13
+    - ip: 127.0.0.1
       vlan: lab
