@@ -135,28 +135,45 @@ describe('Dashboard pins', () => {
 })
 
 describe('Dashboard resource panels', () => {
-  it('shows sample resources, a sample pill and a badge on every panel in demo mode', async () => {
-    stubApi('demo')
-    render(<App />)
+  const resources = {
+    hosts: [
+      {
+        id: 'pve1',
+        name: 'pve1',
+        instance: 'demo:pve1',
+        cpu_pct: 18,
+        memory_used_bytes: 9 * 1024 ** 3,
+        memory_total_bytes: 16 * 1024 ** 3,
+        cpu_history: [10, 20, 18],
+      },
+    ],
+    storage: [{ id: 'a', name: 'tank', host: 'truenas', used_bytes: 1024 ** 4, total_bytes: 4 * 1024 ** 4 }],
+    wan: null,
+    errors: [{ instance: 'demo:pve2', reason: 'timeout' }],
+  }
 
-    expect(await screen.findByText('Storage pools')).toBeDefined()
-    expect(await screen.findByText('scratch')).toBeDefined()
-    expect(screen.getAllByText('TODO: needs /api/resources')).toHaveLength(3)
-    expect(screen.getAllByRole('img', { name: /CPU, last 24 samples/ }).length).toBeGreaterThan(0)
-    expect(screen.getByRole('img', { name: 'WAN inbound, last 24 samples' })).toBeDefined()
-    expect(await screen.findByText('sample data')).toBeDefined()
+  it('shows hub resources in both modes, keeping a TODO for the WAN only', async () => {
+    for (const mode of ['demo', 'live'] as const) {
+      stubApi(mode, { '/api/resources': resources })
+      const { unmount } = render(<App />)
+
+      expect(await screen.findByText('RAM 9 GiB of 16 GiB')).toBeDefined()
+      expect(screen.getByText('1 TiB of 4 TiB on truenas')).toBeDefined()
+      expect(screen.getByText('Not answering: demo:pve2 (timeout)')).toBeDefined()
+      expect(screen.getByRole('img', { name: 'pve1 CPU, recent samples' })).toBeDefined()
+      expect(screen.getByText('TODO: needs OPNsense adapter')).toBeDefined()
+      expect(screen.queryByText('sample data')).toBeNull()
+      unmount()
+      vi.unstubAllGlobals()
+    }
   })
 
-  it('shows no sample data in live mode', async () => {
-    stubApi('live')
+  it('says when there is no data', async () => {
+    stubApi('live', { '/api/resources': { hosts: [], storage: [], wan: null, errors: [] } })
     render(<App />)
 
     await screen.findByRole('heading', { name: 'pve1' })
-    expect(screen.getAllByText('No data yet.')).toHaveLength(3)
-    expect(screen.getAllByText('TODO: needs /api/resources')).toHaveLength(3)
-    expect(screen.queryByText('scratch')).toBeNull()
-    expect(screen.queryByText('sample data')).toBeNull()
-    expect(screen.queryByRole('img')).toBeNull()
+    expect(await screen.findAllByText('No data yet.')).toHaveLength(3)
   })
 })
 

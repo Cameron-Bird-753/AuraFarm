@@ -23,6 +23,7 @@ async def test_sample_metrics(make_adapter, sample_dir) -> None:
         (P + "lxc/101", "cpu_usage", "ratio", 0.01),
         (P + "lxc/101", "memory_used", "bytes", 134217728.0),
         (P + "node/pve-sample", "cpu_usage", "ratio", 0.05),
+        (P + "node/pve-sample", "memory_total", "bytes", 34359738368.0),
         (P + "node/pve-sample", "memory_used", "bytes", 4294967296.0),
         (P + "storage/pve-sample/local", "disk_total", "bytes", 107374182400.0),
         (P + "storage/pve-sample/local", "disk_used", "bytes", 5368709120.0),

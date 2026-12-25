@@ -13,13 +13,13 @@ export interface DataResult<T> {
 }
 
 export interface HostResources {
-  /** Inventory host id (inventory/demo/hosts.yaml). */
+  /** Inventory host id, or the node name when the inventory has no such host. */
   id: string
   name: string
   cpuPct: number
-  ramUsedGb: number
-  ramTotalGb: number
-  /** 24 CPU samples, oldest first, percent. */
+  ramUsedBytes: number | null
+  ramTotalBytes: number | null
+  /** Up to 24 CPU samples, oldest first, percent. */
   cpuHistory: number[]
 }
 
@@ -27,9 +27,8 @@ export interface StoragePool {
   id: string
   name: string
   host: string
-  usedTb: number
-  totalTb: number
-  health: 'ONLINE' | 'DEGRADED' | 'FAULTED'
+  usedBytes: number
+  totalBytes: number
 }
 
 export interface WanStatus {
@@ -43,7 +42,10 @@ export interface WanStatus {
 export interface Resources {
   hosts: HostResources[]
   pools: StoragePool[]
+  /** Null until an OPNsense adapter exists. */
   wan: WanStatus | null
+  /** Instances that could not be read. */
+  errors: { instance: string; reason: string }[]
 }
 
 export type CheckKind = 'ping' | 'dns' | 'port' | 'http' | 'tls' | 'traceroute'

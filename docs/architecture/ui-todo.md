@@ -4,7 +4,7 @@ Everything the UI shows but the hub cannot do yet. The source is `ui/src/app/tod
 
 | id | page | what | needs | roadmap section |
 |---|---|---|---|---|
-| `dashboard-resources` | Dashboard | Resource panels: host CPU and RAM, storage pools, WAN throughput | `/api/resources` | Phase 2: UI (Dashboard) |
+| dashboard-wan | Dashboard | WAN status and throughput panel | OPNsense adapter | Phase 2: UI (Dashboard) |
 | `dashboard-layout` | Dashboard | Edit and save a dashboard layout | `server-side layouts` | Phase 2: UI (Views, Layouts) |
 | `console-checks` | Console | Manual checks: ping, DNS, port, HTTP, TLS, traceroute | `/api/checks` | Phase 2: UI (Manual mode) |
 | `console-chat` | Console | Chat assistant with result cards and action buttons | `LLM provider and hub MCP` | Phase 2: UI (Chat panel) |

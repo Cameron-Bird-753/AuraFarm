@@ -6,7 +6,6 @@ import {
   getCases,
   getChatExample,
   getLogs,
-  getResources,
   getRunbooks,
   getStatusTiles,
   getUsers,
@@ -21,7 +20,6 @@ afterEach(() => {
 })
 
 const LOADERS: [string, (mode: 'demo' | 'live') => Promise<DataResult<unknown>>][] = [
-  ['getResources', getResources],
   ['getLogs', getLogs],
   ['getRunbooks', getRunbooks],
   ['getCases', getCases],
@@ -39,20 +37,11 @@ describe('data functions', () => {
   it.each(LOADERS)('%s returns source none and empty data in live mode', async (_name, load) => {
     const result = await load('live')
     expect(result.source).toBe('none')
-    const data = result.data as { hosts?: unknown[]; pools?: unknown[]; wan?: unknown }
-    if (Array.isArray(result.data)) {
-      expect(result.data).toHaveLength(0)
-    } else {
-      expect(data.hosts).toHaveLength(0)
-      expect(data.pools).toHaveLength(0)
-      expect(data.wan).toBeNull()
-    }
+    expect(result.data).toHaveLength(0)
   })
 
   it('returns the sample data non-empty in demo mode', async () => {
     expect((await getLogs('demo')).data.length).toBeGreaterThan(50)
-    expect((await getResources('demo')).data.hosts.length).toBeGreaterThan(0)
-    expect((await getResources('demo')).data.hosts[0].cpuHistory).toHaveLength(24)
   })
 
   it('sorts logs newest first', async () => {
@@ -72,13 +61,9 @@ describe('data functions', () => {
 })
 
 describe('sample content', () => {
-  const hosts = ['pve1', 'pve2', 'opnsense', 'truenas', 'homeassistant']
   const services = ['dns', 'media', 'media-share', 'storage', 'docs', 'home', 'firewall']
 
   it('names only demo inventory hosts and services', async () => {
-    const resources = (await getResources('demo')).data
-    for (const host of resources.hosts) expect(hosts).toContain(host.id)
-    for (const pool of resources.pools) expect(hosts).toContain(pool.host)
     for (const line of (await getLogs('demo')).data) expect(services).toContain(line.service)
     for (const item of (await getCases('demo')).data) expect(services).toContain(item.service)
     for (const tile of (await getStatusTiles('demo')).data) expect(services).toContain(tile.serviceId)

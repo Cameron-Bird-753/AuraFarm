@@ -52,6 +52,18 @@ metrics:
     value: 9.4
     unit: GiB
     native_id: node/pve1
+  - name: memory_total
+    value: 16
+    unit: GiB
+    native_id: node/pve1
+  - name: disk_used
+    value: 132.5
+    unit: GiB
+    native_id: storage/local-lvm
+  - name: disk_total
+    value: 500
+    unit: GiB
+    native_id: storage/local-lvm
 
 checks:
   - id: node-reachable

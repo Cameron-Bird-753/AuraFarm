@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from collections import deque
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
@@ -24,10 +25,11 @@ from typing import Any
 
 import yaml
 from aurafarm_sdk.adapter import Adapter
+from aurafarm_sdk.http import AdapterHttpError
 from aurafarm_sdk.ids import SLUG_PATTERN
 from aurafarm_sdk.loader import load_adapter
 from aurafarm_sdk.manifest import Capability, Manifest
-from aurafarm_sdk.models import Entity, ErrorCode, Health, HealthStatus
+from aurafarm_sdk.models import Entity, ErrorCode, Health, HealthStatus, Metric
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from aurafarm_hub.config import Settings
@@ -46,6 +48,11 @@ INSTANCES_FILE = "instances.yaml"
 
 _SLUG_RE = re.compile(SLUG_PATTERN)
 
+#: Seconds a ``metrics()`` result, or failure, is reused.
+METRICS_MAX_AGE = 15.0
+#: CPU samples kept per host, in memory only.
+CPU_HISTORY = 24
+
 
 class RegistryError(ValueError):
     """The instances file is missing, malformed or inconsistent."""
@@ -62,6 +69,14 @@ class DiscoveryError(RuntimeError):
         super().__init__(reason.value if detail is None else f"{reason.value}: {detail}")
         self.reason = reason
         self.detail = detail
+
+
+class MetricsError(RuntimeError):
+    """``Registry.metrics`` failed for one instance; only the error code is kept."""
+
+    def __init__(self, reason: ErrorCode) -> None:
+        super().__init__(reason.value)
+        self.reason = reason
 
 
 class Instance(BaseModel):
@@ -148,6 +163,9 @@ class Registry:
         self._adapters: dict[str, Adapter] = {}
         self._manifests: dict[str, Manifest] = {}
         self._health_cache: dict[str, tuple[float, Health]] = {}
+        self._metrics_cache: dict[str, tuple[float, list[Metric] | ErrorCode]] = {}
+        self._metrics_locks: dict[str, asyncio.Lock] = {}
+        self._cpu_history: dict[str, deque[float]] = {}
         self._store: Store | None = None
         self._secret_values = _TrackingProvider(
             ChainProvider([EnvProvider(), FileProvider(settings.secrets_dir)])
@@ -225,6 +243,47 @@ class Registry:
             raise DiscoveryError(ErrorCode.TIMEOUT) from exc
         except Exception as exc:
             raise DiscoveryError(ErrorCode.UNREACHABLE, type(exc).__name__) from exc
+
+    async def metrics(self, key: str, *, refresh: bool = False) -> list[Metric]:
+        """Return ``key``'s metrics, cached for :data:`METRICS_MAX_AGE` seconds.
+
+        Instances without the ``metrics`` capability are never asked. A failure
+        raises :class:`MetricsError` and is cached like a result, so a page
+        refresh does not hammer a broken service. ``refresh=True`` skips the cache.
+        """
+        if not self.supports(key, Capability.METRICS):
+            return []
+        adapter = self._adapter(key)
+        async with self._metrics_locks.setdefault(key, asyncio.Lock()):
+            cached = self._metrics_cache.get(key)
+            if refresh or cached is None or monotonic() - cached[0] >= METRICS_MAX_AGE:
+                result: list[Metric] | ErrorCode
+                try:
+                    result = await asyncio.wait_for(adapter.metrics(), timeout=self._timeout)
+                except TimeoutError:
+                    result = ErrorCode.TIMEOUT
+                except AdapterHttpError as exc:
+                    result = exc.code
+                except (LookupError, PermissionError):
+                    result = ErrorCode.AUTH_FAILED
+                except Exception:
+                    result = ErrorCode.UNREACHABLE
+                cached = (monotonic(), result)
+                self._metrics_cache[key] = cached
+        if isinstance(cached[1], ErrorCode):
+            raise MetricsError(cached[1])
+        return cached[1]
+
+    async def sample_metrics(self, key: str) -> None:
+        """Take a fresh reading and add each CPU value to its history (the poller)."""
+        for metric in await self.metrics(key, refresh=True):
+            if metric.name == "cpu_usage" and metric.unit == "ratio" and metric.entity_id:
+                history = self._cpu_history.setdefault(metric.entity_id, deque(maxlen=CPU_HISTORY))
+                history.append(round(metric.value * 100, 1))
+
+    def cpu_history(self, entity_id: str) -> list[float]:
+        """Return the recorded CPU percentages of ``entity_id``, oldest first."""
+        return list(self._cpu_history.get(entity_id, ()))
 
     async def _check(self, adapter: Adapter) -> Health:
         """Call ``adapter.health()`` with the hub-side timeout, mapping failures."""

@@ -16,10 +16,10 @@ export interface Todo {
 
 export const TODOS: readonly Todo[] = [
   {
-    id: 'dashboard-resources',
+    id: 'dashboard-wan',
     page: 'Dashboard',
-    text: 'Resource panels: host CPU and RAM, storage pools, WAN throughput',
-    needs: '/api/resources',
+    text: 'WAN status and throughput panel',
+    needs: 'OPNsense adapter',
     roadmap: 'Phase 2: UI (Dashboard)',
   },
   {

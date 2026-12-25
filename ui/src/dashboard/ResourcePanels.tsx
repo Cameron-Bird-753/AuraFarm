@@ -1,6 +1,7 @@
 import { TodoBadge } from '../app/TodoBadge'
 import { getResources } from '../data'
 import { useFeatureData } from '../data/useFeatureData'
+import { formatBytes } from './bytes'
 import { Sparkline } from './Sparkline'
 
 function Bar({ value, max, label }: { value: number; max: number; label: string }) {
@@ -19,70 +20,73 @@ function Bar({ value, max, label }: { value: number; max: number; label: string 
   )
 }
 
-/**
- * Resource panels: host CPU and RAM, storage pools, WAN. Sample data in demo
- * mode; in live mode an empty state (there is no /api/resources yet).
- */
+/** Host CPU and RAM, storage and WAN (not built yet), from `/api/resources`. */
 export function ResourcePanels() {
   const { result, error } = useFeatureData(getResources)
   const resources = result?.data
-  const empty = result !== null && result.source === 'none'
-  const message = error !== null ? `Could not load resources: ${error}` : empty ? 'No data yet.' : null
+  const failure = error !== null ? `Could not load resources: ${error}` : null
+  const note = (count: number | undefined) =>
+    failure ?? (count === 0 ? 'No data yet.' : null)
+  const hostsNote = note(resources?.hosts.length)
+  const poolsNote = note(resources?.pools.length)
 
   return (
     <div className="dash-panels">
       <section className="dash-panel" aria-labelledby="panel-hosts">
         <h3 id="panel-hosts">Host CPU and RAM</h3>
-        <TodoBadge needs="/api/resources" id="dashboard-resources" />
-        {message !== null && <p className="dash-empty">{message}</p>}
+        {resources !== undefined && resources.errors.length > 0 && (
+          <p className="dash-empty" role="alert">
+            Not answering:{' '}
+            {resources.errors.map((item) => `${item.instance} (${item.reason})`).join(', ')}
+          </p>
+        )}
+        {hostsNote !== null && <p className="dash-empty">{hostsNote}</p>}
         <ul className="dash-list">
           {resources?.hosts.map((host) => (
-            <li key={host.id}>
+            <li key={`${host.id}:${host.name}`}>
               <p className="dash-row-title">{host.name}</p>
               <p className="dash-row-meta">CPU {host.cpuPct}%</p>
               <Bar value={host.cpuPct} max={100} label={`${host.name} CPU`} />
-              <p className="dash-row-meta">
-                RAM {host.ramUsedGb} of {host.ramTotalGb} GB
-              </p>
-              <Bar value={host.ramUsedGb} max={host.ramTotalGb} label={`${host.name} RAM`} />
-              <Sparkline values={host.cpuHistory} label={`${host.name} CPU, last 24 samples`} />
+              {host.ramUsedBytes !== null && host.ramTotalBytes !== null && (
+                <>
+                  <p className="dash-row-meta">
+                    RAM {formatBytes(host.ramUsedBytes)} of {formatBytes(host.ramTotalBytes)}
+                  </p>
+                  <Bar
+                    value={host.ramUsedBytes}
+                    max={host.ramTotalBytes}
+                    label={`${host.name} RAM`}
+                  />
+                </>
+              )}
+              <Sparkline values={host.cpuHistory} label={`${host.name} CPU, recent samples`} />
             </li>
           ))}
         </ul>
       </section>
       <section className="dash-panel" aria-labelledby="panel-pools">
-        <h3 id="panel-pools">Storage pools</h3>
-        <TodoBadge needs="/api/resources" id="dashboard-resources" />
-        {message !== null && <p className="dash-empty">{message}</p>}
+        <h3 id="panel-pools">Storage</h3>
+        {poolsNote !== null && <p className="dash-empty">{poolsNote}</p>}
         <ul className="dash-list">
           {resources?.pools.map((pool) => (
             <li key={pool.id}>
-              <p className="dash-row-title">
-                {pool.name} <span className="dash-health" data-health={pool.health}>{pool.health}</span>
-              </p>
+              <p className="dash-row-title">{pool.name}</p>
               <p className="dash-row-meta">
-                {pool.usedTb} of {pool.totalTb} TB on {pool.host}
+                {formatBytes(pool.usedBytes)} of {formatBytes(pool.totalBytes)} on {pool.host}
               </p>
-              <Bar value={pool.usedTb} max={pool.totalTb} label={`${pool.name} capacity used`} />
+              <Bar
+                value={pool.usedBytes}
+                max={pool.totalBytes}
+                label={`${pool.name} on ${pool.host} capacity used`}
+              />
             </li>
           ))}
         </ul>
       </section>
       <section className="dash-panel" aria-labelledby="panel-wan">
         <h3 id="panel-wan">WAN</h3>
-        <TodoBadge needs="/api/resources" id="dashboard-resources" />
-        {message !== null && <p className="dash-empty">{message}</p>}
-        {resources?.wan != null && (
-          <div>
-            <p className="dash-row-title">
-              WAN <span className="dash-health" data-health={resources.wan.status}>{resources.wan.status}</span>
-            </p>
-            <p className="dash-row-meta">
-              In {resources.wan.inMbps} Mbit/s · Out {resources.wan.outMbps} Mbit/s
-            </p>
-            <Sparkline values={resources.wan.inHistory} label="WAN inbound, last 24 samples" />
-          </div>
-        )}
+        <TodoBadge needs="OPNsense adapter" id="dashboard-wan" />
+        <p className="dash-empty">No data yet.</p>
       </section>
     </div>
   )

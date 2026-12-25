@@ -150,6 +150,8 @@ class ProxmoxAdapter:
                 item.kind in ("vm", "lxc") and status == "running"
             ):
                 wanted = (("cpu_usage", "cpu"), ("memory_used", "mem"))
+                if item.kind == "node":
+                    wanted += (("memory_total", "maxmem"),)
             else:
                 continue
             for name, source in wanted:

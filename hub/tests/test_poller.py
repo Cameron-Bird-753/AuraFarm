@@ -14,6 +14,7 @@ class _FakeRegistry:
     def __init__(self, keys: list[str], *, failing: set[str] | None = None) -> None:
         self.instances = {key: object() for key in keys}
         self.calls: list[tuple[str, bool]] = []
+        self.sampled: list[str] = []
         self._failing = failing or set()
         self._event = asyncio.Event()
         self._target = 0
@@ -35,6 +36,9 @@ class _FakeRegistry:
             raise RuntimeError(f"boom for {key}")
         return None
 
+    async def sample_metrics(self, key: str) -> None:
+        self.sampled.append(key)
+
     def redact(self, text: str) -> str:
         return text
 
@@ -49,6 +53,7 @@ async def test_poller_checks_every_instance_each_interval() -> None:
 
         assert {key for key, _ in registry.calls} == set(registry.instances)
         assert all(refresh for _, refresh in registry.calls)
+        assert set(registry.sampled) >= {"demo:a", "demo:b"}
 
         registry.expect(6)
         await registry.wait_until()

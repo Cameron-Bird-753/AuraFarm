@@ -5,7 +5,7 @@
 // TodoBadge.
 
 import { getJson } from '../api/client'
-import type { AdapterInstance } from '../api/types'
+import type { AdapterInstance, HubResources } from '../api/types'
 
 import { sampleCheck, sampleCheckDelay } from '../sample/checks'
 import { SAMPLE_LOGS } from '../sample/logs'
@@ -16,7 +16,6 @@ import {
   SAMPLE_STATUS_TILES,
   SAMPLE_USERS,
 } from '../sample/misc'
-import { SAMPLE_RESOURCES } from '../sample/resources'
 import type {
   CaseRecord,
   ChatMessage,
@@ -40,9 +39,31 @@ export async function getInstances(): Promise<DataResult<AdapterInstance[]>> {
   return { source: 'hub', data: await getJson<AdapterInstance[]>('/api/instances') }
 }
 
-/** Host resource metrics. Will call `GET /api/resources`. */
-export async function getResources(mode: HubMode): Promise<DataResult<Resources>> {
-  return sample(mode, SAMPLE_RESOURCES, { hosts: [], pools: [], wan: null })
+/** Host and storage use, from `GET /api/resources`. */
+export async function getResources(): Promise<DataResult<Resources>> {
+  const body = await getJson<HubResources>('/api/resources')
+  return {
+    source: 'hub',
+    data: {
+      hosts: body.hosts.map((host) => ({
+        id: host.id,
+        name: host.name,
+        cpuPct: host.cpu_pct,
+        ramUsedBytes: host.memory_used_bytes,
+        ramTotalBytes: host.memory_total_bytes,
+        cpuHistory: host.cpu_history,
+      })),
+      pools: body.storage.map((pool) => ({
+        id: pool.id,
+        name: pool.name,
+        host: pool.host,
+        usedBytes: pool.used_bytes,
+        totalBytes: pool.total_bytes,
+      })),
+      wan: body.wan,
+      errors: body.errors,
+    },
+  }
 }
 
 /**

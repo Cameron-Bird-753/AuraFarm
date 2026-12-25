@@ -117,3 +117,19 @@ export interface AdapterInstance {
   capabilities: string[]
   health: { status: HealthStatus; reason: string | null; checked_at: string }
 }
+
+/** `GET /api/resources` */
+export interface HubResources {
+  hosts: {
+    id: string
+    name: string
+    instance: string
+    cpu_pct: number
+    memory_used_bytes: number | null
+    memory_total_bytes: number | null
+    cpu_history: number[]
+  }[]
+  storage: { id: string; name: string; host: string; used_bytes: number; total_bytes: number }[]
+  wan: null
+  errors: { instance: string; reason: string }[]
+}
