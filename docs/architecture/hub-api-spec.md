@@ -26,7 +26,7 @@ Built from `metrics()` of every instance whose manifest declares `metrics`.
  "errors": [{"instance": "frigate:sample", "reason": "timeout"}]}
 ```
 - A host is a `node/<name>` entity with a `cpu_usage` metric (`ratio`, sent as percent). `id` and `name` are the inventory host's when one names the entity, else the node name. Memory fields are `null` when the adapter does not report them.
-- Storage is any entity with a used and a total metric (`disk_used`/`disk_total` or `storage_used`/`storage_total`). Units `bytes`, `MiB` and `GiB` are converted to bytes; other units are skipped. `host` is the inventory host of the node in the native id, else the instance.
+- Storage is any entity with a used and a total metric (`disk_used`/`disk_total` or `storage_used`/`storage_total`). Units `bytes`, `MiB` and `GiB` are converted to bytes; other units are skipped. `host` is the inventory host of the node in the native id, else the node name (for entities that are not Proxmox nodes, the instance).
 - `wan` stays `null` until an OPNsense adapter exists.
 - Each call is bounded by the registry timeout. A failing instance is listed in `errors` with a code (`timeout`, `unreachable`, `auth_failed`, ...) and the others are still returned.
 - Results, failures included, are cached per instance for 15 seconds.

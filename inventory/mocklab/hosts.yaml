@@ -1,5 +1,5 @@
-# Hosts the mocklab fixtures describe. Every address is loopback, so a diagnostic check
-# never leaves this machine.
+# Hosts the mocklab fixtures describe. Every address is loopback, so port, HTTP and TLS checks
+# never leave this machine; a DNS check may ask the system resolver.
 # Entities are `<adapter>:sample:<native id>`.
 - id: pve-sample
   name: pve-sample

@@ -28,8 +28,11 @@ Python code is not installed as a package: pytest finds it through `pythonpath` 
 ## Hub API
 Reads: health, services and their history, topology, discovery (`hub-foundation-spec.md`, `hub-store-spec.md`), adapter instances and host and storage use (`hub-api-spec.md`). Writes: troubleshooting cases (stored in SQLite) and diagnostic checks against inventory targets (`hub/src/aurafarm_hub/checks.py`). There is no login yet, so writes are accepted from this machine only (`docs/decisions/local-writes.md`). Nothing writes to a service.
 
+## UI
+Pages: Dashboard, Services, Topology, Discovery, Console, Runbooks, Cases and Settings read the hub. Logs, Users and roles, the runbook library, chat and the public status tiles are still sample data (demo mode) or empty (live mode). Spec: `console-spec.md`; what is not built: `ui-todo.md`.
+
 ## Running and testing
-- Hub: `python -m aurafarm_hub` (binds 127.0.0.1 by default), demo mode by default until real adapters exist.
+- Hub: `python -m aurafarm_hub` (binds 127.0.0.1 by default), demo mode by default; live mode needs `AURAFARM_MODE=live` and `AURAFARM_INVENTORY`.
 - Tests: `python -m pytest -q` and `ruff check .`, `ruff format --check .` from the repo root; UI: `cd ui && npm test`. CI job `test` runs all of them.
 
 ## Testing live mode without a lab
@@ -39,4 +42,4 @@ Reads: health, services and their history, topology, discovery (`hub-foundation-
 `docs/decisions/stack.md`, `docs/decisions/sqlite-first.md`, `docs/decisions/yaml-inventory.md`, `docs/decisions/adapter-http.md`, `docs/decisions/proxmox-rest-adapter.md`, `docs/decisions/frigate-login-post.md`, `docs/decisions/local-writes.md`.
 
 ## Phases
-`docs/work-items/PHASE-foundation.md` (done), `docs/work-items/PHASE-hub-mvp.md` (done), `docs/work-items/PHASE-adapters.md` (current; spec `docs/architecture/adapter-proxmox-spec.md`).
+`docs/work-items/PHASE-foundation.md` (done), `docs/work-items/PHASE-hub-mvp.md` (done), `docs/work-items/PHASE-adapters.md` (done; spec `docs/architecture/adapter-proxmox-spec.md`). The console work is specified in `console-spec.md` and `hub-api-spec.md`.

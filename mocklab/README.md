@@ -80,7 +80,7 @@ Setting a fault on port 8802 affects Home Assistant, on 8803 the Frigate service
 
 ## Checks and cases
 
-The inventory's addresses and URLs are loopback, so port, HTTP and TLS checks reach only this machine. A DNS lookup of a service without a URL asks the system resolver for the made-up host name (`pve-sample`, `nvr-sample`), and fails. With everything healthy: HTTP and port on Web and Home automation pass; TLS on Frigate warns (the certificate is self-signed). After `fault --port 8801 down`, the HTTP check on Web fails with `HTTP 503`. DNS, Media server and Front door camera list ports or names that nothing answers, so their checks fail. Cases are stored in `data/mocklab/aurafarm.db`.
+The inventory's addresses and URLs are loopback, so port, HTTP and TLS checks reach only this machine. A DNS lookup of a service without a URL asks the system resolver for the made-up host name (`pve-sample`, `nvr-sample`), and fails. With everything healthy: HTTP and port on Web, Home automation and Frigate pass; TLS on Frigate warns (the certificate is self-signed). TLS on Web and Home automation fails, as expected: those mocks speak plain http. After `fault --port 8801 down`, the HTTP check on Web fails with `HTTP 503`. DNS and Media server list ports that nothing answers, so their checks fail. Front door camera has no port or URL, so only DNS lookup is enabled for it. Cases are stored in `data/mocklab/aurafarm.db`.
 
 ## Fixtures
 

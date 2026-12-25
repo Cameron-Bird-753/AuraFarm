@@ -159,7 +159,8 @@ describe('Dashboard resource panels', () => {
 
       expect(await screen.findByText('RAM 9 GiB of 16 GiB')).toBeDefined()
       expect(screen.getByText('1 TiB of 4 TiB on truenas')).toBeDefined()
-      expect(screen.getByText('Not answering: demo:pve2 (timeout)')).toBeDefined()
+      // Above the panels, not inside one: storage is missing too.
+      expect(screen.getByText('Not answering: demo:pve2 (timeout)').closest('section.dash-panel')).toBeNull()
       expect(screen.getByRole('img', { name: 'pve1 CPU, recent samples' })).toBeDefined()
       expect(screen.getByText('TODO: needs OPNsense adapter')).toBeDefined()
       expect(screen.queryByText('sample data')).toBeNull()
