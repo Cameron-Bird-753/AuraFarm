@@ -5,10 +5,11 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 
 from aurafarm_hub import __version__
 from aurafarm_hub.api import discovery, health, instances, resources, services, topology
+from aurafarm_hub.api.guard import write_guard
 from aurafarm_hub.config import Settings, load_settings
 from aurafarm_hub.inventory import load_inventory
 from aurafarm_hub.poller import Poller
@@ -41,7 +42,12 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the hub application, using ``settings`` or the environment."""
-    app = FastAPI(title="AuraFarm hub", version=__version__, lifespan=_lifespan)
+    app = FastAPI(
+        title="AuraFarm hub",
+        version=__version__,
+        lifespan=_lifespan,
+        dependencies=[Depends(write_guard)],
+    )
     app.state.settings = settings if settings is not None else load_settings()
     app.state.store = None
     app.state.poller = None
