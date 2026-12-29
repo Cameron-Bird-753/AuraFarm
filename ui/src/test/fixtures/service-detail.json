@@ -4,6 +4,7 @@
   "host": "pve2",
   "category": "media",
   "url": "http://10.10.10.12:8096",
+  "ports": [8096],
   "entity": "demo:pve2:vm/105",
   "health": {
     "status": "up",

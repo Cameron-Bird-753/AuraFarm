@@ -1,11 +1,21 @@
+import { useEffect, useState } from 'react'
+
+import { getJson } from '../api/client'
 import type { HealthKey } from '../services/HealthBadge'
 import { healthKey } from '../services/HealthBadge'
 import type { ServiceSummary } from '../api/types'
-import { useApi } from '../api/useApi'
 import { TodoBadge } from '../app/TodoBadge'
 import { getStatusTiles } from '../data'
 import { useFeatureData } from '../data/useFeatureData'
+import { useHubState } from '../data/useHubMode'
 import './status.css'
+
+const STATE_LABEL: Record<HealthKey, string> = {
+  up: 'Up',
+  degraded: 'Degraded',
+  down: 'Down',
+  unknown: 'Unknown',
+}
 
 /** The overall state for a set of tile states. */
 export function overallState(states: readonly HealthKey[]): { label: string; key: HealthKey } {
@@ -24,6 +34,51 @@ export function overallState(states: readonly HealthKey[]): { label: string; key
   return { label: 'Status partly unknown', key: 'unknown' }
 }
 
+/** How often a wall display asks for fresh health. */
+export const REFRESH_MS = 60_000
+
+interface StatusServices {
+  list: ServiceSummary[] | null
+  failed: boolean
+}
+
+/**
+ * Service health for the tiles, fetched again every `REFRESH_MS`. Nothing is
+ * requested while there is no tile to show, so a visitor does not get the
+ * inventory for an empty page.
+ */
+function useStatusServices(wanted: boolean): StatusServices {
+  const [state, setState] = useState<StatusServices>({ list: null, failed: false })
+
+  useEffect(() => {
+    if (!wanted) {
+      return undefined
+    }
+    const controller = new AbortController()
+    const load = () => {
+      getJson<ServiceSummary[]>('/api/services', controller.signal)
+        .then((list) => {
+          if (!controller.signal.aborted) {
+            setState({ list, failed: false })
+          }
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) {
+            setState({ list: null, failed: true })
+          }
+        })
+    }
+    load()
+    const timer = window.setInterval(load, REFRESH_MS)
+    return () => {
+      controller.abort()
+      window.clearInterval(timer)
+    }
+  }, [wanted])
+
+  return state
+}
+
 /**
  * The guest view: an overall state and one tile per public service. Tiles
  * show only a public label and up/down: never hostnames, addresses, URLs or
@@ -31,31 +86,42 @@ export function overallState(states: readonly HealthKey[]): { label: string; key
  * an empty state.
  */
 export function StatusPage() {
+  const hub = useHubState()
   const tiles = useFeatureData(getStatusTiles)
-  const services = useApi<ServiceSummary[]>('/api/services')
-  const list = services.state === 'ready' ? services.data : []
+  const tileList = tiles.result?.data ?? []
+  const services = useStatusServices(tileList.length > 0)
 
-  const entries = (tiles.result?.data ?? []).map((tile) => {
-    const service = list.find((item) => item.id === tile.serviceId)
+  // An outage must not read as "nothing published": say that there is no status.
+  const unavailable = hub.state === 'down' || tiles.error !== null || services.failed
+  const checking =
+    !unavailable && (tiles.result === null || (tileList.length > 0 && services.list === null))
+  const ready = !unavailable && !checking
+
+  const entries = (ready ? tileList : []).map((tile) => {
+    const service = services.list?.find((item) => item.id === tile.serviceId)
     return { tile, state: healthKey(service?.health?.status ?? null) }
   })
   const overall = overallState(entries.map((entry) => entry.state))
+  const headline = unavailable
+    ? { label: 'Status is unavailable right now', key: 'unknown' }
+    : checking
+      ? { label: 'Checking…', key: 'unknown' }
+      : overall
 
   return (
     <div className="status">
-      <p className="status-overall" data-health={overall.key} role="status">
-        {overall.label}
+      <p className="status-overall" data-health={headline.key} role="status">
+        {headline.label}
       </p>
       <TodoBadge needs="public tiles setting" id="status-public" />
-      {tiles.result !== null && entries.length === 0 && (
+      {ready && entries.length === 0 && (
         <p className="status-note">No services are shown on this page yet.</p>
       )}
-      {tiles.error !== null && <p role="alert">Could not load the status tiles.</p>}
       <ul className="status-tiles">
         {entries.map(({ tile, state }) => (
           <li key={tile.serviceId} className="status-tile" data-health={state}>
             <span className="status-tile-label">{tile.label}</span>
-            <span className="status-tile-state">{state === 'up' ? 'Up' : state === 'unknown' ? 'Unknown' : state === 'down' ? 'Down' : 'Degraded'}</span>
+            <span className="status-tile-state">{STATE_LABEL[state]}</span>
           </li>
         ))}
       </ul>

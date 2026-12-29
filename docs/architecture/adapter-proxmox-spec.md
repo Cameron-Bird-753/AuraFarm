@@ -71,6 +71,7 @@ Source: `GET /api2/json/cluster/resources` (one call; works on standalone hosts 
 ## 4. Metrics (af-1020)
 `async def metrics(self) -> list[Metric]` from one `GET /api2/json/cluster/resources`, using the section 3 native ids:
 - `node` items with `status == "online"` and `qemu` / `lxc` items with `status == "running"`: `cpu_usage` (unit `ratio`, from `cpu`) and `memory_used` (unit `bytes`, from `mem`).
+- Online `node` items also give `memory_total` (unit `bytes`, from `maxmem`).
 - `storage` items: `disk_used` (unit `bytes`, from `disk`) and `disk_total` (unit `bytes`, from `maxdisk`).
 - A metric whose source value is missing, a `bool`, or not a number is skipped. `entity_id` is the item's GlobalId. Order: by `entity_id`, then `name`.
 

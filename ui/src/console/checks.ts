@@ -1,5 +1,8 @@
 import type { CheckKind, CheckResult } from '../data/types'
 
+/** Kinds the hub cannot run: they need raw sockets or a subprocess. */
+export const NOT_BUILT: readonly CheckKind[] = ['ping', 'traceroute']
+
 export const CHECK_BUTTONS: readonly { kind: CheckKind; label: string }[] = [
   { kind: 'ping', label: 'Ping' },
   { kind: 'dns', label: 'DNS lookup' },
@@ -17,20 +20,16 @@ export function checkLabel(kind: CheckKind): string {
 export interface TimelineEntry {
   id: number
   kind: CheckKind
+  /** Inventory service id. */
+  service: string
+  /** Port chosen for a Port check, else undefined. */
+  port: number | undefined
+  /** What the card shows: the service name, with the port if one was chosen. */
   target: string
   /** Wall-clock time the check started (ISO). */
   startedAt: string
   /** Null while the check is still running. */
   result: CheckResult | null
-}
-
-/** The port number in `text`, or null when it is not a whole number from 1 to 65535. */
-export function parsePort(text: string): number | null {
-  if (!/^\d{1,5}$/.test(text.trim())) {
-    return null
-  }
-  const port = Number(text)
-  return port >= 1 && port <= 65535 ? port : null
 }
 
 /** The plain-text line the Copy button puts on the clipboard. */

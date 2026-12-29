@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from aurafarm_hub.inventory.loader import load_inventory
 from aurafarm_hub.registry import load_instances
@@ -34,3 +35,28 @@ def test_instances_point_at_loopback_with_a_short_timeout() -> None:
     assert ports["proxmox"] == "http://127.0.0.1:8801"
     assert ports["homeassistant"] == "http://127.0.0.1:8802"
     assert ports["frigate"] == "https://127.0.0.1:8803"
+
+
+def test_check_targets_are_loopback() -> None:
+    inventory = load_inventory(INVENTORY)
+    for host in inventory.hosts:
+        assert all(address.ip.is_loopback for address in host.addresses)
+    for service in inventory.services:
+        if service.url is not None:
+            assert urlsplit(service.url).hostname == "localhost"
+
+
+def test_service_urls_point_at_a_mock_with_a_fixture() -> None:
+    fixtures = Path(__file__).resolve().parents[2] / "adapters"
+    served = {
+        8801: ("proxmox", "get__api2_json_version.json"),
+        8802: ("homeassistant", "get__api_.json"),
+        8803: ("frigate", "get__api_stats.json"),
+    }
+    urls = [s.url for s in load_inventory(INVENTORY).services if s.url is not None]
+    assert len(urls) == len(served)
+    for url in urls:
+        parts = urlsplit(str(url))
+        adapter, name = served[parts.port]
+        assert name == "get_" + parts.path.replace("/", "_") + ".json"
+        assert (fixtures / adapter / "fixtures" / "http" / "sample" / name).is_file()

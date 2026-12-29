@@ -1,11 +1,13 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from '../app/App'
 import { MAX_ROWS } from '../logs/LogsPage'
+import { SAMPLE_LOGS } from '../sample/logs'
+import type { LogLine } from '../data/types'
 import services from '../test/fixtures/services.json'
-import { overallState } from '../status/StatusPage'
+import { overallState, REFRESH_MS } from '../status/StatusPage'
 import { ROLES, TIERS } from '../users/roles'
 
 function jsonResponse(body: unknown): Response {
@@ -52,6 +54,26 @@ describe('Logs page', () => {
     expect(await screen.findByText('sample data')).toBeDefined()
   })
 
+  it('shows at most MAX_ROWS rows and says how many there are', async () => {
+    const lines = SAMPLE_LOGS as LogLine[]
+    const original = lines.length
+    for (let index = 0; index < MAX_ROWS; index += 1) {
+      lines.push({ ...lines[0], id: `extra-${index}` })
+    }
+    try {
+      stubApi('demo')
+      go('#/logs')
+      render(<App />)
+
+      const table = await screen.findByRole('table')
+      expect(within(table).getAllByRole('row')).toHaveLength(MAX_ROWS + 1)
+      const total = original + MAX_ROWS
+      expect(screen.getByText(`Showing ${MAX_ROWS} of ${total} lines, newest first.`)).toBeDefined()
+    } finally {
+      lines.length = original
+    }
+  })
+
   it('filters by service, severity and text', async () => {
     const user = userEvent.setup()
     stubApi('demo')
@@ -92,40 +114,6 @@ describe('Logs page', () => {
     expect(await screen.findByText('No log data yet.')).toBeDefined()
     expect(screen.queryByRole('table')).toBeNull()
     expect(screen.getByText('TODO: needs /api/logs (roadmap Phase 3)')).toBeDefined()
-    expect(screen.queryByText('sample data')).toBeNull()
-  })
-})
-
-describe('Cases page', () => {
-  it('lists sample cases and shows the detail of the selected one', async () => {
-    const user = userEvent.setup()
-    stubApi('demo')
-    go('#/cases')
-    render(<App />)
-
-    await user.click(await screen.findByRole('button', { name: /Docs unreachable after reboot/ }))
-    const detail = screen.getByRole('region', { name: 'Case detail' })
-    expect(within(detail).getByText('http docs: fail (HTTP 502)')).toBeDefined()
-    expect(within(detail).getByText('resolved')).toBeDefined()
-    expect(await screen.findByText('sample data')).toBeDefined()
-  })
-
-  it('has a disabled New case button with its TODO', async () => {
-    stubApi('demo')
-    go('#/cases')
-    render(<App />)
-
-    expect((screen.getByRole('button', { name: 'New case' }) as HTMLButtonElement).disabled).toBe(true)
-    expect(screen.getByText('TODO: needs cases store')).toBeDefined()
-  })
-
-  it('is empty in live mode', async () => {
-    stubApi('live')
-    go('#/cases')
-    render(<App />)
-
-    expect(await screen.findByText('No cases yet.')).toBeDefined()
-    expect(screen.queryByText(/Docs unreachable/)).toBeNull()
     expect(screen.queryByText('sample data')).toBeNull()
   })
 })
@@ -186,8 +174,8 @@ describe('Users page', () => {
 })
 
 describe('Settings page', () => {
-  it('shows the hub version, mode and contract and fetches no instances', async () => {
-    const stub = stubApi('demo')
+  it('shows the hub version, mode and contract', async () => {
+    stubApi('demo', { '/api/instances': [] })
     go('#/settings')
     render(<App />)
 
@@ -195,9 +183,44 @@ describe('Settings page', () => {
     const list = hub.closest('dl')
     expect(list?.textContent).toContain('demo')
     expect(list?.textContent).toContain('1')
-    expect(screen.getByText('TODO: needs /api/instances')).toBeDefined()
-    const paths = stub.mock.calls.map((call) => String(call[0]))
-    expect(paths).toEqual(['/api/health'])
+    expect(await screen.findByText('No adapter instances are configured.')).toBeDefined()
+  })
+
+  it('says when the adapter instances cannot be loaded', async () => {
+    stubApi('demo')
+    go('#/settings')
+    render(<App />)
+
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('Could not load adapter instances')
+    expect(screen.queryByRole('table', { name: 'Adapter instances' })).toBeNull()
+    expect(screen.queryByText('No adapter instances are configured.')).toBeNull()
+  })
+
+  it('lists the adapter instances with their health', async () => {
+    stubApi('live', {
+      '/api/instances': [
+        {
+          key: 'proxmox:sample',
+          adapter: 'proxmox',
+          adapter_name: 'Proxmox VE',
+          instance: 'sample',
+          version: '0.1.0',
+          category: ['hypervisor'],
+          capabilities: ['health', 'metrics'],
+          health: { status: 'down', reason: 'timeout', checked_at: '2026-12-25T10:00:00Z' },
+        },
+      ],
+    })
+    go('#/settings')
+    render(<App />)
+
+    const table = await screen.findByRole('table', { name: 'Adapter instances' })
+    const row = within(table).getAllByRole('row')[1]
+    expect(row.textContent).toContain('proxmox:sample')
+    expect(row.textContent).toContain('Proxmox VE')
+    expect(row.textContent).toContain('down timeout')
+    expect(screen.queryByText('sample data')).toBeNull()
   })
 
   it('has the Not built yet table', async () => {
@@ -250,6 +273,71 @@ describe('Status page', () => {
 
     expect(await screen.findByText('No services are shown on this page yet.')).toBeDefined()
     expect(screen.queryByText('Name lookups')).toBeNull()
+  })
+
+  it('says the status is unavailable when the hub is down', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('offline')
+      }),
+    )
+    go('#/status')
+    render(<App />)
+
+    expect(await screen.findByText('Status is unavailable right now')).toBeDefined()
+    expect(screen.queryByText('No services are shown on this page yet.')).toBeNull()
+  })
+
+  it('says the status is unavailable when service health cannot be read', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown) => {
+        if (String(input) === '/api/health') {
+          return jsonResponse({ status: 'ok', version: '0.1.0', mode: 'demo', contract: 1 })
+        }
+        throw new TypeError('offline')
+      }),
+    )
+    go('#/status')
+    render(<App />)
+
+    expect(await screen.findByText('Status is unavailable right now')).toBeDefined()
+    expect(screen.queryByText('Name lookups')).toBeNull()
+  })
+
+  it('marks sample tiles as sample data', async () => {
+    stubApi('demo')
+    go('#/status')
+    render(<App />)
+
+    expect(await screen.findByText('sample data')).toBeDefined()
+    expect(screen.queryByText('DEMO')).toBeNull()
+  })
+
+  it('does not fetch the inventory when there is no tile to show', async () => {
+    const stub = stubApi('live')
+    go('#/status')
+    render(<App />)
+
+    await screen.findByText('No services are shown on this page yet.')
+    expect(stub.mock.calls.map((call) => String(call[0]))).toEqual(['/api/health'])
+  })
+
+  it('asks for fresh health again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const stub = stubApi('demo')
+      go('#/status')
+      render(<App />)
+      await screen.findByText('Name lookups')
+      const count = () => stub.mock.calls.filter((call) => call[0] === '/api/services').length
+      expect(count()).toBe(1)
+      await act(() => vi.advanceTimersByTimeAsync(REFRESH_MS))
+      expect(count()).toBe(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('works out the overall state', () => {

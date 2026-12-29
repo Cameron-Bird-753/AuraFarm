@@ -1,19 +1,22 @@
-// The only place pages get data from for features the hub cannot serve yet.
-// One function per feature. In demo mode they return sample data; in live mode
-// they return source 'none' and empty data, so a page shows its empty state and
-// TodoBadge. When a hub endpoint exists, only the function body changes.
+// The only place pages get data from for the features added after the first
+// views. One function per feature. A feature the hub serves calls it and returns
+// source 'hub'. For the others, demo mode returns sample data and live mode
+// returns source 'none' and empty data, so a page shows its empty state and
+// TodoBadge.
 
-import { sampleCheck, sampleCheckDelay } from '../sample/checks'
+import { getJson, sendJson } from '../api/client'
+import type { AdapterInstance, HubResources } from '../api/types'
+
 import { SAMPLE_LOGS } from '../sample/logs'
 import {
-  SAMPLE_CASES,
   SAMPLE_CHAT,
   SAMPLE_RUNBOOKS,
   SAMPLE_STATUS_TILES,
   SAMPLE_USERS,
 } from '../sample/misc'
-import { SAMPLE_RESOURCES } from '../sample/resources'
 import type {
+  CaseFields,
+  CaseQuery,
   CaseRecord,
   ChatMessage,
   CheckKind,
@@ -31,26 +34,64 @@ function sample<T>(mode: HubMode, data: T, empty: T): DataResult<T> {
   return mode === 'demo' ? { source: 'sample', data } : { source: 'none', data: empty }
 }
 
-/** Host resource metrics. Will call `GET /api/resources`. */
-export async function getResources(mode: HubMode): Promise<DataResult<Resources>> {
-  return sample(mode, SAMPLE_RESOURCES, { hosts: [], pools: [], wan: null })
+/** Configured adapter instances, from `GET /api/instances`. */
+export async function getInstances(): Promise<DataResult<AdapterInstance[]>> {
+  return { source: 'hub', data: await getJson<AdapterInstance[]>('/api/instances') }
+}
+
+/** Host and storage use, from `GET /api/resources`. */
+export async function getResources(): Promise<DataResult<Resources>> {
+  const body = await getJson<HubResources>('/api/resources')
+  return {
+    source: 'hub',
+    data: {
+      hosts: body.hosts.map((host) => ({
+        id: host.id,
+        name: host.name,
+        instance: host.instance,
+        cpuPct: host.cpu_pct,
+        ramUsedBytes: host.memory_used_bytes,
+        ramTotalBytes: host.memory_total_bytes,
+        cpuHistory: host.cpu_history,
+      })),
+      pools: body.storage.map((pool) => ({
+        id: pool.id,
+        name: pool.name,
+        host: pool.host,
+        usedBytes: pool.used_bytes,
+        totalBytes: pool.total_bytes,
+      })),
+      wan: body.wan,
+      errors: body.errors,
+    },
+  }
 }
 
 /**
- * Run one diagnostic check. Will call `POST /api/checks`. In demo mode it
- * resolves after 300 to 900 ms with a result that is the same every time for
- * the same (kind, target).
+ * Run one diagnostic check with `POST /api/checks`. The target is an inventory
+ * service: the hub takes the address from the inventory.
  */
 export async function runCheck(
-  mode: HubMode,
+  service: string,
   kind: CheckKind,
-  target: string,
-): Promise<DataResult<CheckResult | null>> {
-  if (mode !== 'demo') {
-    return { source: 'none', data: null }
+  port?: number,
+): Promise<DataResult<CheckResult>> {
+  const body = await sendJson<Omit<CheckResult, 'durationMs'> & { duration_ms: number }>(
+    'POST',
+    '/api/checks',
+    { kind, service, ...(port === undefined ? {} : { port }) },
+  )
+  return {
+    source: 'hub',
+    data: {
+      kind: body.kind,
+      service: body.service,
+      port: body.port,
+      outcome: body.outcome,
+      detail: body.detail,
+      durationMs: body.duration_ms,
+    },
   }
-  await new Promise<void>((resolve) => setTimeout(resolve, sampleCheckDelay(kind, target)))
-  return { source: 'sample', data: sampleCheck(kind, target) }
 }
 
 /** Log lines, newest first. Will call `GET /api/logs` (roadmap Phase 3). */
@@ -64,9 +105,26 @@ export async function getRunbooks(mode: HubMode): Promise<DataResult<Runbook[]>>
   return sample(mode, [...SAMPLE_RUNBOOKS], [])
 }
 
-/** Cases. Needs the cases store. */
-export async function getCases(mode: HubMode): Promise<DataResult<CaseRecord[]>> {
-  return sample(mode, [...SAMPLE_CASES], [])
+/** Cases, newest first, from `GET /api/cases`. */
+export async function getCases(query: CaseQuery): Promise<DataResult<CaseRecord[]>> {
+  const params = new URLSearchParams({ limit: '200' })
+  if (query.text.trim() !== '') {
+    params.set('q', query.text.trim())
+  }
+  if (query.status !== '') {
+    params.set('status', query.status)
+  }
+  return { source: 'hub', data: await getJson<CaseRecord[]>(`/api/cases?${params}`) }
+}
+
+/** Open a case with `POST /api/cases`. */
+export function createCase(fields: Partial<CaseFields>): Promise<CaseRecord> {
+  return sendJson<CaseRecord>('POST', '/api/cases', fields)
+}
+
+/** Change a case with `PATCH /api/cases/{id}`. */
+export function updateCase(id: number, changes: Partial<CaseFields>): Promise<CaseRecord> {
+  return sendJson<CaseRecord>('PATCH', `/api/cases/${id}`, changes)
 }
 
 /** Users with their role. Needs auth and RBAC. */

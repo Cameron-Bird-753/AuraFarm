@@ -13,13 +13,15 @@ export interface DataResult<T> {
 }
 
 export interface HostResources {
-  /** Inventory host id (inventory/demo/hosts.yaml). */
+  /** Inventory host id, or the node name when the inventory has no such host. */
   id: string
   name: string
+  /** Adapter instance that reported the host. */
+  instance: string
   cpuPct: number
-  ramUsedGb: number
-  ramTotalGb: number
-  /** 24 CPU samples, oldest first, percent. */
+  ramUsedBytes: number | null
+  ramTotalBytes: number | null
+  /** Up to 24 CPU samples, oldest first, percent. */
   cpuHistory: number[]
 }
 
@@ -27,9 +29,8 @@ export interface StoragePool {
   id: string
   name: string
   host: string
-  usedTb: number
-  totalTb: number
-  health: 'ONLINE' | 'DEGRADED' | 'FAULTED'
+  usedBytes: number
+  totalBytes: number
 }
 
 export interface WanStatus {
@@ -43,7 +44,10 @@ export interface WanStatus {
 export interface Resources {
   hosts: HostResources[]
   pools: StoragePool[]
+  /** Null until an OPNsense adapter exists. */
   wan: WanStatus | null
+  /** Instances that could not be read. */
+  errors: { instance: string; reason: string }[]
 }
 
 export type CheckKind = 'ping' | 'dns' | 'port' | 'http' | 'tls' | 'traceroute'
@@ -52,7 +56,10 @@ export type CheckOutcome = 'pass' | 'fail' | 'warn'
 
 export interface CheckResult {
   kind: CheckKind
-  target: string
+  /** Inventory service id. */
+  service: string
+  /** The port looked at; null for a DNS check. */
+  port: number | null
   outcome: CheckOutcome
   /** Short detail text. */
   detail: string
@@ -80,16 +87,30 @@ export interface Runbook {
   summary: string
 }
 
-export interface CaseRecord {
-  id: string
+/** The fields of a case the user edits (`POST` and `PATCH /api/cases`). */
+export interface CaseFields {
   title: string
   /** Inventory service id. */
   service: string
-  /** ISO timestamp. */
-  opened: string
   status: 'open' | 'resolved'
-  /** Short descriptions of the checks linked to the case. */
+  symptoms: string
+  root_cause: string
+  resolution: string
+  /** Lines describing the checks linked to the case. */
   checks: string[]
+}
+
+/** A case as the hub returns it. */
+export interface CaseRecord extends CaseFields {
+  id: number
+  /** ISO timestamp. */
+  opened_at: string
+  resolved_at: string | null
+}
+
+export interface CaseQuery {
+  text: string
+  status: '' | 'open' | 'resolved'
 }
 
 export interface UserRecord {

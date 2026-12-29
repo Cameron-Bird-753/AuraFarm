@@ -50,6 +50,14 @@ metrics:
     value: 41
     unit: Celsius
     native_id: disk/sda
+  - name: disk_used
+    value: 812
+    unit: GiB
+    native_id: pool/tank
+  - name: disk_total
+    value: 4000
+    unit: GiB
+    native_id: pool/tank
 
 checks:
   - id: scrub-status

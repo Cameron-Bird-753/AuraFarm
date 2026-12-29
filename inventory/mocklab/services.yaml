@@ -1,4 +1,5 @@
-# Services the mocklab fixtures describe.
+# Services the mocklab fixtures describe. Web, Home automation and Frigate point at the
+# mock servers, so their checks have something to answer.
 - id: dns
   name: DNS
   host: pve-sample
@@ -11,8 +12,9 @@
   host: pve-sample
   category: web
   entity: proxmox:sample:vm/100
+  url: http://localhost:8801/api2/json/version
   ports:
-    - 443
+    - 8801
   depends_on:
     - dns
 - id: media
@@ -29,8 +31,9 @@
   host: ha-sample
   category: automation
   entity: homeassistant:sample:light.kitchen
+  url: http://localhost:8802/api/
   ports:
-    - 8123
+    - 8802
   depends_on:
     - dns
 - id: frigate
@@ -38,8 +41,9 @@
   host: nvr-sample
   category: security
   entity: frigate:sample:server
+  url: https://localhost:8803/api/stats
   ports:
-    - 8971
+    - 8803
 - id: front-door
   name: Front door camera
   host: nvr-sample

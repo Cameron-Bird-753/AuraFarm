@@ -18,7 +18,7 @@ import os
 import re
 import sqlite3
 import threading
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from importlib.resources import files
 from importlib.resources.abc import Traversable
@@ -26,6 +26,8 @@ from pathlib import Path
 
 from aurafarm_sdk.models import Entity, ErrorCode, Health, HealthStatus
 from pydantic import BaseModel, ConfigDict
+
+from aurafarm_hub.store.cases import COLUMNS, SELECT, Case, case_from_row, like_pattern
 
 #: Accepted migration file names: four digits, underscore, lower-case name.
 MIGRATION_NAME_RE = re.compile(r"^(\d{4})_[a-z0-9_]+\.sql$")
@@ -252,6 +254,68 @@ class Store:
                 self._connection.execute("ROLLBACK")
                 raise StoreError(f"cannot save entities for {instance_key!r}: {exc}") from exc
 
+    def list_cases(self, text: str, status: str | None, limit: int) -> list[Case]:
+        """Return up to ``limit`` cases, newest first, filtered by ``text`` and ``status``."""
+        where: list[str] = []
+        values: list[object] = []
+        if text:
+            fields = ("title", "service_id", "symptoms", "root_cause", "resolution")
+            where.append("(" + " OR ".join(f"{name} LIKE ? ESCAPE '\\'" for name in fields) + ")")
+            values.extend([like_pattern(text)] * len(fields))
+        if status is not None:
+            where.append("status = ?")
+            values.append(status)
+        clause = f" WHERE {' AND '.join(where)}" if where else ""
+        with self._lock:
+            self._ensure_open()
+            rows = self._connection.execute(
+                f"{SELECT}{clause} ORDER BY id DESC LIMIT ?", (*values, limit)
+            ).fetchall()
+        return [case_from_row(row) for row in rows]
+
+    def get_case(self, case_id: int) -> Case | None:
+        """Return one case, or ``None``."""
+        with self._lock:
+            self._ensure_open()
+            row = self._connection.execute(f"{SELECT} WHERE id = ?", (case_id,)).fetchone()
+        return None if row is None else case_from_row(row)
+
+    def create_case(self, fields: Mapping[str, object], now: datetime) -> Case:
+        """Insert a case with every editable field and return it."""
+        values = _case_columns(fields)
+        values["opened_at"] = now.isoformat()
+        values["resolved_at"] = now.isoformat() if values["status"] == "resolved" else None
+        names = ", ".join(values)
+        marks = ", ".join("?" for _ in values)
+        with self._lock:
+            self._ensure_open()
+            cursor = self._connection.execute(
+                f"INSERT INTO cases ({names}) VALUES ({marks})", tuple(values.values())
+            )
+            row = self._connection.execute(f"{SELECT} WHERE id = ?", (cursor.lastrowid,)).fetchone()
+        return case_from_row(row)
+
+    def update_case(
+        self, case_id: int, changes: Mapping[str, object], now: datetime
+    ) -> Case | None:
+        """Change ``changes`` on one case and return it, or ``None`` when unknown."""
+        values = _case_columns(changes)
+        sets = [f"{name} = ?" for name in values]
+        params = list(values.values())
+        if values.get("status") == "open":
+            sets.append("resolved_at = NULL")
+        elif values.get("status") == "resolved":
+            sets.append("resolved_at = COALESCE(resolved_at, ?)")
+            params.append(now.isoformat())
+        with self._lock:
+            self._ensure_open()
+            if sets:
+                self._connection.execute(
+                    f"UPDATE cases SET {', '.join(sets)} WHERE id = ?", (*params, case_id)
+                )
+            row = self._connection.execute(f"{SELECT} WHERE id = ?", (case_id,)).fetchone()
+        return None if row is None else case_from_row(row)
+
     def _event_changed(self, instance_key: str, status: str, reason: str | None) -> bool:
         """Whether ``status``/``reason`` differ from the instance's newest event."""
         row = self._connection.execute(
@@ -332,6 +396,14 @@ class Store:
             except sqlite3.Error as exc:
                 self._connection.execute("ROLLBACK")
                 raise StoreError(f"migration {name!r} failed: {exc}") from exc
+
+
+def _case_columns(fields: Mapping[str, object]) -> dict[str, object]:
+    """Map API field names to column values; unknown names raise ``KeyError``."""
+    return {
+        COLUMNS[name]: json.dumps(value) if name == "checks" else value
+        for name, value in fields.items()
+    }
 
 
 def _event_from_row(row: tuple[object, ...]) -> HealthEvent:

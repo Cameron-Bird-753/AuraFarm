@@ -1,8 +1,9 @@
 """Background health poller: keep checks coming when nobody has the page open.
 
 The lifespan starts one :class:`Poller` when ``poll_seconds`` is greater than
-zero. Every interval it asks the registry to refresh each adapter instance, one
-at a time; a failing instance is logged (redacted) and never stops the loop.
+zero. Every interval it asks the registry to refresh each adapter instance (health,
+then the CPU history from ``metrics()``), one at a time; a failing instance is
+logged (redacted) and never stops the loop.
 See ``docs/architecture/hub-store-spec.md`` section 2.
 """
 
@@ -57,6 +58,14 @@ class Poller:
                 except Exception as exc:  # one broken instance must not stop the loop
                     logger.warning(
                         "health poll failed for %s: %s",
+                        key,
+                        self._registry.redact(str(exc)),
+                    )
+                try:
+                    await self._registry.sample_metrics(key)
+                except Exception as exc:
+                    logger.warning(
+                        "metrics poll failed for %s: %s",
                         key,
                         self._registry.redact(str(exc)),
                     )

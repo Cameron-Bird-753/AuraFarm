@@ -54,6 +54,7 @@ export function UsersPage() {
       <section aria-labelledby="users-list-title">
         <h3 id="users-list-title">Users</h3>
         {error !== null && <p role="alert">Could not load users: {error}</p>}
+        {result === null && error === null && <p className="users-note">Loading users…</p>}
         {result !== null && users.length === 0 && <p className="users-note">No users yet.</p>}
         {users.length > 0 && (
           <table className="users-table">

@@ -5,6 +5,7 @@
     "host": "pve1",
     "category": "network",
     "url": null,
+    "ports": [53],
     "entity": "demo:pve1:vm/101",
     "health": {
       "status": "up",
@@ -19,6 +20,7 @@
     "host": "pve2",
     "category": "docs",
     "url": "http://10.10.10.12:3000",
+    "ports": [3000],
     "entity": "demo:pve2:vm/102",
     "health": {
       "status": "up",
@@ -33,6 +35,7 @@
     "host": "opnsense",
     "category": "network",
     "url": "https://10.10.10.1",
+    "ports": [],
     "entity": "demo:opnsense:interface/wan",
     "health": null
   },
@@ -42,6 +45,7 @@
     "host": "homeassistant",
     "category": "automation",
     "url": "http://10.10.30.10:8123",
+    "ports": [8123],
     "entity": "demo:homeassistant:light/kitchen",
     "health": {
       "status": "down",
@@ -56,6 +60,7 @@
     "host": "pve2",
     "category": "media",
     "url": "http://10.10.10.12:8096",
+    "ports": [8096],
     "entity": "demo:pve2:vm/105",
     "health": {
       "status": "up",
@@ -70,6 +75,7 @@
     "host": "truenas",
     "category": "storage",
     "url": null,
+    "ports": [445],
     "entity": "demo:truenas:dataset/tank/media",
     "health": {
       "status": "degraded",
@@ -84,6 +90,7 @@
     "host": "truenas",
     "category": "storage",
     "url": null,
+    "ports": [445],
     "entity": "demo:truenas:service/smb",
     "health": {
       "status": "up",

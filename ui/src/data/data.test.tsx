@@ -3,14 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { SampleDataProvider, useShowsSampleData } from '../app/SampleData'
 import {
-  getCases,
   getChatExample,
   getLogs,
-  getResources,
   getRunbooks,
   getStatusTiles,
   getUsers,
-  runCheck,
 } from './index'
 import type { DataResult } from './types'
 import { useFeatureData } from './useFeatureData'
@@ -21,10 +18,8 @@ afterEach(() => {
 })
 
 const LOADERS: [string, (mode: 'demo' | 'live') => Promise<DataResult<unknown>>][] = [
-  ['getResources', getResources],
   ['getLogs', getLogs],
   ['getRunbooks', getRunbooks],
-  ['getCases', getCases],
   ['getUsers', getUsers],
   ['getStatusTiles', getStatusTiles],
   ['getChatExample', getChatExample],
@@ -39,20 +34,11 @@ describe('data functions', () => {
   it.each(LOADERS)('%s returns source none and empty data in live mode', async (_name, load) => {
     const result = await load('live')
     expect(result.source).toBe('none')
-    const data = result.data as { hosts?: unknown[]; pools?: unknown[]; wan?: unknown }
-    if (Array.isArray(result.data)) {
-      expect(result.data).toHaveLength(0)
-    } else {
-      expect(data.hosts).toHaveLength(0)
-      expect(data.pools).toHaveLength(0)
-      expect(data.wan).toBeNull()
-    }
+    expect(result.data).toHaveLength(0)
   })
 
   it('returns the sample data non-empty in demo mode', async () => {
     expect((await getLogs('demo')).data.length).toBeGreaterThan(50)
-    expect((await getResources('demo')).data.hosts.length).toBeGreaterThan(0)
-    expect((await getResources('demo')).data.hosts[0].cpuHistory).toHaveLength(24)
   })
 
   it('sorts logs newest first', async () => {
@@ -72,15 +58,10 @@ describe('data functions', () => {
 })
 
 describe('sample content', () => {
-  const hosts = ['pve1', 'pve2', 'opnsense', 'truenas', 'homeassistant']
   const services = ['dns', 'media', 'media-share', 'storage', 'docs', 'home', 'firewall']
 
   it('names only demo inventory hosts and services', async () => {
-    const resources = (await getResources('demo')).data
-    for (const host of resources.hosts) expect(hosts).toContain(host.id)
-    for (const pool of resources.pools) expect(hosts).toContain(pool.host)
     for (const line of (await getLogs('demo')).data) expect(services).toContain(line.service)
-    for (const item of (await getCases('demo')).data) expect(services).toContain(item.service)
     for (const tile of (await getStatusTiles('demo')).data) expect(services).toContain(tile.serviceId)
   })
 
@@ -97,38 +78,8 @@ describe('sample content', () => {
   })
 })
 
-describe('runCheck', () => {
-  it('resolves in demo mode after 300 to 900 ms', async () => {
-    vi.useFakeTimers()
-    let done = false
-    const promise = runCheck('demo', 'ping', 'pve1').then((result) => {
-      done = true
-      return result
-    })
-    await vi.advanceTimersByTimeAsync(299)
-    expect(done).toBe(false)
-    await vi.advanceTimersByTimeAsync(601)
-    const result = await promise
-    expect(result.source).toBe('sample')
-    expect(['pass', 'warn', 'fail']).toContain(result.data?.outcome)
-    expect(result.data?.detail).not.toBe('')
-  })
-
-  it('gives the same answer for the same kind and target', async () => {
-    vi.useFakeTimers()
-    const first = runCheck('demo', 'http', 'dns')
-    const second = runCheck('demo', 'http', 'dns')
-    await vi.advanceTimersByTimeAsync(900)
-    expect((await first).data).toEqual((await second).data)
-  })
-
-  it('returns none in live mode without waiting', async () => {
-    expect(await runCheck('live', 'ping', 'pve1')).toEqual({ source: 'none', data: null })
-  })
-})
-
 function Probe() {
-  const { result, error } = useFeatureData(getCases)
+  const { result, error } = useFeatureData(getUsers)
   const flagged = useShowsSampleData()
   return <p>{`${error !== null ? 'error' : result === null ? 'loading' : result.source}:${flagged ? 'flag' : 'noflag'}`}</p>
 }

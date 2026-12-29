@@ -14,6 +14,7 @@ const SERVICES: ServiceSummary[] = [
     host: 'pve1',
     category: 'network',
     url: null,
+    ports: [53],
     entity: 'demo:pve1:vm/101',
     health: {
       status: 'up',
@@ -220,7 +221,7 @@ describe('App', () => {
     render(<App />)
 
     expect(screen.getByRole('heading', { name: 'Not built yet' })).toBeDefined()
-    expect(screen.getAllByText('/api/checks').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('raw sockets or a subprocess').length).toBeGreaterThan(0)
   })
 
   it('switches pages when a nav link is clicked', async () => {

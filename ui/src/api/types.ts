@@ -27,6 +27,8 @@ export interface ServiceSummary {
   host: string
   category: string
   url: string | null
+  /** Ports the inventory lists for the service. */
+  ports: number[]
   entity: string | null
   health: ServiceHealth | null
 }
@@ -104,4 +106,32 @@ export interface Discovery {
   matched: number
   errors: DiscoveryError[]
   checked_at: string
+}
+
+/** `GET /api/instances`: one configured adapter instance. */
+export interface AdapterInstance {
+  key: string
+  adapter: string
+  adapter_name: string
+  instance: string
+  version: string
+  category: string[]
+  capabilities: string[]
+  health: { status: HealthStatus; reason: string | null; checked_at: string }
+}
+
+/** `GET /api/resources` */
+export interface HubResources {
+  hosts: {
+    id: string
+    name: string
+    instance: string
+    cpu_pct: number
+    memory_used_bytes: number | null
+    memory_total_bytes: number | null
+    cpu_history: number[]
+  }[]
+  storage: { id: string; name: string; host: string; used_bytes: number; total_bytes: number }[]
+  wan: null
+  errors: { instance: string; reason: string }[]
 }
