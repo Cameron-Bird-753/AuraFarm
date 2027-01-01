@@ -145,6 +145,13 @@ export interface SessionUser {
   role: UserRole
 }
 
+/** One entry of `GET /api/users`. */
+export interface HubUser extends SessionUser {
+  id: number
+  disabled: boolean
+  created_at: string
+}
+
 /** `GET /api/auth/session` */
 export interface AuthSession {
   auth: 'on' | 'off'

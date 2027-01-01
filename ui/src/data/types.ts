@@ -113,13 +113,6 @@ export interface CaseQuery {
   status: '' | 'open' | 'resolved'
 }
 
-export interface UserRecord {
-  id: string
-  name: string
-  /** A role name from the role matrix. */
-  role: string
-}
-
 export interface StatusTile {
   /** Inventory service id of a service marked public. */
   serviceId: string

@@ -4,16 +4,11 @@
 // returns source 'none' and empty data, so a page shows its empty state and
 // TodoBadge.
 
-import { getJson, sendJson } from '../api/client'
-import type { AdapterInstance, HubResources } from '../api/types'
+import { getJson, send, sendJson } from '../api/client'
+import type { AdapterInstance, HubResources, HubUser, UserRole } from '../api/types'
 
 import { SAMPLE_LOGS } from '../sample/logs'
-import {
-  SAMPLE_CHAT,
-  SAMPLE_RUNBOOKS,
-  SAMPLE_STATUS_TILES,
-  SAMPLE_USERS,
-} from '../sample/misc'
+import { SAMPLE_CHAT, SAMPLE_RUNBOOKS, SAMPLE_STATUS_TILES } from '../sample/misc'
 import type {
   CaseFields,
   CaseQuery,
@@ -27,7 +22,6 @@ import type {
   Resources,
   Runbook,
   StatusTile,
-  UserRecord,
 } from './types'
 
 function sample<T>(mode: HubMode, data: T, empty: T): DataResult<T> {
@@ -127,9 +121,26 @@ export function updateCase(id: number, changes: Partial<CaseFields>): Promise<Ca
   return sendJson<CaseRecord>('PATCH', `/api/cases/${id}`, changes)
 }
 
-/** Users with their role. Needs auth and RBAC. */
-export async function getUsers(mode: HubMode): Promise<DataResult<UserRecord[]>> {
-  return sample(mode, [...SAMPLE_USERS], [])
+/** The hub's users by name, from `GET /api/users` (admin only). */
+export function getUsers(signal?: AbortSignal): Promise<HubUser[]> {
+  return getJson<HubUser[]>('/api/users', signal)
+}
+
+/** Add a user with `POST /api/users`. */
+export async function createUser(user: {
+  username: string
+  role: UserRole
+  password: string
+}): Promise<void> {
+  await send('POST', '/api/users', user)
+}
+
+/** Change a user with `PATCH /api/users/{id}`. */
+export async function updateUser(
+  id: number,
+  changes: { role?: UserRole; disabled?: boolean; password?: string },
+): Promise<void> {
+  await send('PATCH', `/api/users/${id}`, changes)
 }
 
 /** Public status tiles: which services are public. Needs the public tiles setting. */

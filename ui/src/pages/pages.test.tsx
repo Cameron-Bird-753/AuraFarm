@@ -125,7 +125,8 @@ describe('Users page', () => {
       stubApi(mode)
       go('#/users')
       const { unmount } = render(<App />)
-      const matrix = await screen.findByRole('table', { name: /What each role may do/ })
+      expect(await screen.findByRole('heading', { name: 'Planned roles' })).toBeDefined()
+      const matrix = screen.getByRole('table', { name: /What each role may do/ })
       for (const tier of TIERS) {
         expect(within(matrix).getByRole('columnheader', { name: tier })).toBeDefined()
       }
@@ -147,30 +148,6 @@ describe('Users page', () => {
       'AI agent',
     ])
     expect(ROLES.every((role) => role.grants.length === TIERS.length)).toBe(true)
-  })
-
-  it('shows sample users with every edit control disabled in demo mode', async () => {
-    stubApi('demo')
-    go('#/users')
-    render(<App />)
-
-    expect(await screen.findByText('Alex (sample)')).toBeDefined()
-    expect((screen.getByRole('button', { name: 'Add user' }) as HTMLButtonElement).disabled).toBe(true)
-    const selects = screen.getAllByRole('combobox')
-    expect(selects.length).toBeGreaterThan(0)
-    for (const select of selects) {
-      expect((select as HTMLSelectElement).disabled).toBe(true)
-    }
-    expect(screen.getByText('TODO: needs auth and RBAC')).toBeDefined()
-  })
-
-  it('has no users in live mode', async () => {
-    stubApi('live')
-    go('#/users')
-    render(<App />)
-
-    expect(await screen.findByText('No users yet.')).toBeDefined()
-    expect(screen.queryByText('Alex (sample)')).toBeNull()
   })
 })
 

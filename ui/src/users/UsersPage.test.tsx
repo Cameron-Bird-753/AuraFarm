@@ -1,0 +1,215 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { AuthSession, HubUser, SessionUser } from '../api/types'
+import { App } from '../app/App'
+import { ADMIN, answer, VIEWER, withSession } from '../test/session'
+
+const USERS: HubUser[] = [
+  { id: 2, username: 'kim', role: 'viewer', disabled: false, created_at: '2026-12-25T10:00:00Z' },
+  { id: 3, username: 'lee', role: 'viewer', disabled: true, created_at: '2026-12-26T10:00:00Z' },
+  { id: 1, username: 'robin', role: 'admin', disabled: false, created_at: '2026-12-24T10:00:00Z' },
+]
+const PASSWORD = 'a made-up password'
+
+/** A hub that keeps users. `refuse` is what it answers to a write instead. */
+function stubHub(user: SessionUser = ADMIN, more: Partial<AuthSession> = {}) {
+  const hub = { calls: [] as { call: string; body: unknown }[], refuse: null as Response | null }
+  let users = USERS
+  vi.stubGlobal(
+    'fetch',
+    withSession(
+      async (input, init) => {
+        const path = String(input)
+        const method = init?.method ?? 'GET'
+        if (path === '/api/health') {
+          return answer({ status: 'ok', version: '0.1.0', mode: 'demo', contract: 1 })
+        }
+        const body: unknown = init?.body === undefined ? null : JSON.parse(String(init.body))
+        hub.calls.push({ call: `${method} ${path}`, body })
+        if (method === 'GET') {
+          return answer(users)
+        }
+        if (hub.refuse !== null) {
+          return hub.refuse
+        }
+        // Without a body: the page reads the list again instead of trusting the answer.
+        if (method === 'POST') {
+          const { username, role } = body as HubUser
+          users = [...users, { ...USERS[0], id: 9, username, role }]
+          return new Response(null, { status: 201 })
+        }
+        const id = Number(path.split('/').at(-1))
+        users = users.map((item) => (item.id === id ? { ...item, ...(body as object) } : item))
+        return new Response(null, { status: 200 })
+      },
+      user,
+      more,
+    ),
+  )
+  return hub
+}
+
+const writes = (hub: ReturnType<typeof stubHub>) =>
+  hub.calls.filter(({ call }) => !call.startsWith('GET'))
+
+async function row(name: string) {
+  const list = await screen.findByRole('list', { name: 'Users' })
+  const item = within(list).getByText(name).closest('li')
+  if (item === null) {
+    throw new Error(`no row for ${name}`)
+  }
+  return within(item)
+}
+
+beforeEach(() => window.history.replaceState(null, '', '#/users'))
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('Users page', () => {
+  it('lists the users of the hub', async () => {
+    stubHub()
+    render(<App />)
+
+    expect((await row('kim')).getByText('viewer')).toBeDefined()
+    expect((await row('lee')).getByText('disabled')).toBeDefined()
+    expect((await row('robin')).getByText('you')).toBeDefined()
+    expect(screen.queryByText('sample data')).toBeNull()
+  })
+
+  it('adds a user, lower-cased, and empties the form', async () => {
+    const user = userEvent.setup()
+    const hub = stubHub()
+    render(<App />)
+    await user.type(await screen.findByLabelText('Name'), 'Noa')
+    await user.selectOptions(screen.getByLabelText('Role'), 'admin')
+    await user.type(screen.getByLabelText('New password'), PASSWORD)
+    await user.type(screen.getByLabelText('Repeat new password'), PASSWORD)
+    await user.click(screen.getByRole('button', { name: 'Add user' }))
+
+    expect(await screen.findByText('Added noa as admin')).toBeDefined()
+    expect(writes(hub)).toEqual([
+      { call: 'POST /api/users', body: { username: 'noa', role: 'admin', password: PASSWORD } },
+    ])
+    expect(await screen.findByText('noa')).toBeDefined()
+    for (const label of ['Name', 'New password', 'Repeat new password']) {
+      expect((screen.getByLabelText(label) as HTMLInputElement).value).toBe('')
+    }
+  })
+
+  it('shows a taken name as plain text and empties the password fields', async () => {
+    const user = userEvent.setup()
+    const hub = stubHub()
+    hub.refuse = answer({ detail: '<b>kim</b> is taken' }, 409)
+    render(<App />)
+    await user.type(await screen.findByLabelText('Name'), 'kim')
+    await user.type(screen.getByLabelText('New password'), PASSWORD)
+    await user.type(screen.getByLabelText('Repeat new password'), `${PASSWORD}{Enter}`)
+
+    const alert = await screen.findByText('User not added: <b>kim</b> is taken')
+    expect(document.activeElement).toBe(alert)
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('kim')
+    expect((screen.getByLabelText('New password') as HTMLInputElement).value).toBe('')
+    expect((screen.getByLabelText('Repeat new password') as HTMLInputElement).value).toBe('')
+  })
+
+  it('refuses a bad name without asking the hub', async () => {
+    const user = userEvent.setup()
+    const hub = stubHub()
+    render(<App />)
+    await user.type(await screen.findByLabelText('Name'), '-kim')
+    await user.type(screen.getByLabelText('New password'), PASSWORD)
+    await user.type(screen.getByLabelText('Repeat new password'), `${PASSWORD}{Enter}`)
+
+    expect(screen.getByRole('alert').textContent).toContain('starts with a letter or digit')
+    expect(writes(hub)).toEqual([])
+  })
+
+  it('changes a role after a confirm step', async () => {
+    const user = userEvent.setup()
+    const hub = stubHub()
+    render(<App />)
+    await user.click((await row('kim')).getByRole('button', { name: 'Make admin' }))
+    expect(writes(hub)).toEqual([])
+    await user.click(screen.getByRole('button', { name: 'Yes, make admin' }))
+
+    expect(await screen.findByText('kim is now admin')).toBeDefined()
+    expect(writes(hub)).toEqual([{ call: 'PATCH /api/users/2', body: { role: 'admin' } }])
+    expect(await (await row('kim')).findByText('admin')).toBeDefined()
+  })
+
+  it('disables only after a confirm step, and can enable again', async () => {
+    const user = userEvent.setup()
+    const hub = stubHub()
+    render(<App />)
+    const disable = (await row('kim')).getByRole('button', { name: 'Disable' })
+    await user.click(disable)
+    expect(screen.getByText(/^Disable kim\?/)).toBeDefined()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
+    await user.keyboard('{Escape}')
+    expect(screen.queryByText(/^Disable kim\?/)).toBeNull()
+    expect(document.activeElement).toBe(disable)
+    expect(writes(hub)).toEqual([])
+
+    await user.click(disable)
+    await user.click(screen.getByRole('button', { name: 'Yes, disable' }))
+    expect(await screen.findByText('kim is disabled')).toBeDefined()
+    await user.click(await (await row('kim')).findByRole('button', { name: 'Enable' }))
+    await user.click(screen.getByRole('button', { name: 'Yes, enable' }))
+    expect(await screen.findByText('kim is enabled')).toBeDefined()
+    expect(writes(hub)).toEqual([
+      { call: 'PATCH /api/users/2', body: { disabled: true } },
+      { call: 'PATCH /api/users/2', body: { disabled: false } },
+    ])
+  })
+
+  it('shows that the last admin must stay', async () => {
+    const user = userEvent.setup()
+    const hub = stubHub()
+    hub.refuse = answer({ detail: 'the last admin must stay' }, 409)
+    render(<App />)
+    await user.click((await row('robin')).getByRole('button', { name: 'Disable' }))
+    await user.click(screen.getByRole('button', { name: 'Yes, disable' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toBe('Not changed: the last admin must stay')
+    expect(document.activeElement).toBe(alert)
+  })
+
+  it('sets a new password and keeps none of it', async () => {
+    const user = userEvent.setup()
+    const hub = stubHub()
+    render(<App />)
+    const open = (await row('kim')).getByRole('button', { name: 'Set password' })
+    await user.click(open)
+    const form = within(screen.getByRole('form', { name: 'Set password: kim' }))
+    await user.type(form.getByLabelText('New password'), PASSWORD)
+    await user.type(form.getByLabelText('Repeat new password'), `${PASSWORD}{Enter}`)
+
+    expect(await screen.findByText('New password set for kim')).toBeDefined()
+    expect(writes(hub)).toEqual([{ call: 'PATCH /api/users/2', body: { password: PASSWORD } }])
+    await user.click(open)
+    const again = within(screen.getByRole('form', { name: 'Set password: kim' }))
+    expect((again.getByLabelText('New password') as HTMLInputElement).value).toBe('')
+  })
+
+  it('asks for no users when the login is off', async () => {
+    const hub = stubHub({ username: 'local', role: 'admin' }, { auth: 'off' })
+    render(<App />)
+
+    expect(await screen.findByText('Login is off')).toBeDefined()
+    expect(screen.getByRole('heading', { name: 'Planned roles' })).toBeDefined()
+    expect(hub.calls).toEqual([])
+  })
+
+  it('shows a viewer one line and asks for no users', async () => {
+    const hub = stubHub(VIEWER)
+    render(<App />)
+
+    expect(await screen.findByText('Only an admin can do this')).toBeDefined()
+    expect(screen.queryByText('Add user')).toBeNull()
+    expect(hub.calls).toEqual([])
+  })
+})

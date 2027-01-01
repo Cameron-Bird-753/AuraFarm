@@ -1,4 +1,4 @@
-import type { ChatMessage, Runbook, StatusTile, UserRecord } from '../data/types'
+import type { ChatMessage, Runbook, StatusTile } from '../data/types'
 
 /** Sample runbooks. The built-in "Can't reach a service" runbook is a constant, not listed here. */
 export const SAMPLE_RUNBOOKS: readonly Runbook[] = [
@@ -17,13 +17,6 @@ export const SAMPLE_RUNBOOKS: readonly Runbook[] = [
     title: 'DNS answers slowly',
     summary: 'Compare resolvers, check the upstream, look at the cache.',
   },
-]
-
-export const SAMPLE_USERS: readonly UserRecord[] = [
-  { id: 'u-owner', name: 'Alex (sample)', role: 'Owner' },
-  { id: 'u-operator', name: 'Sam (sample)', role: 'Operator' },
-  { id: 'u-household', name: 'Jo (sample)', role: 'Household' },
-  { id: 'u-kiosk', name: 'Hall tablet (sample)', role: 'Guest / Kiosk' },
 ]
 
 /** Services marked public in the sample lab: labels only, no hosts or addresses. */
