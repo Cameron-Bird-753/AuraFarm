@@ -157,7 +157,7 @@ def test_a_password_change_during_the_check_wins(
         store.update_user(ada.id, NOW, password_hash=hash_password(OTHER))
         return True
 
-    monkeypatch.setattr("aurafarm_hub.api.auth.verify_password", overtaken)
+    monkeypatch.setattr("aurafarm_hub.api.password_work.verify_password", overtaken)
 
     assert _login(client).status_code == 401
     assert _sessions(client) == 0

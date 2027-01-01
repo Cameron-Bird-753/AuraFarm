@@ -11,15 +11,10 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from aurafarm_hub.api.password_work import check_password, hash_new_password
 from aurafarm_hub.auth.cookies import clear_token, read_token, set_token
 from aurafarm_hub.auth.identity import identify, login_is_on, login_store
-from aurafarm_hub.auth.passwords import (
-    DUMMY_HASH,
-    MAX_LENGTH,
-    MIN_LENGTH,
-    hash_password,
-    verify_password,
-)
+from aurafarm_hub.auth.passwords import DUMMY_HASH, MAX_LENGTH, MIN_LENGTH
 from aurafarm_hub.store import Role
 
 router = APIRouter()
@@ -73,7 +68,7 @@ def login(body: Login, request: Request, response: Response) -> dict[str, Any]:
     # An unknown or disabled name costs one hash check too, so time tells nothing.
     stored = DUMMY_HASH if found is None else found[1]
     token = None
-    if verify_password(body.password, stored) and found is not None:
+    if check_password(request, body.username, body.password, stored) and found is not None:
         token = store.create_session(
             found[0].id, stored, datetime.now(UTC), replaces=read_token(request)
         )
@@ -102,8 +97,14 @@ def change_password(body: PasswordChange, request: Request) -> dict[str, Any]:
     user = request.state.user
     found = store.find_user(user.username)
     stored = DUMMY_HASH if found is None else found[1]
-    changed = verify_password(body.current, stored) and store.change_own_password(
-        user.id, stored, hash_password(body.new), read_token(request) or "", datetime.now(UTC)
+    changed = check_password(
+        request, user.username, body.current, stored
+    ) and store.change_own_password(
+        user.id,
+        stored,
+        hash_new_password(request, body.new),
+        read_token(request) or "",
+        datetime.now(UTC),
     )
     if not changed:
         raise HTTPException(status_code=403, detail="wrong password")

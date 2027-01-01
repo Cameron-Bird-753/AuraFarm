@@ -25,6 +25,7 @@ from aurafarm_hub.api import (
     topology,
 )
 from aurafarm_hub.api.guard import guard
+from aurafarm_hub.auth.throttle import HashSlots, Throttle
 from aurafarm_hub.checks import MAX_CHECKS
 from aurafarm_hub.config import LOOPBACK_NAMES, Settings, load_settings
 from aurafarm_hub.inventory import load_inventory
@@ -116,6 +117,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.store = None
     app.state.poller = None
     app.state.check_slots = asyncio.Semaphore(MAX_CHECKS)
+    app.state.throttle = Throttle()
+    app.state.hash_slots = HashSlots()
     app.state.inventory = load_inventory(app.state.settings.inventory_dir)
     app.state.registry = Registry(app.state.settings)
     app.include_router(health.router)

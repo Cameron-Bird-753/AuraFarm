@@ -94,10 +94,11 @@ through the store and sets the cookie, without entering the lifespan (that would
   answers 200 as usual.
 - With `auth=on` and no store open, session, login and logout answer 503 `{"detail": "login is unavailable"}` too.
 - **Slowing down guesses**, in memory: after 5 failures for the same (name, client address) within 15 minutes, and after 20
-  failures from one client address, login answers 429 with `Retry-After` until the window has moved on, without checking the password. Wrong
-  `current` passwords count the same way. At most 1,000 pairs are kept, oldest dropped. A try is counted
+  failures from one client address, login answers 429 with `Retry-After` until the window has moved on (`{"detail": "too many failed tries"}`), without checking the password. Wrong
+  `current` passwords count the same way, so `POST /api/auth/password` can answer 429 too. At most 1,000 pairs (and 1,000 addresses) are kept, oldest dropped. A try is counted
   before its hash check and taken back when it succeeds, so parallel tries cannot pass the limit. At most 2 hash checks run at once (each
-  needs 32 MB); when both stay busy for 2 s, login answers 429.
+  needs 32 MB); when both stay busy for 2 s, the answer is 429 `{"detail": "the hub is busy"}` with `Retry-After: 2`. This holds for every
+  route that checks or hashes a password: login, password, `POST /api/users`, and `PATCH /api/users/{id}` with a password.
 - **Log** (`aurafarm_hub.auth`): one line per sign-in, sign-out, failed sign-in, and user change, with who and the client address.
   A failed name is logged only when that user exists (people type passwords into the name field). Never a password, hash, token
   or cookie.
