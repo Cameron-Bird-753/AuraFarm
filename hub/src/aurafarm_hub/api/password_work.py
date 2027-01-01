@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
 from ipaddress import ip_address, ip_network
 
 from fastapi import HTTPException, Request
@@ -23,22 +25,35 @@ def _throttle_key(address: str) -> str:
     return str(ip_network((int(ip_address(address)), 64), strict=False))
 
 
-def _slots(request: Request) -> HashSlots:
-    """The lane for this request's hash.
-
-    Who has shown a correct password (a signed-in user, or a client that signed in before)
-    and programs on this machine do not queue with strangers, whose flood would keep every
-    place taken. The limits on guessing are the same in both lanes.
-    """
-    throttle: Throttle = request.app.state.throttle
+def _has_shown_a_password(request: Request) -> bool:
+    """A signed-in user, a client that signed in before, or a program on this machine."""
     address = client_address(request)
-    if (
+    return (
         request.state.user is not None
         or (address is not None and address.is_loopback)
-        or throttle.knows(_throttle_key(client_name(request)))
-    ):
-        return throttle.known_slots
-    return request.app.state.hash_slots
+        or request.app.state.throttle.knows(_throttle_key(client_name(request)))
+    )
+
+
+@contextmanager
+def _hash_slot(request: Request) -> Iterator[None]:
+    """Hold a place for this request's hash; :class:`Busy` when there is none.
+
+    Who has shown a correct password has a lane of their own, because a flood of strangers
+    would keep every place in the normal one taken. When that small lane is full, the normal
+    one is tried too, so that one busy user does not keep the others out. The limits on
+    guessing are the same in both lanes.
+    """
+    with ExitStack() as held:
+        normal: HashSlots = request.app.state.hash_slots
+        if _has_shown_a_password(request):
+            try:
+                held.enter_context(request.app.state.throttle.known_slots.take())
+            except Busy:
+                held.enter_context(normal.take())
+        else:
+            held.enter_context(normal.take())
+        yield
 
 
 def _refusal(error: Refused) -> HTTPException:
@@ -60,7 +75,7 @@ def check_password(request: Request, name: str, password: str, stored: str) -> b
         raise _refusal(error) from None
     correct = False
     try:
-        with _slots(request).take():
+        with _hash_slot(request):
             correct = verify_password(password, stored)
     except Busy as error:
         throttle.take_back(attempt)
@@ -78,7 +93,7 @@ def check_password(request: Request, name: str, password: str, stored: str) -> b
 def hash_new_password(request: Request, password: str) -> str:
     """Hash a new password; 429 when no slot gets free."""
     try:
-        with _slots(request).take():
+        with _hash_slot(request):
             return hash_password(password)
     except Busy as error:
         raise _refusal(error) from None

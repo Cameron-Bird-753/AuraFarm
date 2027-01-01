@@ -119,7 +119,8 @@ values; an unknown field is named `(unknown field)`.
   tries cannot pass the limit. When tries still being checked are what fills the limit, the answer is the busy one below. At
   most 3 hash checks run at once (each needs 32 MB, so 96 MB): 2 in the normal lane and 1, with 2 places to wait, in the lane
   of known clients. Known are signed-in users, this machine, and for 30 days (in memory, at most 1,000) an address or IPv6
-  /64 network that sent a correct password; the limits on failures are the same for them. In the normal lane, when both stay
+  /64 network that sent a correct password; the limits on failures are the same for them. When
+  their lane is full they try the normal one. In the normal lane, when both stay
   busy for 2 s, or 8 requests already wait for one (each holds a thread that every route needs), the answer is 429
   `{"detail": "the hub is busy"}` with `Retry-After: 2`. This holds for every route that checks or hashes a password: login,
   password, `POST /api/users`, and `PATCH /api/users/{id}` with a password. What remains: during a flood from many networks
