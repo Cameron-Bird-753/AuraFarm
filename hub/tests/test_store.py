@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -179,6 +181,20 @@ def test_failed_migration_rolls_back_and_names_the_file(tmp_path: Path) -> None:
         == []
     )
     assert _query(db_path, "SELECT COUNT(*) FROM schema_migrations") == [(0,)]
+
+
+def test_connections_that_open_a_new_database_together_all_succeed(tmp_path: Path) -> None:
+    def open_it(path: Path) -> int:
+        start.wait()
+        with closing(Store.open(path)) as store:
+            return store.schema_version()
+
+    for number in range(10):
+        path = tmp_path / f"hub-{number}.db"
+        start = threading.Barrier(6)
+        with ThreadPoolExecutor(6) as pool:
+            assert list(pool.map(open_it, [path] * 6)) == [3] * 6
+        assert _query(path, "SELECT version FROM schema_migrations") == [(1,), (2,), (3,)]
 
 
 def test_closed_store_refuses_queries() -> None:
