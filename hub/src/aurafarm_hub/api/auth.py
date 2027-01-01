@@ -5,6 +5,7 @@ See ``docs/architecture/auth-spec.md`` section 5.
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
@@ -20,6 +21,7 @@ from aurafarm_hub.auth.passwords import DUMMY_HASH, check_length, normalize_pass
 from aurafarm_hub.store import Role, StoreError
 
 router = APIRouter()
+_logger = logging.getLogger("aurafarm_hub.app")
 
 #: The 503 when the database is locked for too long or broken.
 STORE_FAILED = "the database did not answer, try again"
@@ -118,7 +120,9 @@ def logout(request: Request, response: Response) -> dict[str, Any] | JSONRespons
         token = read_token(request)
         try:
             user = None if token is None else store.end_session(token)
-        except StoreError:
+        except StoreError as exc:
+            # The same line as for every other route; it is caught here to clear the cookie.
+            _logger.warning("sign-out: %s", exc, exc_info=exc)
             failed = JSONResponse({"detail": STORE_FAILED}, status_code=503)
             clear_token(request, failed)
             return failed
