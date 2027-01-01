@@ -226,6 +226,34 @@ describe('Console page', () => {
   })
 })
 
+describe('Copy', () => {
+  async function copyWith(clipboard: unknown) {
+    const user = userEvent.setup()
+    stubApi('live')
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboard })
+    render(<App />)
+    await screen.findByRole('option', { name: 'DNS' })
+    await user.click(screen.getByRole('button', { name: 'DNS lookup' }))
+    await screen.findByText('all good')
+    await user.click(screen.getByRole('button', { name: 'Copy' }))
+  }
+
+  it('says that the line was copied', async () => {
+    const writeText = vi.fn(async () => undefined)
+    await copyWith({ writeText })
+    expect((await screen.findByText('Copied')).getAttribute('role')).toBe('status')
+    expect(writeText).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['the browser refuses', { writeText: () => Promise.reject(new Error('no')) }],
+    ['there is no clipboard', undefined],
+  ])('says that it could not when %s', async (_why, clipboard) => {
+    await copyWith(clipboard)
+    expect((await screen.findByText('Could not copy')).getAttribute('role')).toBe('status')
+  })
+})
+
 describe('checks helpers', () => {
   it('formats the copy line', () => {
     const base = {

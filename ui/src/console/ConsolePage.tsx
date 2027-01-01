@@ -50,6 +50,7 @@ function ConsoleBody() {
   const [save, setSave] = useState<SaveState>({ state: 'idle' })
   const [savedEntries, setSavedEntries] = useState<ReadonlySet<number>>(new Set())
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set())
+  const [copied, setCopied] = useState<{ id: number; text: string } | null>(null)
   const nextId = useRef(1)
 
   const targets = services.state === 'ready' ? services.data : []
@@ -134,7 +135,17 @@ function ConsoleBody() {
   }
 
   function copy(entry: TimelineEntry) {
-    navigator.clipboard?.writeText(copyLine(entry)).catch(() => undefined)
+    const say = (text: string) =>
+      setCopied((current) => (current?.id === entry.id ? { id: entry.id, text } : current))
+    // Empty first, so that a second Copy is announced too.
+    setCopied({ id: entry.id, text: '' })
+    // Without https or localhost a browser has no clipboard.
+    const written =
+      navigator.clipboard?.writeText(copyLine(entry)) ?? Promise.reject(new Error('no clipboard'))
+    written.then(
+      () => say('Copied'),
+      () => say('Could not copy'),
+    )
   }
 
   return (
@@ -239,10 +250,13 @@ function ConsoleBody() {
                   </span>
                 )}
               </p>
-              <p className="console-note">
-                {entry.result !== null && `${entry.result.durationMs} ms · `}
-                {new Date(entry.startedAt).toLocaleTimeString()}
-              </p>
+              <div className="console-note console-card-meta">
+                <span>
+                  {entry.result !== null && `${entry.result.durationMs} ms · `}
+                  {new Date(entry.startedAt).toLocaleTimeString()}
+                </span>
+                <span role="status">{copied?.id === entry.id && copied.text}</span>
+              </div>
               <p>{entry.result?.detail}</p>
               <div className="console-buttons">
                 <button
