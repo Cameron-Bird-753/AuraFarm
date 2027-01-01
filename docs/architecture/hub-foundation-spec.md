@@ -75,7 +75,7 @@ Files: `<dir>/vlans.yaml`, `<dir>/hosts.yaml`, `<dir>/services.yaml`, each a top
 ## 5. Registry and services API (af-1004)
 `inventory/demo/instances.yaml`: list of `{adapter: demo, instance: <name>, config: {fixture: <name>}}` for the 5 demo instances.
 `aurafarm_hub.registry.Registry(settings)`: loads every adapter folder named in the instances file via `aurafarm_sdk.loader.load_adapter`, creates one object per instance (secrets: af-1005; until then a reader whose `get` raises), `health(instance_key)` with a cache (`max_age` 30 s, settable) and a hub-side timeout (`asyncio.wait_for`, 5 s, settable); a timeout returns `Health(status=down, reason=timeout)`, any other exception `Health(status=down, reason=unreachable, detail=<exception class name only>)`.
-A service's health = the health of the instance owning `service.entity` (adapter + instance parts of the GlobalId); a service without `entity` has health `null`.
+A service's health = the health of the instance owning `service.entity` (adapter + instance parts of the GlobalId); a service without `entity` has health `null`. So has a service whose instance is not in `instances.yaml` (in the topology such a host or service is `unknown`); the hub logs a warning at start for each of them, because the answer alone cannot tell the two apart.
 Endpoints (create_app wires the registry and inventory from settings; tests use the demo data):
 - `GET /api/services` -> list of `{id, name, host, category, url, entity, health}`, sorted by `id`; `health` = `{status, reason, detail, checked_at}` or `null`.
 - `GET /api/services/{id}` -> the same object plus `dependencies`: `[{id, name, health_status}]` in `dependencies()` order; unknown id -> 404 `{"detail": "unknown service"}`.

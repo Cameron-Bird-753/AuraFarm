@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
+from aurafarm_sdk.ids import parse_id
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -32,9 +33,9 @@ from aurafarm_hub.api.guard import guard
 from aurafarm_hub.auth.throttle import HashSlots, Throttle
 from aurafarm_hub.checks import MAX_CHECKS
 from aurafarm_hub.config import LOOPBACK_NAMES, Settings, load_settings
-from aurafarm_hub.inventory import load_inventory
+from aurafarm_hub.inventory import Inventory, load_inventory
 from aurafarm_hub.poller import Poller
-from aurafarm_hub.registry import Registry
+from aurafarm_hub.registry import INSTANCES_FILE, Registry, instance_key
 from aurafarm_hub.store import Store, StoreError
 
 _logger = logging.getLogger("aurafarm_hub.app")
@@ -123,6 +124,19 @@ class _NoStore:
         await self._app(scope, receive, send_marked if marked else send)
 
 
+def _warn_about_unknown_instances(inventory: Inventory, registry: Registry) -> None:
+    """Log every host and service whose adapter instance is missing: it never gets a health."""
+    for kind, items in (("host", inventory.hosts), ("service", inventory.services)):
+        for item in items:
+            if item.entity is None:
+                continue
+            key = instance_key(*parse_id(item.entity)[:2])
+            if key not in registry.instances:
+                _logger.warning(
+                    "%s %s has no health: %s is not in %s", kind, item.id, key, INSTANCES_FILE
+                )
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the hub application, using ``settings`` or the environment."""
     settings = settings if settings is not None else load_settings()
@@ -148,6 +162,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.hash_slots = HashSlots()
     app.state.inventory = load_inventory(app.state.settings.inventory_dir)
     app.state.registry = Registry(app.state.settings)
+    _warn_about_unknown_instances(app.state.inventory, app.state.registry)
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(services.router)

@@ -104,3 +104,21 @@ def test_discovery(client: TestClient) -> None:
 
     assert body["matched"] == 2
     assert body["errors"] == [{"instance": "demo:b", "reason": "unreachable: RuntimeError"}]
+
+
+def test_instance_that_is_not_configured_is_logged_at_start(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.clear()
+
+    create_app(client.app.state.settings)
+
+    assert [record.getMessage() for record in caplog.records] == [
+        "service s-z has no health: demo:unknown is not in instances.yaml"
+    ]
+
+
+def test_demo_inventory_logs_no_warning(caplog: pytest.LogCaptureFixture) -> None:
+    create_app(Settings())
+
+    assert caplog.records == []
