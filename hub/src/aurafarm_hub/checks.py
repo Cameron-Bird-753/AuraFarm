@@ -35,7 +35,7 @@ MAX_CHECKS = 4
 SLOW_SECONDS = 1.0
 #: A certificate with fewer days left is a warning.
 EXPIRY_WARN_DAYS = 14
-_HTTPS_PORTS = frozenset({443, 8443, 8971})
+_HTTPS_PORTS = frozenset({443, 8006, 8443, 8971})
 #: Lookups cannot be cancelled, so a hung resolver may only ever hold these threads.
 _LOOKUPS = ThreadPoolExecutor(max_workers=MAX_CHECKS, thread_name_prefix="aurafarm-dns")
 
