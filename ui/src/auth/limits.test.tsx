@@ -4,9 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { SessionUser } from '../api/types'
 import { App } from '../app/App'
+import { ConsolePage } from '../console/ConsolePage'
 import services from '../test/fixtures/services.json'
 import topology from '../test/fixtures/topology.json'
 import { ADMIN, answer, VIEWER, withSession } from '../test/session'
+import { SessionProvider, useSession } from './useSession'
 
 const LINE = 'Only an admin can do this'
 
@@ -102,5 +104,52 @@ describe.each([
     expect(screen.getByText('Marked pass')).toBeDefined()
     expect(disabled('Run').every(Boolean)).toBe(limited)
     expectLine()
+  })
+})
+
+/** Turns the user into a viewer without leaving the page, which the app itself never does. */
+function BecomeViewer() {
+  const { signIn } = useSession()
+  return (
+    <button type="button" onClick={() => void signIn('kim', 'a made-up password')}>
+      Become a viewer
+    </button>
+  )
+}
+
+describe('A Console timeline that a viewer sees', () => {
+  it('can be read, but not run again or saved', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal(
+      'fetch',
+      withSession(async (input) => {
+        const path = String(input)
+        if (path === '/api/auth/login') {
+          return answer({ user: VIEWER })
+        }
+        return path === '/api/checks'
+          ? answer({ kind: 'dns', service: 'dns', port: null, outcome: 'pass', detail: 'all good', duration_ms: 4 })
+          : answer(services)
+      }),
+    )
+    render(
+      <SessionProvider>
+        <BecomeViewer />
+        <ConsolePage />
+      </SessionProvider>,
+    )
+    await screen.findByRole('option', { name: 'DNS' })
+    await vi.waitFor(() => expect(disabled('DNS lookup')).toEqual([false]))
+    await user.click(screen.getByRole('button', { name: 'DNS lookup' }))
+    await screen.findByText('all good')
+    expect(disabled('Re-run')).toEqual([false])
+    expect(disabled('Save as case')).toEqual([false])
+
+    await user.click(screen.getByRole('button', { name: 'Become a viewer' }))
+    expect(await screen.findByText(LINE)).toBeDefined()
+    expect(screen.getByText('all good')).toBeDefined()
+    expect(disabled('Re-run')).toEqual([true])
+    expect(disabled('Save as case')).toEqual([true])
+    expect(disabled('Details')).toEqual([false])
   })
 })
