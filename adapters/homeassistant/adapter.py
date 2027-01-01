@@ -47,7 +47,14 @@ _STATE_RE = re.compile(r"^[A-Z_]+$")
 
 #: Attribute keys that never leave the adapter (camera URLs with tokens, home coordinates).
 DROPPED_ATTRIBUTES = frozenset(
-    {"entity_picture", "latitude", "longitude", "gps_accuracy", "elevation"}
+    {
+        "entity_picture",
+        "entity_picture_local",
+        "latitude",
+        "longitude",
+        "gps_accuracy",
+        "elevation",
+    }
 )
 
 _SECRET_UNAVAILABLE = "secret 'token' not available"

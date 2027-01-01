@@ -58,6 +58,7 @@ python -m aurafarm_sdk.record `
   --header-env Authorization=AF_AUTH `
   --redact-key latitude --redact-key longitude --redact-key elevation `
   --redact-key gps_accuracy --redact-key entity_picture `
+  --redact-key entity_picture_local `
   --redact-key external_url --redact-key internal_url
 Remove-Item Env:AF_AUTH
 ```

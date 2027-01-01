@@ -15,6 +15,7 @@ def test_safe_attributes_drops_sensitive_and_dropped_keys(adapter_module) -> Non
         "friendly_name": "Driveway",
         "access_token": "<redacted>",
         "entity_picture": "/api/camera_proxy/camera.driveway?x=1",
+        "entity_picture_local": "/api/media_player_proxy/media_player.den?token=fake&cache=1",
         "latitude": 1.0,
         "longitude": 2.0,
         "gps_accuracy": 10,
@@ -60,6 +61,7 @@ def test_safe_attributes_handles_non_mappings(adapter_module) -> None:
 def test_dropped_attributes_constant(adapter_module) -> None:
     assert adapter_module.DROPPED_ATTRIBUTES == {
         "entity_picture",
+        "entity_picture_local",
         "latitude",
         "longitude",
         "gps_accuracy",
