@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
 
-from aurafarm_hub.api.password_work import check_password, client_address, hash_new_password
+from aurafarm_hub.api.password_work import check_password, client_name, hash_new_password
 from aurafarm_hub.auth.cookies import clear_token, read_token, set_token
 from aurafarm_hub.auth.identity import identify, login_is_on, login_store
 from aurafarm_hub.auth.log import log_event
@@ -90,7 +90,7 @@ def session(request: Request) -> dict[str, Any]:
 def login(body: Login, request: Request, response: Response) -> dict[str, Any]:
     """Check a name and password and start a session. Every failure looks the same."""
     store = login_store(request)
-    address = client_address(request)
+    address = client_name(request)
     found = store.find_user(body.username)
     known = None if found is None else found[0].username
     if found is not None and found[0].disabled:
@@ -123,7 +123,7 @@ def logout(request: Request, response: Response) -> dict[str, Any] | JSONRespons
             clear_token(request, failed)
             return failed
         if user is not None:
-            log_event("sign-out", user.username, client_address(request))
+            log_event("sign-out", user.username, client_name(request))
     clear_token(request, response)
     return {"user": None}
 
@@ -145,7 +145,7 @@ def change_password(body: PasswordChange, request: Request) -> dict[str, Any]:
         datetime.now(UTC),
     )
     event = "password changed" if changed else "wrong current password"
-    log_event(event, user.username, client_address(request))
+    log_event(event, user.username, client_name(request))
     if not changed:
         raise HTTPException(status_code=403, detail="wrong password")
     return {"user": _user(user.username, user.role)}

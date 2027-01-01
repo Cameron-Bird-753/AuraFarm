@@ -172,7 +172,7 @@ def test_the_public_cookie(login_client, stored: str) -> None:
     headers = {
         "Host": "farm.example",
         "Origin": "https://farm.example",
-        "X-Forwarded-For": "192.168.1.20",
+        "X-Forwarded-For": "192.168.1.9",
     }
 
     response = _login(client, headers=headers)

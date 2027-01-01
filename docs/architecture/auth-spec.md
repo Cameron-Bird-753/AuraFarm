@@ -62,7 +62,9 @@ reset: whoever can run it already controls the database file.
    - local: today's rules (loopback bind, client and Host, and a loopback Origin when one is sent);
    - public: `public_origin` is set, `Host` is exactly its host and port, and `Origin` is present and exactly `public_origin`.
      `X-Forwarded-For` must be there too (`the proxy must send X-Forwarded-For`): without it all users share the proxy's address,
-     and one of them could use up the login tries of everybody. The hub cannot tell a request that a proxy passes on with a
+     and one of them could use up the login tries of everybody. For the same reason the client address must be one that the header
+     names, which is so only when uvicorn trusts the proxy (`the hub does not trust this proxy: set FORWARDED_ALLOW_IPS to its
+     address`). The hub cannot tell a request that a proxy passes on with a
      loopback `Host` and without this header from a local one: the proxy must send only the configured name.
    So without `public_origin` nobody can sign in over the network, and the browser's side is always https. The way from the proxy to the
    hub is plain http: run the proxy on the hub's machine, or let the firewall open the hub's port to the proxy only.

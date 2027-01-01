@@ -7,11 +7,11 @@ so a new API route is closed without opting in (mounted sub-apps would not be).
 from __future__ import annotations
 
 import re
-from ipaddress import IPv6Address, ip_address
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Request
 
+from aurafarm_hub.auth.addresses import client_address, forwarded_addresses
 from aurafarm_hub.auth.cookies import is_public
 from aurafarm_hub.auth.identity import identify
 from aurafarm_hub.config import LOOPBACK_NAMES
@@ -54,15 +54,8 @@ def _loopback_origin(value: str) -> bool:
 
 def _loopback_peer(request: Request) -> bool:
     """Whether the connection itself comes from this machine, however it was started."""
-    if request.client is None:
-        return False
-    try:
-        address = ip_address(request.client.host)
-    except ValueError:
-        return False
-    if isinstance(address, IPv6Address) and address.ipv4_mapped is not None:
-        address = address.ipv4_mapped
-    return address.is_loopback
+    address = client_address(request)
+    return address is not None and address.is_loopback
 
 
 def check_write(request: Request) -> None:
@@ -75,10 +68,14 @@ def check_write(request: Request) -> None:
     elif is_public(request):
         if origin != settings.public_origin:
             reason = "writes need the Origin of the public address"
-        elif not request.headers.get("x-forwarded-for"):
+        elif not (forwarded := forwarded_addresses(request)):
             # The hub speaks no TLS, so a proxy is in between. Without this header all its
             # users would share one address, and one of them could lock out the others.
             reason = "the proxy must send X-Forwarded-For"
+        elif (client := client_address(request)) is None or client not in forwarded:
+            # uvicorn puts the client named by a proxy it trusts on the request. Any other
+            # address is the proxy's own, which again all its users would share.
+            reason = "the hub does not trust this proxy: set FORWARDED_ALLOW_IPS to its address"
         else:
             return
     elif settings.host not in LOOPBACK_NAMES:

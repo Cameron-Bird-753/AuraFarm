@@ -2,23 +2,18 @@
 
 from __future__ import annotations
 
-from ipaddress import IPv6Address, ip_address, ip_network
+from ipaddress import ip_address, ip_network
 
 from fastapi import HTTPException, Request
 
+from aurafarm_hub.auth.addresses import client_address
 from aurafarm_hub.auth.passwords import hash_password, verify_password
 from aurafarm_hub.auth.throttle import Busy, HashSlots, Refused, Throttle, TooManyTries
 
 
-def client_address(request: Request) -> str:
-    """The client's address, in one form per address; ``unknown`` when it is not one."""
-    try:
-        address = ip_address(request.client.host if request.client is not None else "")
-    except ValueError:
-        return "unknown"
-    if isinstance(address, IPv6Address) and address.ipv4_mapped is not None:
-        address = address.ipv4_mapped
-    return str(address)
+def client_name(request: Request) -> str:
+    """The client's address as text, for the log; ``unknown`` when it is not one."""
+    return str(client_address(request) or "unknown")
 
 
 def _throttle_key(address: str) -> str:
@@ -41,7 +36,7 @@ def check_password(request: Request, name: str, password: str, stored: str) -> b
     throttle: Throttle = request.app.state.throttle
     slots: HashSlots = request.app.state.hash_slots
     try:
-        attempt = throttle.begin(name.lower(), _throttle_key(client_address(request)))
+        attempt = throttle.begin(name.lower(), _throttle_key(client_name(request)))
     except Refused as error:
         raise _refusal(error) from None
     correct = False
