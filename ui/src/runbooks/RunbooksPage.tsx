@@ -179,6 +179,15 @@ function CantReachRunbook() {
         }}
         disabled={list.length === 0}
       >
+        {list.length === 0 && (
+          <option value="">
+            {services.state === 'loading'
+              ? 'Loading…'
+              : services.state === 'error'
+                ? 'Not loaded'
+                : 'No services in the inventory'}
+          </option>
+        )}
         {list.map((service) => (
           <option key={service.id} value={service.id}>
             {service.name}

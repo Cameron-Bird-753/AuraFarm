@@ -19,11 +19,11 @@ Shared names for orders af-1012 to af-1014. Each order reads only the sections i
 ## 2. History in the service detail (af-1013)
 - `ServiceDetailPanel` gets a section "Recent health" that loads `GET /api/services/{id}/history?limit=20` (`encodeURIComponent` on the id) after the detail loads.
 - Shows events newest first: a health badge (as on the card), the reason, the detail as plain text, and the time `checked_at` as a `<time dateTime=...>` element with a short local text (`toLocaleString()`).
-- States: loading ("Loading history…"), error ("History unavailable: <message>" with Retry; a 503 shows "History is not being recorded"), no instance (`instance: null`: "No health source for this service"), no events ("No health changes recorded yet").
+- States: loading ("Loading history…"), error ("History unavailable: <message>" with Retry; the hub's own 503 `store not open` shows "History is not being recorded", a proxy's 503 does not), no instance (`instance: null`: "No health source for this service"), no events ("No health changes recorded yet").
 - Fixture `ui/src/test/fixtures/service-history.json` with 3 events (down, degraded, up).
 
 ## 3. Discovery page (af-1014)
 - `ui/src/discovery/DiscoveryPage.tsx` at `#/discovery`: loads `GET /api/discovery`; a "Run again" button reloads it.
-- Shows the `checked_at` time, the `matched` count, and three sections: "Found by adapters, not in the inventory" (`new`, grouped by `kind`, each row id, name, instance), "In the inventory, not found" (`missing`: item and entity), "Adapters that did not answer" (`errors`: instance and reason). An empty section shows "None". The page says once, in plain text: "Proposals only: the inventory YAML is never changed by the hub."
+- Shows the `checked_at` time, the `matched` count, and three sections: "Found by adapters, not in the inventory" (`new`, grouped by `kind`, each row id, name, instance), "In the inventory, not found" (`missing`: item and entity), "Adapters that could not be read" (`errors`: instance and reason). An empty section shows "None". The page says once, in plain text: "Proposals only: the inventory YAML is never changed by the hub."
 - A "Copy as YAML" button per `new` row is out of scope (later).
 - Fixture `ui/src/test/fixtures/discovery.json` with 3 `new` entities of 2 kinds, 1 `missing`, 1 `errors` entry.

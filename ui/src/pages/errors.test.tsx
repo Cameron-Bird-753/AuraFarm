@@ -81,6 +81,20 @@ describe('Retry after an error', () => {
     expect(document.activeElement).toBe(screen.getByRole('main'))
   })
 
+  it('reacts to Retry on the Users page while the hub is slow', async () => {
+    const user = userEvent.setup()
+    let hangs = false
+    liveHub({ '/api/users': () => (hangs ? never() : offline()) })
+    goTo('#/users')
+    render(<App />)
+    const retry = await screen.findByRole('button', { name: 'Retry: users' })
+    hangs = true
+    await user.click(retry)
+    expect(screen.queryByText(/^Could not load users/)).toBeNull()
+    expect(screen.getByText('Loading users…')).toBeDefined()
+    expect(document.activeElement).toBe(screen.getByRole('main'))
+  })
+
   it('asks for the hub version again by itself', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
@@ -122,7 +136,7 @@ describe('Why a service does not answer', () => {
     })
     const first = render(<App />)
     expect((await screen.findByText(/^Reason: auth_failed/)).textContent).toContain('token or password')
-    expect((await screen.findByText(/^Not answering: proxmox:home/)).textContent).toContain('in time')
+    expect((await screen.findByText(/^Could not be read: proxmox:home/)).textContent).toContain('in time')
     first.unmount()
 
     goTo('#/settings')

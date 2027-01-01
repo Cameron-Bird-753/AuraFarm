@@ -41,7 +41,7 @@ export function ResourcePanels() {
       {/* Above all panels: a failed instance is missing from hosts and storage alike. */}
       {resources !== undefined && resources.errors.length > 0 && (
         <p className="dash-empty dash-failed" role="alert">
-          Not answering:{' '}
+          Could not be read:{' '}
           {resources.errors.map((item) => `${item.instance}: ${reasonText(item.reason)}`).join('; ')}
         </p>
       )}

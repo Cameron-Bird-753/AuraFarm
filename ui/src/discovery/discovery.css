@@ -108,25 +108,3 @@
   margin: 0;
   color: var(--text-muted);
 }
-
-.discovery-error {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.5rem;
-  color: var(--health-down);
-}
-
-.discovery-error-message {
-  margin: 0;
-}
-
-.discovery-error button {
-  padding: 0.3rem 0.8rem;
-  border: 1px solid currentColor;
-  border-radius: 0.35rem;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}

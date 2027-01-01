@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { getJson } from '../api/client'
 import type { Discovery, DiscoveryEntity } from '../api/types'
+import { LoadError } from '../app/LoadError'
 import { reasonText } from '../services/reasons'
 import './discovery.css'
 
@@ -81,14 +82,7 @@ export function DiscoveryPage() {
   }
 
   if (load.state === 'error') {
-    return (
-      <div className="discovery-state discovery-error" role="alert">
-        <p className="discovery-error-message">Could not load discovery: {load.message}</p>
-        <button type="button" onClick={reload}>
-          Retry
-        </button>
-      </div>
-    )
+    return <LoadError what="discovery" message={load.message} onRetry={reload} />
   }
 
   const discovery = load.discovery
@@ -150,7 +144,7 @@ export function DiscoveryPage() {
       </section>
 
       <section className="discovery-section" aria-labelledby="discovery-errors-title">
-        <h3 id="discovery-errors-title">Adapters that did not answer</h3>
+        <h3 id="discovery-errors-title">Adapters that could not be read</h3>
         {discovery.errors.length === 0 ? (
           <p className="discovery-none">None</p>
         ) : (

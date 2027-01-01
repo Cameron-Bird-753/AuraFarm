@@ -28,6 +28,7 @@ function useUsers() {
     running.current?.abort()
     const controller = new AbortController()
     running.current = controller
+    setError(null)
     getUsers(controller.signal)
       .then((list) => {
         if (!controller.signal.aborted) {

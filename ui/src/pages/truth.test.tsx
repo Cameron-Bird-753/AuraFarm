@@ -46,10 +46,10 @@ describe('Dashboard', () => {
 
   it('says when the discovery numbers are incomplete', async () => {
     liveHub({
-      '/api/discovery': { new: [], missing: [], matched: 0, checked_at: '', errors: [{ instance: 'proxmox:home', reason: 'timeout' }] },
+      '/api/discovery': { new: [], missing: [], matched: 0, checked_at: '', errors: [{ instance: 'proxmox:home', reason: 'auth_failed' }] },
     })
     render(<App />)
-    expect(await screen.findByText('Discovery is incomplete: proxmox:home did not answer.')).toBeDefined()
+    expect(await screen.findByText('Discovery is incomplete: proxmox:home could not be read.')).toBeDefined()
   })
 
   it('does not call a pool of unknown size empty', async () => {
@@ -85,6 +85,17 @@ describe("Can't reach a service", () => {
     await user.click(screen.getByRole('button', { name: 'Start' }))
     return user
   }
+
+  it('tells loading services from an inventory without services', async () => {
+    liveHub({ '/api/services': never })
+    goTo('#/runbooks')
+    const { unmount } = render(<App />)
+    expect(await screen.findByRole('option', { name: 'Loading…' })).toBeDefined()
+    unmount()
+    liveHub({ '/api/services': [] })
+    render(<App />)
+    expect(await screen.findByRole('option', { name: 'No services in the inventory' })).toBeDefined()
+  })
 
   it('does not skip steps because the topology is still loading', async () => {
     await start({ '/api/topology': never, '/api/services/media': MEDIA })

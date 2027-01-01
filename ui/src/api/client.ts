@@ -58,10 +58,13 @@ const NOT_THE_HUB = 'the answer did not come from the hub; check the address or 
 
 const ADMIN_ONLY = 'only an admin can do this'
 
+/** The hub's own 503 when it runs without its database; a proxy's 503 has another text. */
+export const STORE_CLOSED = "the hub cannot open its database; the hub's log says why"
+
 /** Answers of the hub that are too short to act on, in plain words. */
 const PLAIN: ReadonlyMap<string, string> = new Map([
   ['admin only', ADMIN_ONLY],
-  ['store not open', "the hub cannot open its database; the hub's log says why"],
+  ['store not open', STORE_CLOSED],
 ])
 
 /** For an answer without a reason. A proxy sends a 500 or 502-504 when the hub is not running. */

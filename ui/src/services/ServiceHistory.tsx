@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 
-import { ApiError, getJson } from '../api/client'
+import { getJson, STORE_CLOSED } from '../api/client'
 import type { ServiceHistory as ServiceHistoryData } from '../api/types'
 import { HealthBadge } from './HealthBadge'
+import { reasonText } from './reasons'
 
 /** Shown while the history request is in flight. */
 export const HISTORY_LOADING_TEXT = 'Loading history…'
 
-/** Shown when the hub answers 503: the store is not open. */
+/** Shown when the hub says that its store is not open. */
 export const HISTORY_NOT_RECORDING_TEXT = 'History is not being recorded'
 
 /** Shown when the service has no entity, so no instance records its health. */
@@ -54,7 +55,7 @@ export function ServiceHistory({ serviceId }: ServiceHistoryProps) {
           return
         }
         const message = error instanceof Error ? error.message : String(error)
-        const notRecording = error instanceof ApiError && error.status === 503
+        const notRecording = message === STORE_CLOSED
         setLoad({ state: 'error', message, notRecording })
       })
     return () => {
@@ -93,7 +94,7 @@ export function ServiceHistory({ serviceId }: ServiceHistoryProps) {
           {load.history.events.map((event, index) => (
             <li className="history-item" key={`${event.checked_at}-${index}`}>
               <HealthBadge status={event.status} />
-              {event.reason !== null && <span className="history-reason">{event.reason}</span>}
+              {event.reason !== null && <span className="history-reason">{reasonText(event.reason)}</span>}
               {event.detail !== null && <span className="history-detail">{event.detail}</span>}
               <time className="history-time" dateTime={event.checked_at}>
                 {new Date(event.checked_at).toLocaleString()}

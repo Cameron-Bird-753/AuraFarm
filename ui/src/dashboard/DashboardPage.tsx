@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import type { Discovery, ServiceSummary, Topology } from '../api/types'
 import { useApi } from '../api/useApi'
@@ -75,6 +75,10 @@ export function DashboardPage() {
   const { pins, isPinned, toggle } = usePins()
   // A pinned card moves to another group, where its button is a new one.
   const pressedPin = useRef<string | null>(null)
+  useEffect(() => {
+    // Only the render of the toggle itself may move the focus.
+    pressedPin.current = null
+  })
 
   const topologyData = topology.state === 'ready' ? topology.data : null
   const discoveryData = discovery.state === 'ready' ? discovery.data : null
@@ -100,8 +104,8 @@ export function DashboardPage() {
       )}
       {discoveryData !== null && discoveryData.errors.length > 0 && (
         <p className="dash-empty dash-failed">
-          Discovery is incomplete: {discoveryData.errors.map((item) => item.instance).join(', ')} did
-          not answer.
+          Discovery is incomplete: {discoveryData.errors.map((item) => item.instance).join(', ')} could
+          not be read.
         </p>
       )}
       <div className="dash-toolbar">
