@@ -51,6 +51,7 @@ DROPPED_ATTRIBUTES = frozenset(
 )
 
 _SECRET_UNAVAILABLE = "secret 'token' not available"
+_SECRET_MALFORMED = "secret 'token' is not one line of plain ASCII without spaces"
 
 
 class HaConfig(BaseModel):
@@ -134,6 +135,9 @@ class HomeAssistantAdapter:
         token = token.strip() if isinstance(token, str) else ""
         if not token:
             raise AdapterHttpError(ErrorCode.AUTH_FAILED, _SECRET_UNAVAILABLE)
+        # Anything else cannot be sent as a header and would look like a dead server.
+        if not token.isascii() or not token.isprintable() or " " in token:
+            raise AdapterHttpError(ErrorCode.AUTH_FAILED, _SECRET_MALFORMED)
         return {"Authorization": f"Bearer {token}"}
 
     def _client(self) -> httpx.AsyncClient:

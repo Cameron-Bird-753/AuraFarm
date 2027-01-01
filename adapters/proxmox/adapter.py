@@ -47,7 +47,11 @@ class ProxmoxAdapter:
     def auth_headers(self) -> dict[str, str]:
         """Read the API token and return the Authorization header for Proxmox."""
         token = self._secrets.get("api_token")
-        if not isinstance(token, str) or not _TOKEN_RE.fullmatch(token):
+        if (
+            not isinstance(token, str)
+            or not _TOKEN_RE.fullmatch(token)
+            or not (token.isascii() and token.isprintable())  # else no header can carry it
+        ):
             raise ValueError(_TOKEN_FORM)
         return {"Authorization": f"PVEAPIToken={token}"}
 

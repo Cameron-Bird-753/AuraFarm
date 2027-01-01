@@ -160,3 +160,19 @@ async def test_sample_fixtures_replay_to_up(make_adapter, sample_dir) -> None:
     assert transport.unmatched == []
     assert health.status is HealthStatus.UP
     assert health.detail == "Home Assistant 2025.12.1"
+
+
+@pytest.mark.parametrize(
+    "token", ["fake\u2026token", "\ufefffake-token", "fake\ntoken", "Bearer fake"]
+)
+async def test_token_no_header_can_carry_is_auth_failed(make_adapter, make_secrets, token) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("no request may be sent")
+
+    adapter = make_adapter(httpx.MockTransport(handler), secrets=make_secrets(token))
+
+    health = await adapter.health()
+
+    assert health.status is HealthStatus.DOWN
+    assert health.reason is ErrorCode.AUTH_FAILED
+    assert token not in (health.detail or "")
