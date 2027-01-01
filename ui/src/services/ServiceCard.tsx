@@ -2,6 +2,7 @@ import type { ReactNode, Ref } from 'react'
 
 import type { ServiceSummary } from '../api/types'
 import { HealthBadge } from './HealthBadge'
+import { reasonText } from './reasons'
 import './services.css'
 
 /** A service url may become a link only when it is an http(s) url (spec section 0). */
@@ -53,7 +54,7 @@ export function ServiceCard({ service, onOpen, nameButtonRef, actions }: Service
           <dd>{service.category}</dd>
         </div>
       </dl>
-      {health?.reason != null && <p className="service-card-reason">Reason: {health.reason}</p>}
+      {health?.reason != null && <p className="service-card-reason">Reason: {reasonText(health.reason)}</p>}
       {health?.detail != null && <p className="service-card-detail">{health.detail}</p>}
       {isOpenable(service.url) && (
         <a className="service-card-open" href={service.url} target="_blank" rel="noreferrer noopener">

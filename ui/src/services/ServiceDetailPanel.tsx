@@ -5,6 +5,7 @@ import type { ServiceDependency, ServiceDetail } from '../api/types'
 import { HealthBadge, healthKey } from './HealthBadge'
 import { ServiceHistory } from './ServiceHistory'
 import { isOpenable } from './ServiceCard'
+import { reasonText } from './reasons'
 import './services.css'
 
 /** Text on the first dependency whose health is not `up` (spec section 3). */
@@ -146,7 +147,7 @@ export function ServiceDetailPanel({ serviceId, onClose }: ServiceDetailPanelPro
           </div>
         )}
       </dl>
-      {health?.reason != null && <p className="service-detail-reason">Reason: {health.reason}</p>}
+      {health?.reason != null && <p className="service-detail-reason">Reason: {reasonText(health.reason)}</p>}
       {health?.detail != null && <p className="service-detail-detail">{health.detail}</p>}
       {isOpenable(service.url) && (
         <a

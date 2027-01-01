@@ -2,8 +2,9 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 
 import { getJson } from '../api/client'
 import type { HubHealth } from '../api/types'
+import { RETRY_MS, useSession } from '../auth/useSession'
 
-/** What the UI knows about the hub: one `/api/health` fetch, shared. */
+/** What the UI knows about the hub: one answer of `/api/health`, shared. */
 export type HubState =
   | { state: 'checking' }
   | { state: 'up'; health: HubHealth }
@@ -11,9 +12,15 @@ export type HubState =
 
 const HubContext = createContext<HubState>({ state: 'checking' })
 
-/** Reads `/api/health` once and shares the result with every page below it. */
+/**
+ * Reads `/api/health` once, or until the hub answers, and shares the result with
+ * every page below it. While the session cannot be read either, the session
+ * provider does the asking and starts this afresh.
+ */
 export function HubModeProvider({ children }: { children: ReactNode }) {
   const [hub, setHub] = useState<HubState>({ state: 'checking' })
+  const [attempt, setAttempt] = useState(0)
+  const sessionDown = useSession().session.state === 'down'
 
   useEffect(() => {
     const controller = new AbortController()
@@ -31,7 +38,17 @@ export function HubModeProvider({ children }: { children: ReactNode }) {
     return () => {
       controller.abort()
     }
-  }, [])
+  }, [attempt])
+
+  useEffect(() => {
+    if (hub.state !== 'down' || sessionDown) {
+      return undefined
+    }
+    const timer = window.setTimeout(() => setAttempt((count) => count + 1), RETRY_MS)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [hub, sessionDown])
 
   return <HubContext.Provider value={hub}>{children}</HubContext.Provider>
 }

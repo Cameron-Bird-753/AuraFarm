@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { HubUser } from '../api/types'
+import { LoadError } from '../app/LoadError'
 import { TodoBadge } from '../app/TodoBadge'
 import { useWriteLimit, WriteLimit } from '../auth/limits'
 import { useSession } from '../auth/useSession'
@@ -61,7 +62,7 @@ function ManageUsers() {
     <div className="users-manage">
       <section aria-labelledby="users-list-title">
         <h3 id="users-list-title">Users</h3>
-        {error !== null && <p role="alert">Could not load users: {error}</p>}
+        {error !== null && <LoadError what="users" message={error} onRetry={reload} />}
         {users === null && error === null && <p className="users-note">Loading users…</p>}
         {users !== null && users.length === 0 && <p className="users-note">No users yet.</p>}
         {users !== null && users.length > 0 && (

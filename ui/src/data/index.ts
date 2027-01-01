@@ -29,13 +29,19 @@ function sample<T>(mode: HubMode, data: T, empty: T): DataResult<T> {
 }
 
 /** Configured adapter instances, from `GET /api/instances`. */
-export async function getInstances(): Promise<DataResult<AdapterInstance[]>> {
-  return { source: 'hub', data: await getJson<AdapterInstance[]>('/api/instances') }
+export async function getInstances(
+  _mode: HubMode,
+  signal?: AbortSignal,
+): Promise<DataResult<AdapterInstance[]>> {
+  return { source: 'hub', data: await getJson<AdapterInstance[]>('/api/instances', signal) }
 }
 
 /** Host and storage use, from `GET /api/resources`. */
-export async function getResources(): Promise<DataResult<Resources>> {
-  const body = await getJson<HubResources>('/api/resources')
+export async function getResources(
+  _mode: HubMode,
+  signal?: AbortSignal,
+): Promise<DataResult<Resources>> {
+  const body = await getJson<HubResources>('/api/resources', signal)
   return {
     source: 'hub',
     data: {
@@ -100,7 +106,10 @@ export async function getRunbooks(mode: HubMode): Promise<DataResult<Runbook[]>>
 }
 
 /** Cases, newest first, from `GET /api/cases`. */
-export async function getCases(query: CaseQuery): Promise<DataResult<CaseRecord[]>> {
+export async function getCases(
+  query: CaseQuery,
+  signal?: AbortSignal,
+): Promise<DataResult<CaseRecord[]>> {
   const params = new URLSearchParams({ limit: '200' })
   if (query.text.trim() !== '') {
     params.set('q', query.text.trim())
@@ -108,7 +117,7 @@ export async function getCases(query: CaseQuery): Promise<DataResult<CaseRecord[
   if (query.status !== '') {
     params.set('status', query.status)
   }
-  return { source: 'hub', data: await getJson<CaseRecord[]>(`/api/cases?${params}`) }
+  return { source: 'hub', data: await getJson<CaseRecord[]>(`/api/cases?${params}`, signal) }
 }
 
 /** Open a case with `POST /api/cases`. */

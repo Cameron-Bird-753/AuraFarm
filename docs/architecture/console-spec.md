@@ -37,7 +37,7 @@ Order: c1, c2, c6, c3, c4, c5 (mocklab before the big pages). If time runs short
   - In demo mode they return sample data with `source: 'sample'`.
   - In live mode they return `source: 'none'` and empty data; the page shows an empty state with its TodoBadge. Sample data is never shown in live mode (test this for each function).
   - When a hub endpoint exists later, only the function body changes. The function's doc comment names the endpoint it will call (`/api/logs`, `/api/runbooks`, ...); the same names appear in `todos.ts` `needs`.
-- A hook `useHubMode()` reads `/api/health` once and shares the mode (context); while unknown, pages treat it as live (show no sample data).
+- A hook `useHubMode()` reads `/api/health` once (every 5 s until the hub answers) and shares the mode (context); while unknown, pages treat it as live (show no sample data).
 - Built-in constants are not sample data: the "Can't reach a service" runbook steps (section 4) and the role matrix (section 5) appear in both modes.
 
 ## 3. Dashboard (task c3-dashboard)

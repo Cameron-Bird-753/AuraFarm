@@ -111,7 +111,7 @@ describe('ServiceHistory', () => {
 
     render(<ServiceHistory serviceId="media" />)
 
-    expect(await screen.findByText('History unavailable: Failed to fetch')).toBeDefined()
+    expect(await screen.findByText('History unavailable: the hub cannot be reached; check that it is running')).toBeDefined()
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Retry' }))
 

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 
 import type { ServiceSummary } from '../api/types'
 import { useApi } from '../api/useApi'
+import { LoadError } from '../app/LoadError'
 import { TodoBadge } from '../app/TodoBadge'
 import { useWriteLimit, WriteLimit } from '../auth/limits'
 import { createCase, runCheck } from '../data'
@@ -141,9 +142,7 @@ function ConsoleBody() {
       <section className="console-col" aria-labelledby="console-checks-title">
         <h3 id="console-checks-title">Manual checks</h3>
         {services.state === 'error' && (
-          <p className="console-note" role="alert">
-            Could not load targets: {services.message}
-          </p>
+          <LoadError what="services" message={services.message} onRetry={services.retry} />
         )}
         <label htmlFor="console-target">Target</label>
         <select

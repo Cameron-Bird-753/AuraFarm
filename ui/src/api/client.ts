@@ -39,7 +39,20 @@ export function sessionChanged(): void {
   sessionNumber += 1
 }
 
+const UNREACHABLE = 'the hub cannot be reached; check that it is running'
+const NOT_THE_HUB = 'the answer did not come from the hub; check the address or the proxy'
+
+/** Answers of the hub that are too short to act on, in plain words. */
+const PLAIN: ReadonlyMap<string, string> = new Map([
+  ['admin only', 'only an admin can do this'],
+  ['store not open', "the hub cannot open its database; the hub's log says why"],
+])
+
+/** For an answer without a reason. A proxy sends a 500 or 502-504 when the hub is not running. */
 function fallbackMessage(response: Response): string {
+  if (response.status >= 500) {
+    return `the hub is not running or had an error (${response.status}); try again, then look at the hub's log`
+  }
   return response.statusText !== '' ? response.statusText : `Request failed (${response.status})`
 }
 
@@ -74,7 +87,7 @@ async function errorMessage(response: Response): Promise<string> {
   if (body !== null && typeof body === 'object' && 'detail' in body) {
     const detail = (body as { detail: unknown }).detail
     if (typeof detail === 'string' && detail !== '') {
-      return detail
+      return PLAIN.get(detail) ?? detail
     }
     return invalidFields(detail) ?? fallbackMessage(response)
   }
@@ -92,7 +105,12 @@ function retryAfter(response: Response): number | null {
 /** Every call goes through here: the one place that sees a 401 and throws `ApiError`. */
 async function request(path: string, init: RequestInit): Promise<Response> {
   const startedIn = sessionNumber
-  const response = await fetch(path, init)
+  let response: Response
+  try {
+    response = await fetch(path, init)
+  } catch (error) {
+    throw init.signal?.aborted === true ? error : new Error(UNREACHABLE, { cause: error })
+  }
   if (response.ok) {
     return response
   }
@@ -102,10 +120,21 @@ async function request(path: string, init: RequestInit): Promise<Response> {
   throw new ApiError(response.status, await errorMessage(response), retryAfter(response))
 }
 
+async function readJson<T>(response: Response, signal?: AbortSignal): Promise<T> {
+  try {
+    return (await response.json()) as T
+  } catch (error) {
+    if (signal?.aborted === true) {
+      throw error
+    }
+    throw new Error(error instanceof SyntaxError ? NOT_THE_HUB : UNREACHABLE, { cause: error })
+  }
+}
+
 /** GET `path` and parse the body as JSON; non-2xx responses throw `ApiError`. */
 export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   const response = await request(path, { signal, headers: { Accept: 'application/json' } })
-  return (await response.json()) as T
+  return readJson<T>(response, signal)
 }
 
 /** Send `body` as JSON without reading the answer's body; non-2xx responses throw `ApiError`. */
@@ -130,5 +159,5 @@ export async function sendJson<T>(
   body: unknown,
   signal?: AbortSignal,
 ): Promise<T> {
-  return (await (await send(method, path, body, signal)).json()) as T
+  return readJson<T>(await send(method, path, body, signal), signal)
 }

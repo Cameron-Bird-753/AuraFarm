@@ -2,9 +2,10 @@ import { useCallback, useState, type FormEvent } from 'react'
 
 import type { ServiceSummary } from '../api/types'
 import { useApi } from '../api/useApi'
+import { LoadError } from '../app/LoadError'
 import { useWriteLimit, WriteLimit } from '../auth/limits'
 import { createCase, getCases, updateCase } from '../data'
-import type { CaseFields, CaseQuery, CaseRecord } from '../data/types'
+import type { CaseFields, CaseQuery, CaseRecord, HubMode } from '../data/types'
 import { useFeatureData } from '../data/useFeatureData'
 import './cases.css'
 
@@ -150,7 +151,7 @@ function CaseForm({
         onChange={(event) => setChecksText(event.target.value)}
       />
       {services.state === 'error' && (
-        <p role="alert">Could not load services: {services.message}</p>
+        <LoadError what="services" message={services.message} onRetry={services.retry} />
       )}
       {error !== null && <p role="alert">Could not save the case: {error}</p>}
       <div className="cases-toolbar">
@@ -247,8 +248,8 @@ export function CasesPage() {
   const canWrite = useWriteLimit() === null
   const [query, setQuery] = useState<CaseQuery>({ text: '', status: '' })
   const [panel, setPanel] = useState<Panel>({ kind: 'none' })
-  const load = useCallback(() => getCases(query), [query])
-  const { result, error } = useFeatureData(load)
+  const load = useCallback((_mode: HubMode, signal: AbortSignal) => getCases(query, signal), [query])
+  const { result, error, retry } = useFeatureData(load)
   const cases = result?.data ?? []
   const openId = panel.kind === 'view' || panel.kind === 'edit' ? panel.item.id : null
   const filtered = query.text.trim() !== '' || query.status !== ''
@@ -291,7 +292,7 @@ export function CasesPage() {
           <option value="resolved">resolved</option>
         </select>
       </div>
-      {error !== null && <p role="alert">Could not load cases: {error}</p>}
+      {error !== null && <LoadError what="cases" message={error} onRetry={retry} />}
       {result === null && error === null && <p className="cases-note">Loading cases…</p>}
       {result !== null && cases.length === 0 && (
         <p className="cases-note">{filtered ? 'No cases match.' : 'No cases yet.'}</p>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { getJson } from '../api/client'
 import type { Discovery, DiscoveryEntity } from '../api/types'
+import { reasonText } from '../services/reasons'
 import './discovery.css'
 
 type LoadState =
@@ -156,7 +157,7 @@ export function DiscoveryPage() {
             {discovery.errors.map((entry) => (
               <li className="discovery-row" key={entry.instance}>
                 <span className="discovery-name">{entry.instance}</span>
-                <span className="discovery-field">reason: {entry.reason}</span>
+                <span className="discovery-field">reason: {reasonText(entry.reason)}</span>
               </li>
             ))}
           </ul>

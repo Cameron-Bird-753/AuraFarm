@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { getJson } from '../api/client'
 import type { ServiceDetail, ServiceSummary, Topology } from '../api/types'
 import { useApi } from '../api/useApi'
+import { LoadError } from '../app/LoadError'
 import { TodoBadge } from '../app/TodoBadge'
 import { useWriteLimit, WriteLimit } from '../auth/limits'
 import { runCheck, getRunbooks } from '../data'
@@ -162,9 +163,7 @@ function CantReachRunbook() {
       <h3>{CANT_REACH.title}</h3>
       <p className="runbook-note">{CANT_REACH.summary}</p>
       {services.state === 'error' && (
-        <p role="alert" className="runbook-note">
-          Could not load services: {services.message}
-        </p>
+        <LoadError what="services" message={services.message} onRetry={services.retry} />
       )}
       <label htmlFor="runbook-service">Service</label>
       <select

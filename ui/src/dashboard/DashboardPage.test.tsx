@@ -72,7 +72,7 @@ describe('Dashboard summary', () => {
       }),
     )
     render(<App />)
-    expect(await screen.findByRole('alert')).toBeDefined()
+    expect(await screen.findByText(/^Could not load services:/)).toBeDefined()
   })
 })
 
@@ -161,7 +161,7 @@ describe('Dashboard resource panels', () => {
       expect(await screen.findByText('RAM 9 GiB of 16 GiB')).toBeDefined()
       expect(screen.getByText('1 TiB of 4 TiB on truenas')).toBeDefined()
       // Above the panels, not inside one: storage is missing too.
-      expect(screen.getByText('Not answering: demo:pve2 (timeout)').closest('section.dash-panel')).toBeNull()
+      expect(screen.getByText(/^Not answering: demo:pve2: timeout/).closest('section.dash-panel')).toBeNull()
       expect(screen.getByRole('img', { name: 'pve1 CPU, recent samples' })).toBeDefined()
       expect(screen.getByText('TODO: needs OPNsense adapter')).toBeDefined()
       expect(screen.queryByText('sample data')).toBeNull()
@@ -195,7 +195,8 @@ describe('Dashboard resource panels', () => {
     stubApi('live')
     render(<App />)
 
-    expect(await screen.findAllByText(/^Could not load resources:/)).toHaveLength(2)
+    expect(await screen.findByText(/^Could not load resources:/)).toBeDefined()
+    expect(screen.getAllByText('Not loaded.')).toHaveLength(2)
   })
 
   it('says when there is no data', async () => {

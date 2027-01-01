@@ -5,7 +5,7 @@ Shared names for orders af-1012 to af-1014. Each order reads only the sections i
 ## 0. Rules for every order
 - The rules of `docs/architecture/ui-foundation-spec.md` section 0 apply unchanged: `ui/` only, React 19, TypeScript strict, no new packages (no router, no graph or chart library), plain `fetch` through `getJson`, API text as plain text only, accessible controls, health as text as well as colour, tests stub `fetch` with fixtures from `ui/src/test/fixtures/`, `cd ui && npm test` passes with quiet output.
 - New API types go into `ui/src/api/types.ts`, matching the hub JSON field names and nullability exactly.
-- Every page loads its data once on mount, aborts on unmount, and has loading, error (message plus Retry) and empty states, as the Services page does.
+- Every page loads its data once on mount, aborts on unmount, and has loading, error (message plus Retry) and empty states, as the Services page does. Messages are plain words: `ui/src/api/client.ts` writes what is wrong and what to check, `ui/src/services/reasons.ts` explains the adapters' error codes.
 
 ## 1. Navigation and topology (af-1012)
 - Hash routes, no router library: `#/` and `#/service/<id>` = Services (the detail panel keeps working exactly as today), `#/topology` = Topology, `#/discovery` = Discovery (af-1014 fills the page; until then a placeholder heading "Discovery"). An empty or unknown hash = Services. A small hook (e.g. `useHashRoute`) listens to `hashchange`.

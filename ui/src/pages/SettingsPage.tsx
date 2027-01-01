@@ -1,19 +1,17 @@
+import { LoadError } from '../app/LoadError'
 import { TODOS } from '../app/todos'
 import { ChangePassword } from '../auth/ChangePassword'
 import { getInstances } from '../data'
 import { useFeatureData } from '../data/useFeatureData'
 import { useHubState } from '../data/useHubMode'
 import { HealthBadge } from '../services/HealthBadge'
+import { reasonText } from '../services/reasons'
 
 /** The adapter instances table. */
 function Instances() {
-  const { result, error } = useFeatureData(getInstances)
+  const { result, error, retry } = useFeatureData(getInstances)
   if (error !== null) {
-    return (
-      <p className="page-note" role="alert">
-        Could not load adapter instances: {error}
-      </p>
-    )
+    return <LoadError what="adapter instances" message={error} onRetry={retry} />
   }
   if (result === null) {
     return <p className="page-note">Loading adapter instances…</p>
@@ -45,7 +43,7 @@ function Instances() {
               <td>{row.capabilities.join(', ')}</td>
               <td>
                 <HealthBadge status={row.health.status} />
-                {row.health.reason !== null && ` ${row.health.reason}`}
+                {row.health.reason !== null && ` ${reasonText(row.health.reason)}`}
               </td>
               <td>{new Date(row.health.checked_at).toLocaleString()}</td>
             </tr>

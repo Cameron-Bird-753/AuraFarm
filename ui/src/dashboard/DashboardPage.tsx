@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import type { Discovery, ServiceSummary, Topology } from '../api/types'
 import { useApi } from '../api/useApi'
+import { LoadError } from '../app/LoadError'
 import { TodoBadge } from '../app/TodoBadge'
 import { useHubState } from '../data/useHubMode'
 import { healthKey, type HealthKey } from '../services/HealthBadge'
@@ -90,6 +91,9 @@ export function DashboardPage() {
   return (
     <div className="dash">
       {services.state === 'ready' && <Summary services={services.data} discovery={discoveryData} />}
+      {discovery.state === 'error' && (
+        <LoadError what="discovery" message={discovery.message} onRetry={discovery.retry} />
+      )}
       <div className="dash-toolbar">
         <div role="group" aria-label="Group by" className="dash-switch">
           {GROUPINGS.map((option) => (
@@ -111,9 +115,7 @@ export function DashboardPage() {
 
       {services.state === 'loading' && <p className="dash-empty">Loading services…</p>}
       {services.state === 'error' && (
-        <p className="dash-empty" role="alert">
-          Could not load services: {services.message}
-        </p>
+        <LoadError what="services" message={services.message} onRetry={services.retry} />
       )}
       {services.state === 'ready' && services.data.length === 0 && (
         <p className="dash-empty">No services in the inventory</p>

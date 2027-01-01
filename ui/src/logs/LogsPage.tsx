@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { LoadError } from '../app/LoadError'
 import { TodoBadge } from '../app/TodoBadge'
 import { getLogs } from '../data'
 import type { LogSeverity } from '../data/types'
@@ -13,7 +14,7 @@ const SEVERITIES: readonly LogSeverity[] = ['debug', 'info', 'warning', 'error']
 
 /** Log search. Sample lines in demo mode; an empty state in live mode. */
 export function LogsPage() {
-  const { result, error } = useFeatureData(getLogs)
+  const { result, error, retry } = useFeatureData(getLogs)
   const [service, setService] = useState('')
   const [severity, setSeverity] = useState('')
   const [text, setText] = useState('')
@@ -58,7 +59,7 @@ export function LogsPage() {
         <label htmlFor="logs-text">Text</label>
         <input id="logs-text" type="search" value={text} onChange={(event) => setText(event.target.value)} />
       </div>
-      {error !== null && <p role="alert">Could not load logs: {error}</p>}
+      {error !== null && <LoadError what="logs" message={error} onRetry={retry} />}
       {result === null && error === null && <p className="logs-note">Loading logs…</p>}
       {result !== null && all.length === 0 && <p className="logs-note">No log data yet.</p>}
       {/* Always mounted, so a screen reader hears the count change while filtering. */}

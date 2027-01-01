@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 import { useDeclareSample } from '../app/SampleData'
 import type { DataResult, HubMode } from './types'
@@ -11,6 +11,9 @@ export interface FeatureData<T> {
   error: string | null
 }
 
+/** Loads a feature; `signal` ends the request when the page is left. */
+type Load<T> = (mode: HubMode, signal: AbortSignal) => Promise<DataResult<T>>
+
 /**
  * Load a feature through one of the `ui/src/data` functions for the current
  * hub mode (`load` must be a stable function, e.g. an export of data/index.ts).
@@ -19,34 +22,37 @@ export interface FeatureData<T> {
  * It declares sample data to the top bar while the result's source is 'sample'.
  */
 export function useFeatureData<T>(
-  load: (mode: HubMode) => Promise<DataResult<T>>,
-): FeatureData<T> {
+  load: Load<T>,
+): FeatureData<T> & { retry: () => void } {
   const mode = useHubMode()
   const checking = useHubState().state === 'checking'
   const [state, setState] = useState<FeatureData<T>>({ result: null, error: null })
+  const [attempt, setAttempt] = useState(0)
+  const retry = useCallback(() => setAttempt((count) => count + 1), [])
 
   useEffect(() => {
-    let cancelled = false
+    const controller = new AbortController()
+    const { signal } = controller
     setState({ result: null, error: null })
     if (checking) {
       return undefined
     }
-    load(mode)
+    load(mode, signal)
       .then((result) => {
-        if (!cancelled) {
+        if (!signal.aborted) {
           setState({ result, error: null })
         }
       })
       .catch((error: unknown) => {
-        if (!cancelled) {
+        if (!signal.aborted) {
           setState({ result: null, error: error instanceof Error ? error.message : String(error) })
         }
       })
     return () => {
-      cancelled = true
+      controller.abort()
     }
-  }, [mode, checking, load])
+  }, [mode, checking, load, attempt])
 
   useDeclareSample(state.result?.source === 'sample')
-  return state
+  return { ...state, retry }
 }

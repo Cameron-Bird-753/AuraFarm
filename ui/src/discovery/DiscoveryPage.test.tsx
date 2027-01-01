@@ -77,7 +77,7 @@ describe('DiscoveryPage', () => {
     const errorsSection = sectionByTitle(ERRORS_TITLE)
     for (const entry of DISCOVERY.errors) {
       expect(within(errorsSection).getByText(entry.instance)).toBeDefined()
-      expect(within(errorsSection).getByText(`reason: ${entry.reason}`)).toBeDefined()
+      expect(within(errorsSection).getByText(new RegExp(`^reason: ${entry.reason}`))).toBeDefined()
     }
   })
 
@@ -153,7 +153,7 @@ describe('DiscoveryPage', () => {
 
     render(<DiscoveryPage />)
 
-    expect(await screen.findByText('Could not load discovery: Failed to fetch')).toBeDefined()
+    expect(await screen.findByText('Could not load discovery: the hub cannot be reached; check that it is running')).toBeDefined()
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Retry' }))
 

@@ -124,7 +124,7 @@ describe('ServiceDetailPanel', () => {
 
     render(<ServiceDetailPanel serviceId="media" onClose={vi.fn()} />)
 
-    expect(await screen.findByText('Could not load service: Failed to fetch')).toBeDefined()
+    expect(await screen.findByText('Could not load service: the hub cannot be reached; check that it is running')).toBeDefined()
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Retry' }))
 

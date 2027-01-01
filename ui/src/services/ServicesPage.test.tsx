@@ -79,7 +79,7 @@ describe('ServicesPage', () => {
 
     render(<ServicesPage />)
 
-    expect(await screen.findByText('Could not load services: Failed to fetch')).toBeDefined()
+    expect(await screen.findByText('Could not load services: the hub cannot be reached; check that it is running')).toBeDefined()
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Retry' }))
 
