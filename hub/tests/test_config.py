@@ -146,6 +146,90 @@ def test_bad_port_is_rejected(port: str) -> None:
         load_settings(env={"AURAFARM_PORT": port})
 
 
+# --- login ----------------------------------------------------------------
+
+
+def test_login_is_on_by_default() -> None:
+    settings = load_settings(env={})
+
+    assert settings.auth == "on"
+    assert settings.public_origin is None
+    assert settings.public_host is None
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "::1"])
+def test_auth_off_in_demo_mode_on_this_machine(host: str) -> None:
+    assert load_settings(env={"AURAFARM_AUTH": "off", "AURAFARM_HOST": host}).auth == "off"
+
+
+@pytest.mark.parametrize(
+    ("env", "message"),
+    [
+        ({"AURAFARM_MODE": "live", "AURAFARM_INVENTORY": "x"}, "only be off in demo mode"),
+        ({"AURAFARM_HOST": "0.0.0.0", "AURAFARM_ALLOW_REMOTE": "1"}, "bound to this machine"),
+        ({"AURAFARM_HOST": "192.168.1.5"}, "bound to this machine"),
+        ({"AURAFARM_PUBLIC_ORIGIN": "https://farm.example"}, "with a public_origin"),
+    ],
+)
+def test_auth_off_is_refused_elsewhere(env: dict[str, str], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        load_settings(env={"AURAFARM_AUTH": "off", **env})
+
+
+@pytest.mark.parametrize("value", ["", "OFF", "false", "0"])
+def test_bad_auth_is_rejected(value: str) -> None:
+    with pytest.raises(ValueError, match="auth must be 'on' or 'off'"):
+        load_settings(env={"AURAFARM_AUTH": value})
+
+
+@pytest.mark.parametrize(
+    ("origin", "host"),
+    [
+        ("https://farm.example", "farm.example"),
+        ("https://aura-farm.home.arpa:8443", "aura-farm.home.arpa:8443"),
+        ("https://192.168.1.5:65535", "192.168.1.5:65535"),
+    ],
+)
+def test_public_origin(origin: str, host: str) -> None:
+    settings = load_settings(env={"AURAFARM_PUBLIC_ORIGIN": origin})
+
+    assert settings.public_origin == origin
+    assert settings.public_host == host
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "",
+        "http://farm.example",
+        "farm.example",
+        "https://",
+        "https://farm.example/",
+        "https://farm.example/app",
+        "https://farm.example?x=1",
+        "https://farm.example#x",
+        "https://bob:hunter2@farm.example",
+        "https://farm.example:443",
+        "https://farm.example:0443",
+        "https://farm.example:",
+        "https://farm.example:0",
+        "https://farm.example:65536",
+        "https://Farm.example",
+        "HTTPS://farm.example",
+        "https://farm.example.",
+        "https://farm..example",
+        "https://-farm.example",
+        "https://farm.example\n",
+        " https://farm.example",
+        "https://*.example",
+    ],
+)
+def test_bad_public_origin_is_rejected(origin: str) -> None:
+    with pytest.raises(ValueError, match="public_origin must be https://name") as error:
+        load_settings(env={"AURAFARM_PUBLIC_ORIGIN": origin})
+    assert "hunter2" not in str(error.value)
+
+
 def test_load_settings_does_not_create_data_dir(tmp_path: Path) -> None:
     data_dir = tmp_path / "data"
     secrets_dir = data_dir / "secrets"

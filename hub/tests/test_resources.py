@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 
 import pytest
 from aurafarm_hub.app import create_app
@@ -13,6 +14,7 @@ from aurafarm_sdk.models import ErrorCode, Metric
 from fastapi.testclient import TestClient
 
 GIB = 1024**3
+OFF = {"AURAFARM_POLL_SECONDS": "0", "AURAFARM_AUTH": "off"}
 
 
 class _Adapter:
@@ -31,8 +33,9 @@ class _Adapter:
         return self.result  # type: ignore[return-value]
 
 
-def test_demo_hosts_and_storage() -> None:
-    with TestClient(create_app(load_settings(env={"AURAFARM_POLL_SECONDS": "0"}))) as client:
+def test_demo_hosts_and_storage(tmp_path: Path) -> None:
+    env = {**OFF, "AURAFARM_DATA": str(tmp_path / "data")}
+    with TestClient(create_app(load_settings(env=env))) as client:
         body = client.get("/api/resources").json()
 
     assert body["wan"] is None
@@ -49,7 +52,7 @@ def test_demo_hosts_and_storage() -> None:
 
 
 def test_one_failing_or_slow_instance_does_not_fail_the_answer() -> None:
-    app = create_app(load_settings(env={"AURAFARM_POLL_SECONDS": "0"}))
+    app = create_app(load_settings(env=OFF))
     registry: Registry = app.state.registry
     registry._timeout = 0.05
     registry._adapters["demo:pve1"] = _Adapter(AdapterHttpError(ErrorCode.AUTH_FAILED, "secretive"))
@@ -75,7 +78,7 @@ def test_one_failing_or_slow_instance_does_not_fail_the_answer() -> None:
 
 
 def test_proxmox_node_and_storage_names() -> None:
-    app = create_app(load_settings(env={"AURAFARM_POLL_SECONDS": "0"}))
+    app = create_app(load_settings(env=OFF))
     registry: Registry = app.state.registry
     node = "proxmox:sample:node/n1"
     store = "proxmox:sample:storage/n1/local"
@@ -111,7 +114,7 @@ async def test_metrics_are_cached_and_history_is_bounded() -> None:
 
 
 def test_non_finite_and_unknown_unit_values_are_skipped() -> None:
-    app = create_app(load_settings(env={"AURAFARM_POLL_SECONDS": "0"}))
+    app = create_app(load_settings(env=OFF))
     registry: Registry = app.state.registry
     node = "demo:pve1:node/pve1"
     mount = "demo:pve1:storage/media"

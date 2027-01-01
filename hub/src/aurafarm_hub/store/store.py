@@ -16,9 +16,11 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import sqlite3
 import threading
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from importlib.resources import files
 from importlib.resources.abc import Traversable
@@ -27,6 +29,19 @@ from pathlib import Path
 from aurafarm_sdk.models import Entity, ErrorCode, Health, HealthStatus
 from pydantic import BaseModel, ConfigDict
 
+from aurafarm_hub.auth.passwords import is_hash
+from aurafarm_hub.store.auth import (
+    ABSOLUTE_LIMIT,
+    IDLE_LIMIT,
+    TOUCH_EVERY,
+    USER_SELECT,
+    User,
+    check_role,
+    normalize_username,
+    timestamp,
+    token_hash,
+    user_from_row,
+)
 from aurafarm_hub.store.cases import COLUMNS, SELECT, Case, case_from_row, like_pattern
 
 #: Accepted migration file names: four digits, underscore, lower-case name.
@@ -40,6 +55,14 @@ _MEMORY_PATH = ":memory:"
 
 class StoreError(RuntimeError):
     """The store could not be opened, migrated or queried."""
+
+
+class UserExistsError(StoreError):
+    """The user name is taken."""
+
+
+class LastAdminError(StoreError):
+    """The change would leave no enabled admin."""
 
 
 class HealthEvent(BaseModel):
@@ -316,6 +339,249 @@ class Store:
             row = self._connection.execute(f"{SELECT} WHERE id = ?", (case_id,)).fetchone()
         return None if row is None else case_from_row(row)
 
+    def create_user(self, username: str, role: str, password_hash: str, now: datetime) -> User:
+        """Add an enabled user; a taken name raises :class:`UserExistsError`."""
+        name = normalize_username(username)
+        check_role(role)
+        _check_hash(password_hash)
+        stamp = timestamp(now)
+        with self._transaction() as connection:
+            if connection.execute("SELECT 1 FROM users WHERE username = ?", (name,)).fetchone():
+                raise UserExistsError("that name is taken")
+            user_id = connection.execute(
+                "INSERT INTO users (username, role, disabled, created_at, updated_at) "
+                "VALUES (?, ?, 0, ?, ?)",
+                (name, role, stamp, stamp),
+            ).lastrowid
+            connection.execute(
+                "INSERT INTO credentials (user_id, kind, secret, updated_at) "
+                "VALUES (?, 'password', ?, ?)",
+                (user_id, password_hash, stamp),
+            )
+            row = connection.execute(f"{USER_SELECT} WHERE id = ?", (user_id,)).fetchone()
+        return user_from_row(row)
+
+    def list_users(self) -> list[User]:
+        """Return every user, by name."""
+        with self._lock:
+            self._ensure_open()
+            rows = self._connection.execute(f"{USER_SELECT} ORDER BY username").fetchall()
+        return [user_from_row(row) for row in rows]
+
+    def find_user(self, username: str) -> tuple[User, str] | None:
+        """Return a user and the password hash, or ``None``; a badly formed name is unknown."""
+        try:
+            name = normalize_username(username)
+        except ValueError:
+            return None
+        with self._lock:
+            self._ensure_open()
+            row = self._connection.execute(f"{USER_SELECT} WHERE username = ?", (name,)).fetchone()
+            if row is None:
+                return None
+            user = user_from_row(row)
+            stored = self._password_hash(user.id)
+        return user, stored or ""
+
+    def has_enabled_admin(self) -> bool:
+        """Whether anyone can manage the hub."""
+        with self._lock:
+            self._ensure_open()
+            return self._enabled_admins() > 0
+
+    def update_user(
+        self,
+        user_id: int,
+        now: datetime,
+        *,
+        role: str | None = None,
+        disabled: bool | None = None,
+        password_hash: str | None = None,
+        keep_token: str | None = None,
+    ) -> User | None:
+        """Change what is given and return the user, or ``None`` when unknown.
+
+        A new password, another role or disabling ends the user's sessions in the same
+        transaction. ``keep_token`` names the session that survives when only the password
+        changes: the one of a user changing their own. Losing the last enabled admin raises
+        :class:`LastAdminError` and changes nothing.
+        """
+        if role is not None:
+            check_role(role)
+        if password_hash is not None:
+            _check_hash(password_hash)
+        with self._transaction() as connection:
+            row = connection.execute(f"{USER_SELECT} WHERE id = ?", (user_id,)).fetchone()
+            if row is None:
+                return None
+            before = user_from_row(row)
+            connection.execute(
+                "UPDATE users SET role = ?, disabled = ?, updated_at = ? WHERE id = ?",
+                (
+                    before.role if role is None else role,
+                    int(before.disabled if disabled is None else disabled),
+                    timestamp(now),
+                    user_id,
+                ),
+            )
+            row = connection.execute(f"{USER_SELECT} WHERE id = ?", (user_id,)).fetchone()
+            after = user_from_row(row)
+            if before.role == "admin" and not before.disabled and self._enabled_admins() == 0:
+                raise LastAdminError("the last admin must stay")
+            if password_hash is not None:
+                self._set_password(user_id, password_hash, now)
+            if after.role != before.role or after.disabled:
+                self._end_sessions(user_id)
+            elif password_hash is not None:
+                self._end_sessions(user_id, keep_token)
+        return after
+
+    def change_own_password(
+        self, user_id: int, verified_hash: str, new_hash: str, token: str, now: datetime
+    ) -> bool:
+        """Set a new password and end the user's sessions other than ``token``.
+
+        False, and nothing changed, when the user was disabled or the password changed
+        since ``verified_hash`` was checked.
+        """
+        _check_hash(new_hash)
+        with self._transaction() as connection:
+            if not self._still_valid(user_id, verified_hash):
+                return False
+            self._set_password(user_id, new_hash, now)
+            connection.execute(
+                "UPDATE users SET updated_at = ? WHERE id = ?", (timestamp(now), user_id)
+            )
+            self._end_sessions(user_id, token)
+        return True
+
+    def create_session(
+        self, user_id: int, verified_hash: str, now: datetime, *, replaces: str | None = None
+    ) -> str | None:
+        """Make a session after a password check and return its token, which is not stored.
+
+        ``None`` when the user was disabled or the password changed since ``verified_hash``
+        was checked. Expired sessions and the one of token ``replaces`` are deleted.
+        """
+        token = secrets.token_urlsafe(32)
+        with self._transaction() as connection:
+            if not self._still_valid(user_id, verified_hash):
+                return None
+            connection.execute(
+                "DELETE FROM sessions WHERE expires_at <= ? OR last_seen_at <= ?",
+                (timestamp(now), timestamp(now - IDLE_LIMIT)),
+            )
+            if replaces is not None:
+                connection.execute(
+                    "DELETE FROM sessions WHERE token_hash = ?", (token_hash(replaces),)
+                )
+            connection.execute(
+                "INSERT INTO sessions "
+                "(token_hash, user_id, method, created_at, last_seen_at, expires_at) "
+                "VALUES (?, ?, 'password', ?, ?, ?)",
+                (
+                    token_hash(token),
+                    user_id,
+                    timestamp(now),
+                    timestamp(now),
+                    timestamp(now + ABSOLUTE_LIMIT),
+                ),
+            )
+        return token
+
+    def session_user(self, token: str, now: datetime) -> User | None:
+        """Return the enabled user of a live session, or ``None``."""
+        key = token_hash(token)
+        with self._lock:
+            self._ensure_open()
+            row = self._connection.execute(
+                "SELECT user_id, last_seen_at FROM sessions "
+                "WHERE token_hash = ? AND expires_at > ? AND last_seen_at > ?",
+                (key, timestamp(now), timestamp(now - IDLE_LIMIT)),
+            ).fetchone()
+            if row is None:
+                return None
+            user_id, last_seen_at = row
+            row = self._connection.execute(
+                f"{USER_SELECT} WHERE id = ? AND disabled = 0", (user_id,)
+            ).fetchone()
+            if row is None:
+                return None
+            if now - datetime.fromisoformat(last_seen_at) >= TOUCH_EVERY:
+                try:
+                    self._connection.execute(
+                        "UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?",
+                        (timestamp(now), key),
+                    )
+                except sqlite3.OperationalError:
+                    pass  # Another process holds the database: the next request writes it.
+        return user_from_row(row)
+
+    def end_session(self, token: str) -> User | None:
+        """Delete a session and return whose it was, or ``None`` when there was none."""
+        key = token_hash(token)
+        with self._transaction() as connection:
+            row = connection.execute(
+                f"{USER_SELECT} JOIN sessions ON sessions.user_id = users.id "
+                "WHERE sessions.token_hash = ?",
+                (key,),
+            ).fetchone()
+            connection.execute("DELETE FROM sessions WHERE token_hash = ?", (key,))
+        return None if row is None else user_from_row(row)
+
+    @contextmanager
+    def _transaction(self) -> Iterator[sqlite3.Connection]:
+        """Hold the lock and one write transaction; any exception rolls it back.
+
+        ``BEGIN IMMEDIATE`` takes SQLite's write lock before the first read, because the
+        user command can run beside the hub.
+        """
+        with self._lock:
+            self._ensure_open()
+            try:
+                self._connection.execute("BEGIN IMMEDIATE")
+                yield self._connection
+                self._connection.execute("COMMIT")
+            except BaseException as exc:
+                if self._connection.in_transaction:
+                    self._connection.execute("ROLLBACK")
+                if isinstance(exc, sqlite3.Error):
+                    raise StoreError(f"cannot change the users or sessions: {exc}") from exc
+                raise
+
+    def _enabled_admins(self) -> int:
+        row = self._connection.execute(
+            "SELECT COUNT(*) FROM users WHERE role = 'admin' AND disabled = 0"
+        ).fetchone()
+        return int(row[0])
+
+    def _password_hash(self, user_id: int) -> str | None:
+        row = self._connection.execute(
+            "SELECT secret FROM credentials WHERE user_id = ? AND kind = 'password'", (user_id,)
+        ).fetchone()
+        return None if row is None else str(row[0])
+
+    def _still_valid(self, user_id: int, verified_hash: str) -> bool:
+        """Whether the user is enabled and the password is still the verified one."""
+        enabled = self._connection.execute(
+            "SELECT 1 FROM users WHERE id = ? AND disabled = 0", (user_id,)
+        ).fetchone()
+        return enabled is not None and self._password_hash(user_id) == verified_hash
+
+    def _set_password(self, user_id: int, password_hash: str, now: datetime) -> None:
+        self._connection.execute(
+            "INSERT INTO credentials (user_id, kind, secret, updated_at) "
+            "VALUES (?, 'password', ?, ?) ON CONFLICT(user_id, kind) DO UPDATE SET "
+            "secret = excluded.secret, updated_at = excluded.updated_at",
+            (user_id, password_hash, timestamp(now)),
+        )
+
+    def _end_sessions(self, user_id: int, keep_token: str | None = None) -> None:
+        keep = "" if keep_token is None else token_hash(keep_token)
+        self._connection.execute(
+            "DELETE FROM sessions WHERE user_id = ? AND token_hash != ?", (user_id, keep)
+        )
+
     def _event_changed(self, instance_key: str, status: str, reason: str | None) -> bool:
         """Whether ``status``/``reason`` differ from the instance's newest event."""
         row = self._connection.execute(
@@ -396,6 +662,12 @@ class Store:
             except sqlite3.Error as exc:
                 self._connection.execute("ROLLBACK")
                 raise StoreError(f"migration {name!r} failed: {exc}") from exc
+
+
+def _check_hash(password_hash: str) -> None:
+    """Refuse anything but a hash, so a plain password can never be stored."""
+    if not is_hash(password_hash):
+        raise ValueError("not a password hash")
 
 
 def _case_columns(fields: Mapping[str, object]) -> dict[str, object]:

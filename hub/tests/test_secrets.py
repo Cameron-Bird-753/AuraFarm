@@ -209,7 +209,9 @@ def test_secret_marker_never_appears_in_api_responses(
 ) -> None:
     marker = "s3cr3t-marker-value"
     monkeypatch.setenv("AURAFARM_SECRET_API_KEY", marker)
-    app = create_app(load_settings(env={"AURAFARM_DATA": str(tmp_path / "data")}))
+    app = create_app(
+        load_settings(env={"AURAFARM_DATA": str(tmp_path / "data"), "AURAFARM_AUTH": "off"})
+    )
     registry = app.state.registry
     adapter = registry.instances[instance_key("demo", "truenas")]
     # The adapter reads its secret, so the hub now knows the value to hide.

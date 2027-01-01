@@ -12,9 +12,44 @@ PYTHONPATH=hub/src:sdk/src python -m aurafarm_hub
 The hub binds `127.0.0.1:8470` in demo mode. It refuses any other host unless
 `AURAFARM_ALLOW_REMOTE=1` is set.
 
-The hub has no login yet. Cases and diagnostic checks can only be written from
-this machine, to a hub bound to a loopback address
-(`docs/decisions/local-writes.md`). Demo mode probes nothing. Live mode runs
+### Sign in
+
+Every page needs a login, and only an admin can write
+(`docs/decisions/local-login.md`). Make the first admin on the hub's machine,
+with the same `AURAFARM_*` variables as the hub:
+
+```bash
+PYTHONPATH=hub/src:sdk/src python -m aurafarm_hub user add <name> --role admin
+```
+
+It asks for a password of at least 12 characters and prints the database it
+used. `user passwd <name>` resets a forgotten password and `user list` shows the
+users; an admin does the rest on the Users page. In a script, `--password-stdin`
+reads the password as one line; it is never an argument.
+
+To try demo mode without a login, start the hub with `AURAFARM_AUTH=off`. It
+accepts that only in demo mode on a loopback address.
+
+### Use it from another machine
+
+Without more settings you can sign in and write only on the hub's machine. From
+elsewhere it works through one https address, behind a reverse proxy:
+
+- Set `AURAFARM_PUBLIC_ORIGIN=https://farm.example` (your address, exactly as the
+  browser shows it, without a trailing slash).
+- The proxy ends TLS, serves the built UI (`ui/dist`) and sends `/api` straight to
+  the hub, with the original `Host` and the client's address in
+  `X-Forwarded-For`. Do not send `/api` through the Vite dev server: it rewrites
+  `Host`, and signing in then answers 403.
+- A proxy on the hub's machine needs nothing else. For a proxy on another machine,
+  also set `AURAFARM_HOST` to the address to listen on, `AURAFARM_ALLOW_REMOTE=1`,
+  and `FORWARDED_ALLOW_IPS` to the proxy's address (never `*`: anyone could then
+  claim any client address). That hop is plain http, so let the firewall open the
+  hub's port to the proxy only.
+
+### Modes
+
+Demo mode probes nothing. Live mode runs
 DNS, port, HTTP and TLS checks against targets from the inventory only.
 
 To try live mode without a lab, see `mocklab/README.md`.

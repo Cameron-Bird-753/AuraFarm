@@ -47,7 +47,7 @@ def _write_migrations(folder: Path, files: dict[str, str]) -> Path:
 def test_memory_store_has_the_latest_schema_version() -> None:
     store = Store.open(":memory:")
     try:
-        assert store.schema_version() == 2
+        assert store.schema_version() == 3
     finally:
         store.close()
 
@@ -95,14 +95,15 @@ def test_reopening_applies_nothing_new(tmp_path: Path) -> None:
 
     store = Store.open(db_path)
     try:
-        assert store.schema_version() == 2
+        assert store.schema_version() == 3
     finally:
         store.close()
 
-    assert _query(db_path, "SELECT version FROM schema_migrations") == [(1,), (2,)]
+    assert _query(db_path, "SELECT version FROM schema_migrations") == [(1,), (2,), (3,)]
     assert _query(db_path, "SELECT name FROM schema_migrations") == [
         ("0001_initial.sql",),
         ("0002_cases.sql",),
+        ("0003_auth.sql",),
     ]
 
 
@@ -114,7 +115,7 @@ def test_open_creates_a_missing_parent_folder(tmp_path: Path) -> None:
     try:
         assert db_path.parent.is_dir()
         assert db_path.exists()
-        assert store.schema_version() == 2
+        assert store.schema_version() == 3
     finally:
         store.close()
 

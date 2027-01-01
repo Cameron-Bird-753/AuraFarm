@@ -22,7 +22,9 @@ ROW_KEYS = {
 
 
 def test_lists_every_demo_instance_with_health() -> None:
-    response = TestClient(create_app(load_settings(env={}))).get("/api/instances")
+    response = TestClient(create_app(load_settings(env={"AURAFARM_AUTH": "off"}))).get(
+        "/api/instances"
+    )
 
     assert response.status_code == 200
     rows = response.json()
@@ -40,7 +42,7 @@ def test_lists_every_demo_instance_with_health() -> None:
     assert "metrics" in rows[0]["capabilities"]
 
 
-def test_no_config_values_addresses_or_secret_names(tmp_path: Path, monkeypatch) -> None:
+def test_no_config_values_addresses_or_secret_names(tmp_path: Path, monkeypatch, sign_in) -> None:
     for name in ("vlans.yaml", "hosts.yaml", "services.yaml"):
         (tmp_path / name).write_text("[]\n", encoding="utf-8")
     (tmp_path / "instances.yaml").write_text(
@@ -56,7 +58,7 @@ def test_no_config_values_addresses_or_secret_names(tmp_path: Path, monkeypatch)
     monkeypatch.setenv("AURAFARM_SECRET_PROXMOX__SAMPLE__API_TOKEN", "sentinel-token-value")
     settings = Settings(inventory_dir=tmp_path, secrets_dir=tmp_path / "none", mode="live")
 
-    response = TestClient(create_app(settings)).get("/api/instances")
+    response = sign_in(TestClient(create_app(settings))).get("/api/instances")
 
     assert response.json()[0]["health"]["reason"] == "auth_failed"
     for leak in ("private-path", "base_url", "api_token", "allow_http", "sentinel-token-value"):

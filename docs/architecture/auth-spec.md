@@ -78,26 +78,38 @@ through the store and sets the cookie, without entering the lifespan (that would
 
 ## 5. Login API (order af-1035)
 `hub/src/aurafarm_hub/api/auth.py` and `api/users.py`. Answers of `/api/auth/*` and `/api/users*` carry `Cache-Control: no-store`.
-- `GET /api/auth/session` -> `{"auth": "on"|"off", "user": {"username", "role"} | null, "setup_needed": bool}`. `setup_needed` is
-  true while no enabled admin exists.
-- `POST /api/auth/login` `{"username", "password"}` -> 200 `{"user": {...}}` and the cookie. Every failure (unknown name, wrong
-  password, disabled user) is the same 401 `{"detail": "wrong name or password"}`, and an unknown or disabled name costs one
-  hash check too. Any text is accepted as name or password up to 256 characters each (so a badly formed name is the same 401). A login always makes a new token and deletes the session that the request carried.
+`detail` of an error is a plain string, except for 422: there it is a list of `{"loc", "msg", "type"}`, never with the sent values.
+- `GET /api/auth/session` -> `{"auth": "on"|"off", "user": {"username", "role"} | null, "setup_needed": bool}`.
+  `setup_needed` is true while no enabled admin exists.
+- `POST /api/auth/login` `{"username", "password"}` -> 200 `{"user": {...}}` and the cookie. Every failure (unknown name,
+  wrong password, disabled user) is the same 401 `{"detail": "wrong name or password"}`, and an unknown or disabled name
+  costs one hash check too. Any text is accepted as name or password up to 256 characters each (so a badly formed name is the
+  same 401); longer text, or text that is not valid Unicode (a lone surrogate), is 422. A login always makes a new token and
+  deletes the session that the request carried.
 - `POST /api/auth/logout` -> 200 `{"user": null}`, deletes the session and clears the cookie; also fine without one.
-- `POST /api/auth/password` `{"current", "new"}` -> 200; wrong `current` is 403 `{"detail": "wrong password"}` (not 401: the
+- `POST /api/auth/password` `{"current", "new"}` -> 200 `{"user": {...}}`, the same user as login answers; the current
+  session stays and the user's other sessions end. Wrong `current` is 403 `{"detail": "wrong password"}` (not 401: the
   session is still good).
 - `GET /api/users` -> `[{"id", "username", "role", "disabled", "created_at"}]`, by name. `POST /api/users`
-  `{"username", "role", "password"}` -> 201, or 409 for a taken name. `PATCH /api/users/{id}` with any of `role`, `disabled`, `password`
-  -> 200, 404, or 409 `{"detail": "the last admin must stay"}`. Unknown fields are 422. No answer ever has a hash or token.
-- With `auth=off` login, password and the users routes answer 409 `{"detail": "login is off"}`.
+  `{"username", "role", "password"}` -> 201 with the same row, or 409 `{"detail": "that name is taken"}`.
+  `PATCH /api/users/{id}` with any of `role`, `disabled`, `password` -> 200 with the changed row, 404
+  `{"detail": "unknown user"}`, or 409 `{"detail": "the last admin must stay"}`. Admins who set their own password this way
+  keep the current session; changing their own role ends it. Unknown fields, `null`, and a name or password that breaks the
+  rules of section 3 are 422. No answer ever has a hash or token.
+- With `auth=off` login, password and the users routes answer 409 `{"detail": "login is off"}`, whatever the JSON body;
+  logout answers 200 as usual.
+- With `auth=on` and no store open, session, login and logout answer 503 `{"detail": "login is unavailable"}` too.
 - **Slowing down guesses**, in memory: after 5 failures for the same (name, client address) within 15 minutes, and after 20
-  failures from one client address, login answers 429 with `Retry-After` until the window has moved on, without checking the password. Wrong
-  `current` passwords count the same way. At most 1,000 pairs are kept, oldest dropped. A try is counted
-  before its hash check and taken back when it succeeds, so parallel tries cannot pass the limit. At most 2 hash checks run at once (each
-  needs 32 MB); when both stay busy for 2 s, login answers 429.
-- **Log** (`aurafarm_hub.auth`): one line per sign-in, sign-out, failed sign-in, and user change, with who and the client address.
-  A failed name is logged only when that user exists (people type passwords into the name field). Never a password, hash, token
-  or cookie.
+  failures from one client address, login answers 429 with `Retry-After` until the window has moved on
+  (`{"detail": "too many failed tries"}`), without checking the password. Wrong `current` passwords count the same way, so
+  `POST /api/auth/password` can answer 429 too. At most 1,000 pairs (and 1,000 addresses) are kept, oldest dropped. A try is
+  counted before its hash check and taken back when it succeeds, so parallel tries cannot pass the limit. At most 2 hash
+  checks run at once (each needs 32 MB); when both stay busy for 2 s, the answer is 429 `{"detail": "the hub is busy"}` with
+  `Retry-After: 2`. This holds for every route that checks or hashes a password: login, password, `POST /api/users`, and
+  `PATCH /api/users/{id}` with a password.
+- **Log** (`aurafarm_hub.auth`): one line per sign-in, sign-out, failed sign-in, password change and user change, with who
+  and the client address. A 429 is not logged. `python -m aurafarm_hub` shows it on standard error. A failed name is logged
+  only when that user exists (people type passwords into the name field). Never a password, hash, token or cookie.
 
 ## 6. UI (orders af-1036 and af-1037)
 - `ui/src/auth/`: a session provider around the app reads `GET /api/auth/session` once. Until it is known: "Checking sign-in...".
