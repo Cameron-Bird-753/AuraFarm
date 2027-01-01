@@ -15,13 +15,19 @@ const PASSWORD = 'a made-up password'
 
 /** A hub that keeps users. `refuse` is what it answers to a write instead. */
 function stubHub(user: SessionUser = ADMIN, more: Partial<AuthSession> = {}) {
+  let users = USERS
   const hub = {
+    /** Another admin changes a user behind the page's back. */
+    change: (name: string, changes: Partial<HubUser>) => {
+      users = users.map((item) => (item.username === name ? { ...item, ...changes } : item))
+    },
+    /** What the next readings of the list wait for. */
+    slowList: Promise.resolve(),
     calls: [] as { call: string; body: unknown }[],
     refuse: null as Response | null,
     /** What a PATCH waits for before it is answered. */
     slow: Promise.resolve(),
   }
-  let users = USERS
   vi.stubGlobal(
     'fetch',
     withSession(
@@ -34,6 +40,7 @@ function stubHub(user: SessionUser = ADMIN, more: Partial<AuthSession> = {}) {
         const body: unknown = init?.body === undefined ? null : JSON.parse(String(init.body))
         hub.calls.push({ call: `${method} ${path}`, body })
         if (method === 'GET') {
+          await hub.slowList
           return answer(users)
         }
         if (hub.refuse !== null) {
@@ -172,6 +179,50 @@ describe('Users page', () => {
       { call: 'PATCH /api/users/2', body: { disabled: true } },
       { call: 'PATCH /api/users/2', body: { disabled: false } },
     ])
+  })
+
+  it.each([
+    ['Disable', 'Yes, disable', { disabled: true }],
+    ['Make admin', 'Yes, make admin', { role: 'admin' }],
+  ] as const)('sends what %s asked, also when the list changed meanwhile', async (label, yes, change) => {
+    const user = userEvent.setup()
+    const hub = stubHub()
+    render(<App />)
+    await user.click((await row('kim')).getByRole('button', { name: label }))
+    const question = screen.getByText(/ kim .*\?|^Disable kim\?/).textContent
+
+    // Someone else makes the same change, and another row has the list read again.
+    hub.change('kim', change)
+    await user.click((await row('lee')).getByRole('button', { name: 'Enable' }))
+    await user.click(screen.getByRole('button', { name: 'Yes, enable' }))
+    expect(
+      await (await row('kim')).findByText('disabled' in change ? 'disabled' : 'admin'),
+    ).toBeDefined()
+
+    expect(screen.getByText(String(question))).toBeDefined()
+    await user.click(screen.getByRole('button', { name: yes }))
+    await vi.waitFor(() =>
+      expect(writes(hub).at(-1)).toEqual({ call: 'PATCH /api/users/2', body: change }),
+    )
+  })
+
+  it('offers the opposite right after a change, before the list is read again', async () => {
+    const user = userEvent.setup()
+    const hub = stubHub()
+    render(<App />)
+    const kim = await row('kim')
+    hub.slowList = new Promise(() => undefined)
+    await user.click(kim.getByRole('button', { name: 'Disable' }))
+    await user.click(screen.getByRole('button', { name: 'Yes, disable' }))
+    await screen.findByText('kim is disabled')
+    await user.click(kim.getByRole('button', { name: 'Make admin' }))
+    await user.click(screen.getByRole('button', { name: 'Yes, make admin' }))
+    await screen.findByText('kim is now admin')
+
+    expect(kim.getByRole('button', { name: 'Make viewer' })).toBeDefined()
+    await user.click(kim.getByRole('button', { name: 'Enable' }))
+    await user.click(screen.getByRole('button', { name: 'Yes, enable' }))
+    await vi.waitFor(() => expect(writes(hub).at(-1)?.body).toEqual({ disabled: false }))
   })
 
   it('shows that the last admin must stay', async () => {
