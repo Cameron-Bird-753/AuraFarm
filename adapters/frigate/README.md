@@ -56,10 +56,12 @@ See `docs/decisions/frigate-login-post.md`; tests prove nothing else is sent.
 
 - **`HTTP 302` or `invalid JSON`:** the reverse proxy most likely answers with its
   own login page. Let this name through without the proxy's login.
-- **`unreachable: ConnectError` with a `ca_bundle`, on Python 3.13 only:** Python 3.13
-  checks private CAs more strictly than 3.12 and refuses a CA certificate without
-  the `keyUsage` extension, which an older private CA may lack. Create a new CA and
-  certificate, or use a public certificate. Verification cannot be turned off.
+- **`unreachable: ConnectError` with a `ca_bundle`, on Python 3.13 or later only:**
+  since 3.13 Python checks certificates more strictly. The CA certificate needs
+  `basicConstraints` marked critical, `keyUsage` and a Subject Key Identifier, the
+  server certificate an Authority Key Identifier; an older private CA may lack some
+  of them. Create a new CA and certificate, or use a public certificate.
+  Verification cannot be turned off.
 - **`timeout`:** the hub stops every call after 5 seconds. A higher `timeout` in
   `instances.yaml` has no effect; the hub logs a warning about it at start.
 
