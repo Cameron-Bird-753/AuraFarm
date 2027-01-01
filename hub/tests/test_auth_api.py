@@ -166,7 +166,11 @@ def test_a_password_change_during_the_check_wins(
 def test_the_public_cookie(login_client, stored: str) -> None:
     client = login_client(peer="192.168.1.9", host="0.0.0.0", public_origin="https://farm.example")
     client.app.state.store.create_user("ada", "admin", stored, NOW)
-    headers = {"Host": "farm.example", "Origin": "https://farm.example"}
+    headers = {
+        "Host": "farm.example",
+        "Origin": "https://farm.example",
+        "X-Forwarded-For": "192.168.1.20",
+    }
 
     response = _login(client, headers=headers)
 

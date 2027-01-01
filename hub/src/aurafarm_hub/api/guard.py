@@ -73,9 +73,14 @@ def check_write(request: Request) -> None:
     if content_type != "application/json":
         reason = "writes need Content-Type application/json"
     elif is_public(request):
-        if origin == settings.public_origin:
+        if origin != settings.public_origin:
+            reason = "writes need the Origin of the public address"
+        elif not request.headers.get("x-forwarded-for"):
+            # The hub speaks no TLS, so a proxy is in between. Without this header all its
+            # users would share one address, and one of them could lock out the others.
+            reason = "the proxy must send X-Forwarded-For"
+        else:
             return
-        reason = "writes need the Origin of the public address"
     elif settings.host not in LOOPBACK_NAMES:
         reason = "writes need the public address, or a hub bound to a loopback address"
     elif not _loopback_peer(request):

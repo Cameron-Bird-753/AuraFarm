@@ -271,7 +271,7 @@ def test_an_ipv6_network_counts_as_one_client(
         return client.post(
             "/api/auth/login",
             json={"username": f"name-{number}", "password": WRONG},
-            headers={"Host": "farm.example", "Origin": origin},
+            headers={"Host": "farm.example", "Origin": origin, "X-Forwarded-For": address},
         ).status_code
 
     assert [answer(*item) for item in enumerate(addresses)] == codes

@@ -18,6 +18,8 @@ PROXY = "192.168.1.9"
 def _request(
     settings: Settings, *, peer: str = PROXY, content_type: str = "application/json", **headers: str
 ) -> Request:
+    if headers.get("host") == HOST:
+        headers.setdefault("x-forwarded-for", PROXY)
     app = SimpleNamespace(state=SimpleNamespace(settings=settings))
     headers["content-type"] = content_type
     raw = [(name.encode(), value.encode()) for name, value in headers.items()]
@@ -63,6 +65,18 @@ def test_a_public_write_passes_with_the_exact_host_and_origin(bind: str) -> None
 @pytest.mark.parametrize("peer", [PROXY, "127.0.0.1"])
 def test_a_public_write_with_anything_else_is_refused(headers: dict, peer: str) -> None:
     assert not _passes(_request(Settings(public_origin=ORIGIN), peer=peer, **headers))
+
+
+def test_a_proxy_that_hides_its_clients_is_refused() -> None:
+    settings = Settings(public_origin=ORIGIN)
+    public = {"host": HOST, "origin": ORIGIN}
+
+    request = _request(settings, peer="127.0.0.1", **public, **{"x-forwarded-for": ""})
+
+    with pytest.raises(HTTPException) as refused:
+        check_write(request)
+    assert refused.value.status_code == 403
+    assert refused.value.detail == "the proxy must send X-Forwarded-For"
 
 
 def test_local_writes_still_pass_beside_a_public_address() -> None:

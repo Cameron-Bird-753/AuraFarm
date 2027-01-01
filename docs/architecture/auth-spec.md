@@ -61,6 +61,9 @@ reset: whoever can run it already controls the database file.
 3. **Every write, login included, passes the request checks first** (403): `Content-Type: application/json`, and one of
    - local: today's rules (loopback bind, client and Host, and a loopback Origin when one is sent);
    - public: `public_origin` is set, `Host` is exactly its host and port, and `Origin` is present and exactly `public_origin`.
+     `X-Forwarded-For` must be there too (`the proxy must send X-Forwarded-For`): without it all users share the proxy's address,
+     and one of them could use up the login tries of everybody. The hub cannot tell a request that a proxy passes on with a
+     loopback `Host` and without this header from a local one: the proxy must send only the configured name.
    So without `public_origin` nobody can sign in over the network, and the browser's side is always https. The way from the proxy to the
    hub is plain http: run the proxy on the hub's machine, or let the firewall open the hub's port to the proxy only.
    A request is **public** when `public_origin` is set and `Host` matches it; any other request is local. This also picks the cookie.

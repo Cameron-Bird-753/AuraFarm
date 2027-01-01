@@ -43,14 +43,56 @@ elsewhere it works through one https address, behind a reverse proxy:
 - Set `AURAFARM_PUBLIC_ORIGIN=https://farm.example` (your address, exactly as the
   browser shows it, without a trailing slash).
 - The proxy ends TLS, serves the built UI (`ui/dist`) and sends `/api` straight to
-  the hub, with the original `Host` and the client's address in
-  `X-Forwarded-For`. Do not send `/api` through the Vite dev server: it rewrites
-  `Host`, and signing in then answers 403.
-- A proxy on the hub's machine needs nothing else. For a proxy on another machine,
-  also set `AURAFARM_HOST` to the address to listen on, `AURAFARM_ALLOW_REMOTE=1`,
-  and `FORWARDED_ALLOW_IPS` to the proxy's address (never `*`: anyone could then
-  claim any client address). That hop is plain http, so let the firewall open the
-  hub's port to the proxy only.
+  the hub. Do not send `/api` through the Vite dev server: it rewrites `Host`, and
+  signing in then answers 403.
+- The proxy must answer for that one name only and send it as `Host`. If it passed
+  on any `Host`, somebody on the network could send `localhost` and count as a
+  program on the hub's machine.
+- The proxy must set `X-Forwarded-For` to the client's address, or append it.
+  Without the header the hub refuses to sign anyone in, because all users would
+  share one address and a stranger's 20 wrong tries would lock everybody out.
+- A proxy on the hub's machine needs no more settings. A proxy in a container
+  usually counts as another machine. For those, also set `AURAFARM_HOST` to the
+  address to listen on, `AURAFARM_ALLOW_REMOTE=1`, and `FORWARDED_ALLOW_IPS` to the
+  proxy's address (never `*`: anyone could then claim any client address). That hop
+  is plain http, so let the firewall open the hub's port to the proxy only.
+
+Two samples for a proxy on the hub's machine, not tested with a real proxy. nginx:
+
+```nginx
+server {
+    listen 443 ssl default_server;
+    ssl_reject_handshake on;   # any other name; needs nginx 1.19.4
+}
+server {
+    listen 443 ssl;
+    server_name farm.example;
+    ssl_certificate     /etc/ssl/farm.example.pem;
+    ssl_certificate_key /etc/ssl/farm.example.key;
+    root /srv/aurafarm/ui;
+    location /api/ {
+        proxy_pass http://127.0.0.1:8470;
+        proxy_set_header Host farm.example;   # with :port if it is not 443
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+}
+```
+
+Caddy, which sets `X-Forwarded-For` itself:
+
+```
+farm.example {
+    handle /api/* {
+        reverse_proxy 127.0.0.1:8470 {
+            header_up Host farm.example
+        }
+    }
+    handle {
+        root * /srv/aurafarm/ui
+        file_server
+    }
+}
+```
 
 ### Modes
 
