@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
+import stat
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from aurafarm_hub.store import Store, StoreError
+from aurafarm_hub.store.store import make_private
 from aurafarm_sdk.models import Entity, ErrorCode, Health, HealthStatus
 
 
@@ -179,6 +184,46 @@ def test_failed_migration_rolls_back_and_names_the_file(tmp_path: Path) -> None:
         == []
     )
     assert _query(db_path, "SELECT COUNT(*) FROM schema_migrations") == [(0,)]
+
+
+def test_connections_that_open_a_new_database_together_all_succeed(tmp_path: Path) -> None:
+    def open_it(path: Path) -> int:
+        start.wait()
+        with closing(Store.open(path)) as store:
+            return store.schema_version()
+
+    for number in range(10):
+        path = tmp_path / f"hub-{number}.db"
+        start = threading.Barrier(6)
+        with ThreadPoolExecutor(6) as pool:
+            assert list(pool.map(open_it, [path] * 6)) == [3] * 6
+        assert _query(path, "SELECT version FROM schema_migrations") == [(1,), (2,), (3,)]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="file modes exist on POSIX only")
+def test_only_the_owner_can_read_the_database(tmp_path: Path) -> None:
+    def modes(path: Path) -> set[int]:
+        found = [Path(f"{path}{end}") for end in ("", "-wal", "-shm")]
+        return {stat.S_IMODE(name.stat().st_mode) for name in found}
+
+    new = tmp_path / "new.db"
+    with closing(Store.open(new)):
+        assert modes(new) == {0o600}
+
+        for end in ("", "-wal", "-shm"):
+            Path(f"{new}{end}").chmod(0o644)
+        with closing(Store.open(new)) as again:
+            assert modes(new) == {0o600}
+            assert again.schema_version() == 3
+
+
+def test_protecting_a_database_keeps_its_content(tmp_path: Path) -> None:
+    path = tmp_path / "hub.db"
+    make_private(path)
+    assert path.read_bytes() == b""
+    with closing(Store.open(path)) as store:
+        make_private(path)
+        assert store.schema_version() == 3
 
 
 def test_closed_store_refuses_queries() -> None:

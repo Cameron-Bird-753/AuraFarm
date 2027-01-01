@@ -10,7 +10,14 @@ from datetime import UTC, datetime
 import pytest
 from aurafarm_hub.auth import passwords
 from aurafarm_hub.auth.passwords import hash_password
-from aurafarm_hub.auth.throttle import MAX_KEPT, WINDOW, HashSlots, Throttle, TooManyTries
+from aurafarm_hub.auth.throttle import (
+    MAX_KEPT,
+    WINDOW,
+    Busy,
+    HashSlots,
+    Throttle,
+    TooManyTries,
+)
 from fastapi.testclient import TestClient
 
 PASSWORD = "made-up password 1"
@@ -36,9 +43,9 @@ def throttle(clock: Clock) -> Throttle:
 
 
 def _refused(throttle: Throttle, name: str, address: str) -> int:
-    """Seconds to wait, or 0 when the try was let through (and counted)."""
+    """Seconds to wait, or 0 when the try was let through (and failed)."""
     try:
-        throttle.begin(name, address)
+        throttle.failed(throttle.begin(name, address))
     except TooManyTries as error:
         return error.retry_after
     return 0
@@ -78,6 +85,22 @@ def test_a_try_taken_back_does_not_count(throttle: Throttle) -> None:
     assert _refused(throttle, "ada", "10.0.0.1") > 0
 
 
+def test_tries_in_flight_are_no_reason_to_wait_for_the_window(throttle: Throttle) -> None:
+    for _ in range(4):
+        throttle.failed(throttle.begin("ada", "10.0.0.1"))
+    pending = throttle.begin("ada", "10.0.0.1")
+    with pytest.raises(Busy) as busy:
+        throttle.begin("ada", "10.0.0.1")
+    assert busy.value.retry_after == 2
+
+    throttle.take_back(pending)
+    last = throttle.begin("ada", "10.0.0.1")
+    throttle.failed(last)
+    with pytest.raises(TooManyTries) as limit:
+        throttle.begin("ada", "10.0.0.1")
+    assert limit.value.retry_after == WINDOW
+
+
 def test_the_memory_is_bounded(throttle: Throttle) -> None:
     first = throttle.begin("name", "address-0")
     for number in range(1, MAX_KEPT + 50):
@@ -92,22 +115,41 @@ def test_parallel_tries_cannot_pass_the_limit(throttle: Throttle) -> None:
         waits = list(pool.map(lambda _: _refused(throttle, "ada", "10.0.0.1"), range(64)))
 
     assert waits.count(0) == 5
+    assert len(throttle._addresses._tries["10.0.0.1"]) == 5
 
 
 def test_at_most_two_slots() -> None:
     slots = HashSlots(wait=0.01)
     with slots.take():
         with slots.take():
-            with pytest.raises(TooManyTries), slots.take():
+            with pytest.raises(Busy), slots.take():
                 pass
         with slots.take():
             pass
 
 
+def test_only_a_few_may_wait_for_a_slot() -> None:
+    slots = HashSlots(wait=30, waiters=2)
+    waiting = []
+    with slots.take(), slots.take():
+        for _ in range(2):
+            thread = threading.Thread(target=lambda: slots.take().__enter__())
+            thread.start()
+            waiting.append(thread)
+        while slots._waiting._value:
+            time.sleep(0.001)
+        start = time.monotonic()
+        with pytest.raises(Busy), slots.take():
+            pass
+        assert time.monotonic() - start < 5
+    for thread in waiting:
+        thread.join()
+
+
 def test_the_defaults_are_those_of_the_spec() -> None:
     slots = HashSlots()
 
-    assert (slots._slots._value, slots._wait) == (2, 2.0)
+    assert (slots._slots._value, slots._waiting._value, slots._wait) == (2, 8, 2.0)
     assert WINDOW == 900
 
 
@@ -191,6 +233,48 @@ def test_parallel_logins(client: TestClient, monkeypatch: pytest.MonkeyPatch) ->
     assert sorted(codes) == [401] * 5 + [429] * 7
     assert counts[0] == 5
     assert counts[2] == 2
+
+
+def test_parallel_correct_logins_are_never_told_to_wait_long(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client.app.state.hash_slots = HashSlots(wait=30)
+    _count_hashes(monkeypatch, seconds=0.05)
+
+    with ThreadPoolExecutor(8) as pool:
+        answers = list(pool.map(lambda _: _login(client, PASSWORD), range(8)))
+
+    refused = [answer for answer in answers if answer.status_code != 200]
+    assert refused
+    for answer in refused:
+        assert (answer.status_code, answer.json()) == (429, {"detail": "the hub is busy"})
+        assert answer.headers["retry-after"] == "2"
+
+
+@pytest.mark.parametrize(
+    ("addresses", "codes"),
+    [
+        ([f"2001:db8:1:2::{number:x}" for number in range(1, 22)], [401] * 20 + [429]),
+        ([f"2001:db8:1:{number:x}::1" for number in range(1, 22)], [401] * 21),
+        ([f"::ffff:10.0.0.{number}" for number in range(1, 22)], [401] * 21),
+    ],
+)
+def test_an_ipv6_network_counts_as_one_client(
+    login_client, monkeypatch: pytest.MonkeyPatch, addresses: list[str], codes: list[int]
+) -> None:
+    monkeypatch.setattr("aurafarm_hub.api.password_work.verify_password", lambda *_: False)
+    origin = "https://farm.example"
+    client = login_client(public_origin=origin)
+
+    def answer(number: int, address: str) -> int:
+        client._transport.client = (address, 50000)
+        return client.post(
+            "/api/auth/login",
+            json={"username": f"name-{number}", "password": WRONG},
+            headers={"Host": "farm.example", "Origin": origin, "X-Forwarded-For": address},
+        ).status_code
+
+    assert [answer(*item) for item in enumerate(addresses)] == codes
 
 
 def test_a_busy_hub_answers_429_and_does_not_count_the_try(client: TestClient) -> None:

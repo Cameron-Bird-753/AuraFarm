@@ -9,20 +9,47 @@ from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from fastapi.responses import JSONResponse
+from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
 
 from aurafarm_hub.api.password_work import check_password, client_address, hash_new_password
 from aurafarm_hub.auth.cookies import clear_token, read_token, set_token
 from aurafarm_hub.auth.identity import identify, login_is_on, login_store
 from aurafarm_hub.auth.log import log_event
-from aurafarm_hub.auth.passwords import DUMMY_HASH, MAX_LENGTH, MIN_LENGTH
-from aurafarm_hub.store import Role
+from aurafarm_hub.auth.passwords import DUMMY_HASH, check_length, normalize_password
+from aurafarm_hub.store import Role, StoreError
 
 router = APIRouter()
 
-#: Any text: a badly formed name or password is just a wrong one.
-Typed = Annotated[str, StringConstraints(max_length=256)]
-NewPassword = Annotated[str, Field(min_length=MIN_LENGTH, max_length=MAX_LENGTH)]
+#: The 503 when the database is locked for too long or broken.
+STORE_FAILED = "the database did not answer, try again"
+
+#: Longest name or password looked at, counted after normalising the password.
+TYPED_LENGTH = 256
+
+
+def _typed_password(value: str) -> str:
+    password = normalize_password(value)
+    if len(password) > TYPED_LENGTH:
+        raise ValueError(f"a password has at most {TYPED_LENGTH} characters")
+    return password
+
+
+def _new_password(value: str) -> str:
+    password = normalize_password(value)
+    check_length(password)
+    return password
+
+
+#: Any text: a badly formed name or password is just a wrong one. A password is longer
+#: before normalising when its accents are sent as characters of their own.
+Name = Annotated[str, StringConstraints(max_length=TYPED_LENGTH)]
+TypedPassword = Annotated[
+    str, StringConstraints(max_length=4 * TYPED_LENGTH), AfterValidator(_typed_password)
+]
+NewPassword = Annotated[
+    str, StringConstraints(max_length=4 * TYPED_LENGTH), AfterValidator(_new_password)
+]
 
 
 class Login(BaseModel):
@@ -30,8 +57,8 @@ class Login(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    username: Typed
-    password: Typed
+    username: Name
+    password: TypedPassword
 
 
 class PasswordChange(BaseModel):
@@ -39,7 +66,7 @@ class PasswordChange(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    current: Typed
+    current: TypedPassword
     new: NewPassword
 
 
@@ -83,13 +110,18 @@ def login(body: Login, request: Request, response: Response) -> dict[str, Any]:
     return {"user": _user(found[0].username, found[0].role)}
 
 
-@router.post("/api/auth/logout")
-def logout(request: Request, response: Response) -> dict[str, Any]:
-    """End the session the request carries, if any."""
+@router.post("/api/auth/logout", response_model=None)
+def logout(request: Request, response: Response) -> dict[str, Any] | JSONResponse:
+    """End the session the request carries, if any. The browser forgets it in any case."""
     if request.app.state.settings.auth == "on":
         store = login_store(request)
         token = read_token(request)
-        user = None if token is None else store.end_session(token)
+        try:
+            user = None if token is None else store.end_session(token)
+        except StoreError:
+            failed = JSONResponse({"detail": STORE_FAILED}, status_code=503)
+            clear_token(request, failed)
+            return failed
         if user is not None:
             log_event("sign-out", user.username, client_address(request))
     clear_token(request, response)

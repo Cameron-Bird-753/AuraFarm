@@ -17,7 +17,7 @@ from typing import NoReturn
 
 from pydantic import ValidationError
 
-from aurafarm_hub.auth.passwords import check_length, hash_password
+from aurafarm_hub.auth.passwords import check_length, hash_password, normalize_password
 from aurafarm_hub.config import Settings, load_settings
 from aurafarm_hub.store import Store, StoreError, UserExistsError, normalize_username
 from aurafarm_hub.store.auth import ROLES
@@ -31,7 +31,9 @@ class _Parser(argparse.ArgumentParser):
     def error(self, message: str) -> NoReturn:
         """Show the usage, but not the arguments: one of them may be a password."""
         self.print_usage(sys.stderr)
-        if not message.startswith("the following arguments are required"):
+        if message.startswith("argument --role"):
+            message = "the role is admin or viewer"
+        elif not message.startswith("the following arguments are required"):
             message = "wrong arguments (a password is never an argument)"
         self.exit(2, f"error: {message}\n")
 
@@ -150,7 +152,7 @@ def _ask() -> str:
         try:
             password = getpass.getpass("Password: ")
             try:
-                check_length(password)
+                check_length(normalize_password(password))
             except ValueError as exc:
                 raise _CommandError(str(exc)) from None
             if getpass.getpass("Repeat the password: ") != password:

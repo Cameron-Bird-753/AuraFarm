@@ -27,7 +27,9 @@ Migration `0003_auth.sql`:
   `last_seen_at`, `expires_at`; index on `user_id`.
 
 Rules:
-- Username: lower-cased, then `[a-z0-9][a-z0-9._-]{1,31}`. Password: 12 to 128 characters, any text, not trimmed.
+- Username: lower-cased, then `[a-z0-9][a-z0-9._-]{1,31}`. Password: 12 to 128 characters, any text, not trimmed; it is
+  brought to Unicode form NFC (and split surrogate pairs are joined) before its length is checked and before it is hashed,
+  for setting and for checking.
 - Hash (`hub/src/aurafarm_hub/auth/passwords.py`): scrypt, N=2^15, r=8, p=3, 16-byte random salt, 32-byte key, `maxmem` 64 MiB,
   stored as `scrypt$32768$8$3$<salt b64>$<key b64>`. Verify reads the parameters from the stored text, accepts only
   exactly those parameters, compares with `hmac.compare_digest`, and is false for malformed text.
@@ -41,6 +43,8 @@ Rules:
 - Making a session checks again, in its own transaction, that the user is enabled and that the stored hash is the one that was just
   verified, so a password change during the slow hash check cannot be overtaken.
 - Every method takes `now` as an argument, as the case methods do.
+- On Linux and macOS the database and its `-wal` and `-shm` files are readable by their owner only (0600), old files too, so run
+  the `user` command as the same account as the hub.
 
 Command line (`python -m aurafarm_hub user ...`, same environment variables as the hub):
 `user add <name> --role admin|viewer`, `user passwd <name>`, `user list`. Each prints the database path it used. Roles and disabling are done
@@ -57,6 +61,9 @@ reset: whoever can run it already controls the database file.
 3. **Every write, login included, passes the request checks first** (403): `Content-Type: application/json`, and one of
    - local: today's rules (loopback bind, client and Host, and a loopback Origin when one is sent);
    - public: `public_origin` is set, `Host` is exactly its host and port, and `Origin` is present and exactly `public_origin`.
+     `X-Forwarded-For` must be there too (`the proxy must send X-Forwarded-For`): without it all users share the proxy's address,
+     and one of them could use up the login tries of everybody. The hub cannot tell a request that a proxy passes on with a
+     loopback `Host` and without this header from a local one: the proxy must send only the configured name.
    So without `public_origin` nobody can sign in over the network, and the browser's side is always https. The way from the proxy to the
    hub is plain http: run the proxy on the hub's machine, or let the firewall open the hub's port to the proxy only.
    A request is **public** when `public_origin` is set and `Host` matches it; any other request is local. This also picks the cookie.
@@ -78,14 +85,15 @@ through the store and sets the cookie, without entering the lifespan (that would
 
 ## 5. Login API (order af-1035)
 `hub/src/aurafarm_hub/api/auth.py` and `api/users.py`. Answers of `/api/auth/*` and `/api/users*` carry `Cache-Control: no-store`.
-`detail` of an error is a plain string, except for 422: there it is a list of `{"loc", "msg", "type"}`, never with the sent values.
+`detail` of an error is a plain string, except for 422: there it is a list of `{"loc", "msg", "type"}`, never with the sent
+values; an unknown field is named `(unknown field)`.
 - `GET /api/auth/session` -> `{"auth": "on"|"off", "user": {"username", "role"} | null, "setup_needed": bool}`.
   `setup_needed` is true while no enabled admin exists.
 - `POST /api/auth/login` `{"username", "password"}` -> 200 `{"user": {...}}` and the cookie. Every failure (unknown name,
   wrong password, disabled user) is the same 401 `{"detail": "wrong name or password"}`, and an unknown or disabled name
-  costs one hash check too. Any text is accepted as name or password up to 256 characters each (so a badly formed name is the
-  same 401); longer text, or text that is not valid Unicode (a lone surrogate), is 422. A login always makes a new token and
-  deletes the session that the request carried.
+  costs one hash check too. Any text is accepted as name or password up to 256 characters each (the password counted in NFC)
+  (so a badly formed name is the same 401); longer text, or text that is not valid Unicode (a lone surrogate), is 422. A
+  login always makes a new token and deletes the session that the request carried.
 - `POST /api/auth/logout` -> 200 `{"user": null}`, deletes the session and clears the cookie; also fine without one.
 - `POST /api/auth/password` `{"current", "new"}` -> 200 `{"user": {...}}`, the same user as login answers; the current
   session stays and the user's other sessions end. Wrong `current` is 403 `{"detail": "wrong password"}` (not 401: the
@@ -98,15 +106,19 @@ through the store and sets the cookie, without entering the lifespan (that would
   rules of section 3 are 422. No answer ever has a hash or token.
 - With `auth=off` login, password and the users routes answer 409 `{"detail": "login is off"}`, whatever the JSON body;
   logout answers 200 as usual.
-- With `auth=on` and no store open, session, login and logout answer 503 `{"detail": "login is unavailable"}` too.
+- With `auth=on` and no store open, session, login and logout answer 503 `{"detail": "login is unavailable"}` too. When the
+  database is locked for more than 5 s or broken, a change of users or sessions answers 503
+  `{"detail": "the database did not answer, try again"}`; logout clears the cookie even then.
 - **Slowing down guesses**, in memory: after 5 failures for the same (name, client address) within 15 minutes, and after 20
-  failures from one client address, login answers 429 with `Retry-After` until the window has moved on
-  (`{"detail": "too many failed tries"}`), without checking the password. Wrong `current` passwords count the same way, so
-  `POST /api/auth/password` can answer 429 too. At most 1,000 pairs (and 1,000 addresses) are kept, oldest dropped. A try is
-  counted before its hash check and taken back when it succeeds, so parallel tries cannot pass the limit. At most 2 hash
-  checks run at once (each needs 32 MB); when both stay busy for 2 s, the answer is 429 `{"detail": "the hub is busy"}` with
-  `Retry-After: 2`. This holds for every route that checks or hashes a password: login, password, `POST /api/users`, and
-  `PATCH /api/users/{id}` with a password.
+  failures from one client address (for IPv6 one /64 network, which one client usually owns), login answers 429 with
+  `Retry-After` until the window has moved on (`{"detail": "too many failed tries"}`), without checking the password. Wrong
+  `current` passwords count the same way, so `POST /api/auth/password` can answer 429 too. At most 1,000 pairs (and 1,000
+  addresses) are kept, oldest dropped. A try is counted before its hash check and taken back when it succeeds, so parallel
+  tries cannot pass the limit. When tries still being checked are what fills the limit, the answer is the busy one below. At
+  most 2 hash checks run at once (each needs 32 MB); when both stay busy for 2 s, or 8 requests already wait for one (each
+  holds a thread that every route needs), the answer is 429 `{"detail": "the hub is busy"}` with `Retry-After: 2`. This holds
+  for every route that checks or hashes a password: login, password, `POST /api/users`, and `PATCH /api/users/{id}` with a
+  password.
 - **Log** (`aurafarm_hub.auth`): one line per sign-in, sign-out, failed sign-in, password change and user change, with who
   and the client address. A 429 is not logged. `python -m aurafarm_hub` shows it on standard error. A failed name is logged
   only when that user exists (people type passwords into the name field). Never a password, hash, token or cookie.

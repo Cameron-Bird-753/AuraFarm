@@ -19,6 +19,7 @@ import re
 import secrets
 import sqlite3
 import threading
+import time
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -50,6 +51,9 @@ MIGRATION_NAME_RE = re.compile(r"^(\d{4})_[a-z0-9_]+\.sql$")
 #: Most health events kept per instance; older events are dropped after an insert.
 HISTORY_LIMIT = 500
 
+#: How long opening waits for another process (also sqlite3's own default).
+LOCK_SECONDS = 5.0
+
 _MEMORY_PATH = ":memory:"
 
 
@@ -74,6 +78,42 @@ class HealthEvent(BaseModel):
     reason: ErrorCode | None = None
     detail: str | None = None
     checked_at: datetime
+
+
+def make_private(path: Path) -> None:
+    """Create ``path`` if needed and let only its owner read it and its side files.
+
+    It holds password hashes. SQLite gives a new ``-wal`` and ``-shm`` the mode of the
+    database file. An existing file is never opened here: closing it would drop the locks
+    SQLite holds on it in this process.
+    """
+    real = path.resolve()
+    try:
+        os.close(os.open(real, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600))
+    except FileExistsError:
+        pass
+    for name in (real, Path(f"{real}-wal"), Path(f"{real}-shm")):
+        if name.is_file():
+            try:
+                name.chmod(0o600)
+            except FileNotFoundError:
+                pass  # Another process closed the database just now.
+
+
+def _use_wal(connection: sqlite3.Connection) -> None:
+    """Switch to WAL, trying again while another process does the same.
+
+    SQLite reports this one lock at once instead of waiting its busy timeout.
+    """
+    deadline = time.monotonic() + LOCK_SECONDS
+    while True:
+        try:
+            connection.execute("PRAGMA journal_mode = WAL")
+            return
+        except sqlite3.OperationalError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.02)
 
 
 def _split_statements(sql: str, *, source: str) -> list[str]:
@@ -135,12 +175,17 @@ class Store:
             file_path.parent.mkdir(parents=True, exist_ok=True)
             target = str(file_path)
             journal_mode = "WAL"
+            if os.name == "posix":
+                try:
+                    make_private(file_path)
+                except OSError as exc:
+                    raise StoreError(f"cannot protect database {target!r}: {exc}") from exc
 
         try:
             connection = sqlite3.connect(target, isolation_level=None, check_same_thread=False)
             connection.execute("PRAGMA foreign_keys = ON")
             if journal_mode is not None:
-                connection.execute("PRAGMA journal_mode = WAL")
+                _use_wal(connection)
         except sqlite3.Error as exc:
             raise StoreError(f"cannot open database {target!r}: {exc}") from exc
 
@@ -650,8 +695,13 @@ class Store:
             except OSError as exc:
                 raise StoreError(f"cannot read migration {name!r}: {exc}") from exc
             statements = _split_statements(sql, source=name)
-            self._connection.execute("BEGIN")
             try:
+                # Another process may be opening the database too: take the write lock, then
+                # look again whether it was faster.
+                self._connection.execute("BEGIN IMMEDIATE")
+                if self._stored_version() >= version:
+                    self._connection.execute("ROLLBACK")
+                    continue
                 for statement in statements:
                     self._connection.execute(statement)
                 self._connection.execute(
@@ -660,7 +710,8 @@ class Store:
                 )
                 self._connection.execute("COMMIT")
             except sqlite3.Error as exc:
-                self._connection.execute("ROLLBACK")
+                if self._connection.in_transaction:
+                    self._connection.execute("ROLLBACK")
                 raise StoreError(f"migration {name!r} failed: {exc}") from exc
 
 
