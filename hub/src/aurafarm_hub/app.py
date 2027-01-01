@@ -23,6 +23,7 @@ from aurafarm_hub.api import (
     resources,
     services,
     topology,
+    users,
 )
 from aurafarm_hub.api.guard import guard
 from aurafarm_hub.auth.throttle import HashSlots, Throttle
@@ -130,4 +131,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(resources.router)
     app.include_router(cases.router)
     app.include_router(checks.router)
+    app.include_router(users.router)
     return app

@@ -88,8 +88,10 @@ through the store and sets the cookie, without entering the lifespan (that would
   stays and the user's other sessions end. Wrong `current` is 403 `{"detail": "wrong password"}` (not 401: the
   session is still good).
 - `GET /api/users` -> `[{"id", "username", "role", "disabled", "created_at"}]`, by name. `POST /api/users`
-  `{"username", "role", "password"}` -> 201, or 409 for a taken name. `PATCH /api/users/{id}` with any of `role`, `disabled`, `password`
-  -> 200, 404, or 409 `{"detail": "the last admin must stay"}`. Unknown fields are 422. No answer ever has a hash or token.
+  `{"username", "role", "password"}` -> 201 with the same row, or 409 `{"detail": "that name is taken"}`. `PATCH /api/users/{id}` with any of `role`, `disabled`, `password`
+  -> 200 with the changed row, 404 `{"detail": "unknown user"}`, or 409 `{"detail": "the last admin must stay"}`. Admins who set their
+  own password this way keep the current session; changing their own role ends it. Unknown fields, `null`, and a name or
+  password that breaks the rules of section 3 are 422. No answer ever has a hash or token.
 - With `auth=off` login, password and the users routes answer 409 `{"detail": "login is off"}`, whatever the body; logout
   answers 200 as usual.
 - With `auth=on` and no store open, session, login and logout answer 503 `{"detail": "login is unavailable"}` too.
