@@ -6,6 +6,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -68,12 +69,20 @@ def _printable(value: object) -> object:
     return value
 
 
+def _location(error: dict[str, Any]) -> list[object]:
+    """Where the error is; the name of an unknown field was sent, so it is not repeated."""
+    location = [_printable(part) for part in error["loc"]]
+    if error["type"] == "extra_forbidden":
+        location[-1] = "(unknown field)"
+    return location
+
+
 async def _invalid_request(request: Request, exc: Exception) -> JSONResponse:
     """A 422 naming the bad fields, without echoing what was sent."""
     assert isinstance(exc, RequestValidationError)
     errors = [
         {
-            "loc": [_printable(part) for part in error["loc"]],
+            "loc": _location(error),
             "msg": error["msg"],
             "type": error["type"],
         }

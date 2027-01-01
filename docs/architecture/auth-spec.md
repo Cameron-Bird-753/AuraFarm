@@ -85,7 +85,8 @@ through the store and sets the cookie, without entering the lifespan (that would
 
 ## 5. Login API (order af-1035)
 `hub/src/aurafarm_hub/api/auth.py` and `api/users.py`. Answers of `/api/auth/*` and `/api/users*` carry `Cache-Control: no-store`.
-`detail` of an error is a plain string, except for 422: there it is a list of `{"loc", "msg", "type"}`, never with the sent values.
+`detail` of an error is a plain string, except for 422: there it is a list of `{"loc", "msg", "type"}`, never with the sent
+values; an unknown field is named `(unknown field)`.
 - `GET /api/auth/session` -> `{"auth": "on"|"off", "user": {"username", "role"} | null, "setup_needed": bool}`.
   `setup_needed` is true while no enabled admin exists.
 - `POST /api/auth/login` `{"username", "password"}` -> 200 `{"user": {...}}` and the cookie. Every failure (unknown name,

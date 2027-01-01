@@ -233,11 +233,14 @@ def test_bad_bodies_are_422_without_echo(client: TestClient) -> None:
         {"username": "ada", "password": "hunter2hunter2", "remember": True},
         {"username": "ada", "password": "hunter2" * 40},
         {"username": "hunter2" * 40, "password": "x"},
+        {"username": "ada", "password": "x", "hunter2": 1},
         {"username": ["hunter2"], "password": {"hunter2": 1}},
     ):
         response = client.post("/api/auth/login", json=body)
         assert response.status_code == 422
         assert "hunter2" not in response.text
+    unknown = client.post("/api/auth/login", json={"username": "a", "password": "x", "hunter2": 1})
+    assert unknown.json()["detail"][0]["loc"] == ["body", "(unknown field)"]
     _login(client)
     response = client.post("/api/auth/password", json={"current": "hunter2", "new": "hunter2"})
     assert response.status_code == 422
