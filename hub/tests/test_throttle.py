@@ -9,8 +9,10 @@ from datetime import UTC, datetime
 
 import pytest
 from aurafarm_hub.auth import passwords
-from aurafarm_hub.auth.passwords import hash_password
+from aurafarm_hub.auth.cookies import PUBLIC_COOKIE
+from aurafarm_hub.auth.passwords import DUMMY_HASH, hash_password
 from aurafarm_hub.auth.throttle import (
+    KNOWN_AGE,
     MAX_KEPT,
     WINDOW,
     Busy,
@@ -153,6 +155,31 @@ def test_the_defaults_are_those_of_the_spec() -> None:
     assert WINDOW == 900
 
 
+def test_an_address_is_known_for_a_month_after_a_correct_password(
+    throttle: Throttle, clock: Clock
+) -> None:
+    assert not throttle.knows("10.0.0.1")
+    throttle.remember("10.0.0.1")
+    clock.now += KNOWN_AGE - 1
+    assert throttle.knows("10.0.0.1")
+    assert not throttle.knows("10.0.0.2")
+    clock.now += 1
+    assert not throttle.knows("10.0.0.1")
+
+    for number in range(MAX_KEPT + 5):
+        throttle.remember(f"address-{number}")
+    assert len(throttle._known) == MAX_KEPT
+    assert not throttle.knows("address-4")
+    assert throttle.knows("address-5")
+
+
+def test_at_most_three_hash_checks_at_once(throttle: Throttle) -> None:
+    known, normal = throttle.known_slots, HashSlots()
+
+    assert known._slots._value + normal._slots._value == 3
+    assert known._waiting._value == 2
+
+
 # --- through the API ------------------------------------------------------
 
 
@@ -167,6 +194,13 @@ def client(login_client, clock: Clock) -> TestClient:
 
 def _login(client: TestClient, password: str, name: str = "ada"):
     return client.post("/api/auth/login", json={"username": name, "password": password})
+
+
+def _one_lane(client: TestClient, **kwargs: float) -> HashSlots:
+    """Put every client in one lane, for tests about what happens inside a lane."""
+    slots = HashSlots(**kwargs)
+    client.app.state.hash_slots = client.app.state.throttle.known_slots = slots
+    return slots
 
 
 def _count_hashes(monkeypatch: pytest.MonkeyPatch, seconds: float = 0) -> list[int]:
@@ -224,7 +258,7 @@ def test_wrong_current_passwords_count_too(client: TestClient) -> None:
 
 
 def test_parallel_logins(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    client.app.state.hash_slots = HashSlots(wait=30)
+    _one_lane(client, wait=30)
     counts = _count_hashes(monkeypatch, seconds=0.05)
 
     with ThreadPoolExecutor(12) as pool:
@@ -238,7 +272,7 @@ def test_parallel_logins(client: TestClient, monkeypatch: pytest.MonkeyPatch) ->
 def test_parallel_correct_logins_are_never_told_to_wait_long(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    client.app.state.hash_slots = HashSlots(wait=30)
+    _one_lane(client, wait=30)
     _count_hashes(monkeypatch, seconds=0.05)
 
     with ThreadPoolExecutor(8) as pool:
@@ -278,7 +312,7 @@ def test_an_ipv6_network_counts_as_one_client(
 
 
 def test_a_busy_hub_answers_429_and_does_not_count_the_try(client: TestClient) -> None:
-    slots = client.app.state.hash_slots = HashSlots(wait=0.01)
+    slots = _one_lane(client, wait=0.01)
     with slots.take(), slots.take():
         for _ in range(7):
             response = _login(client, WRONG)
@@ -287,3 +321,51 @@ def test_a_busy_hub_answers_429_and_does_not_count_the_try(client: TestClient) -
             assert int(response.headers["retry-after"]) >= 1
 
     assert _login(client, PASSWORD).status_code == 200
+
+
+def test_a_known_client_gets_in_while_strangers_fill_the_normal_lane(login_client) -> None:
+    origin = "https://farm.example"
+    client = login_client(public_origin=origin)
+    store = client.app.state.store
+    store.create_user("ada", "admin", hash_password(PASSWORD), datetime.now(UTC))
+
+    def login(address: str, password: str = PASSWORD) -> int:
+        client._transport.client = (address, 50000)
+        client.cookies.clear()
+        return client.post(
+            "/api/auth/login",
+            json={"username": "ada", "password": password},
+            headers={"Host": "farm.example", "Origin": origin, "X-Forwarded-For": address},
+        ).status_code
+
+    assert login("2001:db8:1:1::1") == 200
+    assert login("203.0.113.8", WRONG) == 401
+    slots = client.app.state.hash_slots = HashSlots(wait=0.01)
+    with slots.take(), slots.take():
+        # The same /64 network, then a stranger, one who only guessed wrong, and this machine.
+        assert login("2001:db8:1:1::2") == 200
+        assert login("203.0.113.7") == 429
+        assert login("203.0.113.8") == 429
+        assert login("127.0.0.1") == 200
+        # Being known gives no more guesses.
+        codes = [login("2001:db8:1:1::1", WRONG) for _ in range(6)]
+        assert codes == [401] * 5 + [429]
+    assert login("203.0.113.7") == 200
+
+
+def test_a_signed_in_user_does_not_queue_with_strangers(login_client) -> None:
+    origin = "https://farm.example"
+    client = login_client(peer="203.0.113.7", public_origin=origin)
+    store = client.app.state.store
+    user = store.create_user("ada", "admin", DUMMY_HASH, datetime.now(UTC))
+    token = store.create_session(user.id, DUMMY_HASH, datetime.now(UTC))
+    headers = {
+        "Host": "farm.example",
+        "Origin": origin,
+        "X-Forwarded-For": "203.0.113.7",
+        "Cookie": f"{PUBLIC_COOKIE}={token}",
+    }
+    slots = client.app.state.hash_slots = HashSlots(wait=0.01)
+    with slots.take(), slots.take():
+        body = {"username": "eve", "role": "viewer", "password": PASSWORD}
+        assert client.post("/api/users", json=body, headers=headers).status_code == 201

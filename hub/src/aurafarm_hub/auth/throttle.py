@@ -24,6 +24,11 @@ MAX_KEPT = 1000
 HASH_SLOTS = 2
 HASH_WAIT = 2.0
 HASH_WAITERS = 8
+#: The lane of known clients: one more check at once, so a flood cannot keep them out.
+KNOWN_SLOTS = 1
+KNOWN_WAITERS = 2
+#: A client is known for this many seconds after its last correct password.
+KNOWN_AGE = 30 * 24 * 3600.0
 
 
 class Refused(Exception):
@@ -103,6 +108,8 @@ class Throttle:
         self._lock = threading.Lock()
         self._pairs = _Counter(PAIR_LIMIT)
         self._addresses = _Counter(ADDRESS_LIMIT)
+        self._known: OrderedDict[str, float] = OrderedDict()
+        self.known_slots = HashSlots(KNOWN_SLOTS, waiters=KNOWN_WAITERS)
 
     def begin(self, name: str, address: str) -> Try:
         """Count a try, or raise :class:`Refused` without counting it."""
@@ -120,6 +127,23 @@ class Throttle:
             self._pairs.add((name, address), item)
             self._addresses.add(address, item)
         return item
+
+    def remember(self, address: str) -> None:
+        """Make an address known, after a correct password and for no other reason."""
+        with self._lock:
+            self._known[address] = self._clock()
+            self._known.move_to_end(address)
+            if len(self._known) > MAX_KEPT:
+                self._known.popitem(last=False)
+
+    def knows(self, address: str) -> bool:
+        """Whether a correct password came from ``address`` within :data:`KNOWN_AGE`."""
+        with self._lock:
+            since = self._known.get(address)
+            if since is not None and self._clock() - since >= KNOWN_AGE:
+                del self._known[address]
+                return False
+            return since is not None
 
     def failed(self, item: Try) -> None:
         """Keep a try as a failure."""

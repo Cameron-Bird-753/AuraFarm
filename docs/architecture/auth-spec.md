@@ -117,10 +117,14 @@ values; an unknown field is named `(unknown field)`.
   `current` passwords count the same way, so `POST /api/auth/password` can answer 429 too. At most 1,000 pairs (and 1,000
   addresses) are kept, oldest dropped. A try is counted before its hash check and taken back when it succeeds, so parallel
   tries cannot pass the limit. When tries still being checked are what fills the limit, the answer is the busy one below. At
-  most 2 hash checks run at once (each needs 32 MB); when both stay busy for 2 s, or 8 requests already wait for one (each
-  holds a thread that every route needs), the answer is 429 `{"detail": "the hub is busy"}` with `Retry-After: 2`. This holds
-  for every route that checks or hashes a password: login, password, `POST /api/users`, and `PATCH /api/users/{id}` with a
-  password.
+  most 3 hash checks run at once (each needs 32 MB, so 96 MB): 2 in the normal lane and 1, with 2 places to wait, in the lane
+  of known clients. Known are signed-in users, this machine, and for 30 days (in memory, at most 1,000) an address or IPv6
+  /64 network that sent a correct password; the limits on failures are the same for them. In the normal lane, when both stay
+  busy for 2 s, or 8 requests already wait for one (each holds a thread that every route needs), the answer is 429
+  `{"detail": "the hub is busy"}` with `Retry-After: 2`. This holds for every route that checks or hashes a password: login,
+  password, `POST /api/users`, and `PATCH /api/users/{id}` with a password. What remains: during a flood from many networks
+  somebody at a new address, or anyone not signed in after a restart of the hub, has to wait until it ends or sign in on the
+  hub's machine; existing sessions are not affected.
 - **Log** (`aurafarm_hub.auth`): one line per sign-in, sign-out, failed sign-in, password change and user change, with who
   and the client address. A 429 is not logged. `python -m aurafarm_hub` shows it on standard error. A failed name is logged
   only when that user exists (people type passwords into the name field). Never a password, hash, token or cookie.

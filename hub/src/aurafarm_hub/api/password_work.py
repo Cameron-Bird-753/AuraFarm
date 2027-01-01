@@ -23,6 +23,24 @@ def _throttle_key(address: str) -> str:
     return str(ip_network((int(ip_address(address)), 64), strict=False))
 
 
+def _slots(request: Request) -> HashSlots:
+    """The lane for this request's hash.
+
+    Who has shown a correct password (a signed-in user, or a client that signed in before)
+    and programs on this machine do not queue with strangers, whose flood would keep every
+    place taken. The limits on guessing are the same in both lanes.
+    """
+    throttle: Throttle = request.app.state.throttle
+    address = client_address(request)
+    if (
+        request.state.user is not None
+        or (address is not None and address.is_loopback)
+        or throttle.knows(_throttle_key(client_name(request)))
+    ):
+        return throttle.known_slots
+    return request.app.state.hash_slots
+
+
 def _refusal(error: Refused) -> HTTPException:
     return HTTPException(
         status_code=429,
@@ -34,14 +52,15 @@ def _refusal(error: Refused) -> HTTPException:
 def check_password(request: Request, name: str, password: str, stored: str) -> bool:
     """Whether ``password`` matches ``stored``; 429 after too many wrong ones."""
     throttle: Throttle = request.app.state.throttle
-    slots: HashSlots = request.app.state.hash_slots
+    address = client_address(request)
+    key = _throttle_key(client_name(request))
     try:
-        attempt = throttle.begin(name.lower(), _throttle_key(client_name(request)))
+        attempt = throttle.begin(name.lower(), key)
     except Refused as error:
         raise _refusal(error) from None
     correct = False
     try:
-        with slots.take():
+        with _slots(request).take():
             correct = verify_password(password, stored)
     except Busy as error:
         throttle.take_back(attempt)
@@ -49,6 +68,8 @@ def check_password(request: Request, name: str, password: str, stored: str) -> b
     finally:
         if correct:
             throttle.take_back(attempt)
+            if address is not None:
+                throttle.remember(key)
         else:
             throttle.failed(attempt)
     return correct
@@ -56,9 +77,8 @@ def check_password(request: Request, name: str, password: str, stored: str) -> b
 
 def hash_new_password(request: Request, password: str) -> str:
     """Hash a new password; 429 when no slot gets free."""
-    slots: HashSlots = request.app.state.hash_slots
     try:
-        with slots.take():
+        with _slots(request).take():
             return hash_password(password)
     except Busy as error:
         raise _refusal(error) from None

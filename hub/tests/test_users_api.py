@@ -172,7 +172,7 @@ def test_no_answer_has_a_secret_or_is_cached(admin: TestClient) -> None:
 
 
 def test_a_busy_hub_hashes_nothing(admin: TestClient) -> None:
-    slots = admin.app.state.hash_slots = HashSlots(wait=0.01)
+    slots = admin.app.state.throttle.known_slots = HashSlots(2, wait=0.01)
     with slots.take(), slots.take():
         assert admin.post("/api/users", json=NEW).status_code == 429
         assert admin.patch("/api/users/1", json={"password": PASSWORD}).status_code == 429
