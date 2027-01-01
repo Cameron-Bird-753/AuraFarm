@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from '../app/App'
 import services from '../test/fixtures/services.json'
-import { ADMIN, answer, withSession } from '../test/session'
+import { ADMIN, answer, expectPasswordForm, withSession } from '../test/session'
 
 const PASSWORD = 'a made-up password'
 
@@ -91,6 +91,7 @@ describe('Login page', () => {
     const name = await screen.findByLabelText('Name')
     const password = screen.getByLabelText('Password')
     expect(name.getAttribute('autocomplete')).toBe('username')
+    expectPasswordForm(password.closest('form'))
     expect(name.hasAttribute('aria-describedby')).toBe(false)
     expect(password.getAttribute('autocomplete')).toBe('current-password')
     expect(password.getAttribute('type')).toBe('password')

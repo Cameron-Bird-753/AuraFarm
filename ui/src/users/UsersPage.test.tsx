@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { AuthSession, HubUser, SessionUser } from '../api/types'
 import { App } from '../app/App'
-import { ADMIN, answer, VIEWER, withSession } from '../test/session'
+import { ADMIN, answer, expectPasswordForm, VIEWER, withSession } from '../test/session'
 
 const USERS: HubUser[] = [
   { id: 2, username: 'kim', role: 'viewer', disabled: false, created_at: '2026-12-25T10:00:00Z' },
@@ -100,6 +100,7 @@ describe('Users page', () => {
     const hub = stubHub()
     render(<App />)
     await user.type(await screen.findByLabelText('Name'), 'Noa')
+    expectPasswordForm(screen.getByLabelText('New password').closest('form'))
     await user.selectOptions(screen.getByLabelText('Role'), 'admin')
     await user.type(screen.getByLabelText('New password'), PASSWORD)
     await user.type(screen.getByLabelText('Repeat new password'), PASSWORD)
@@ -244,7 +245,9 @@ describe('Users page', () => {
     render(<App />)
     const open = (await row('kim')).getByRole('button', { name: 'Set password' })
     await user.click(open)
-    const form = within(screen.getByRole('form', { name: 'Set password: kim' }))
+    const element = screen.getByRole<HTMLFormElement>('form', { name: 'Set password: kim' })
+    expectPasswordForm(element, 'kim')
+    const form = within(element)
     expect(document.activeElement).toBe(form.getByLabelText('New password'))
     await user.type(form.getByLabelText('New password'), PASSWORD)
     await user.type(form.getByLabelText('Repeat new password'), `${PASSWORD}{Enter}`)

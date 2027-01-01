@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import type { HubUser } from '../api/types'
 import { failure, FormMessage, type Message } from '../auth/FormMessage'
 import { NewPasswordFields, NO_PASSWORD, passwordProblem } from '../auth/NewPassword'
+import { UsernameHint } from '../auth/UsernameHint'
 import { updateUser } from '../data'
 
 type Action = 'role' | 'password' | 'disabled'
@@ -178,17 +179,21 @@ export function UserRow({
           key={step.action}
           className="users-step auth-form"
           aria-label={`${step.open}: ${name}`}
+          method="post"
           onSubmit={submit}
           onKeyDown={onKeyDown}
         >
           <p>{step.question}</p>
           {step.action === 'password' && (
-            <NewPasswordFields
-              id={`user-${user.id}`}
-              password={password}
-              onChange={setPassword}
-              autoFocus
-            />
+            <>
+              <UsernameHint username={name} />
+              <NewPasswordFields
+                id={`user-${user.id}`}
+                password={password}
+                onChange={setPassword}
+                autoFocus
+              />
+            </>
           )}
           <div className="users-actions">
             {/* Cancel comes first and has the focus: a second Enter changes nothing. */}

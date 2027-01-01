@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { send } from '../api/client'
 import { failure, FormMessage, type Message } from './FormMessage'
 import { NewPasswordFields, NO_PASSWORD, passwordProblem } from './NewPassword'
+import { UsernameHint } from './UsernameHint'
 import { useSession } from './useSession'
 import './auth.css'
 
@@ -44,7 +45,8 @@ export function ChangePassword() {
     <section className="auth-panel" aria-labelledby="change-password-title">
       <h3 id="change-password-title">Change password</h3>
       <FormMessage message={message} />
-      <form className="auth-form" onSubmit={submit}>
+      <form className="auth-form" method="post" onSubmit={submit}>
+        <UsernameHint username={session.user.username} />
         <label htmlFor="change-password-current">Current password</label>
         <input
           id="change-password-current"

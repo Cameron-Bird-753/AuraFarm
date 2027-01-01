@@ -87,7 +87,7 @@ export function LoginPage({ setupNeeded, ended }: { setupNeeded: boolean; ended:
         )}
         {setupNeeded && <FirstAdmin />}
         <FormMessage message={message} />
-        <form className="auth-form" onSubmit={submit}>
+        <form className="auth-form" method="post" onSubmit={submit}>
           <label htmlFor="login-name">Name</label>
           <input
             id="login-name"

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from '../app/App'
 import type { AuthSession, SessionUser } from '../api/types'
-import { ADMIN, answer, VIEWER, withSession } from '../test/session'
+import { ADMIN, answer, expectPasswordForm, VIEWER, withSession } from '../test/session'
 
 /** A hub at Settings. `writes` answers the POST calls; their bodies are returned. */
 function stubHub(
@@ -146,6 +146,7 @@ describe('Change password', () => {
 
     const field = await screen.findByLabelText('Current password')
     expect(field.getAttribute('autocomplete')).toBe('current-password')
+    expectPasswordForm(field.closest('form'), ADMIN.username)
     for (const label of ['New password', 'Repeat new password']) {
       expect(screen.getByLabelText(label).getAttribute('autocomplete')).toBe('new-password')
     }

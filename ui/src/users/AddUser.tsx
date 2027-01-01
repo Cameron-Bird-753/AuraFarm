@@ -49,7 +49,7 @@ export function AddUser({ onAdded }: { onAdded: () => void }) {
     <section className="auth-panel" aria-labelledby="add-user-title">
       <h3 id="add-user-title">Add user</h3>
       <FormMessage message={message} />
-      <form className="auth-form" onSubmit={submit}>
+      <form className="auth-form" method="post" onSubmit={submit}>
         <label htmlFor="add-user-name">Name</label>
         <input
           id="add-user-name"

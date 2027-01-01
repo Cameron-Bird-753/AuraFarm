@@ -1,4 +1,4 @@
-import { vi } from 'vitest'
+import { expect, vi } from 'vitest'
 
 import type { AuthSession, SessionUser } from '../api/types'
 
@@ -24,4 +24,18 @@ export function withSession(
   return vi.fn((input: unknown, init?: RequestInit) =>
     String(input) === '/api/auth/session' ? Promise.resolve(answer(session)) : stub(input, init),
   )
+}
+
+/**
+ * A form that sends a password never puts it in the address, and names whose
+ * password it is in a field that only a password manager sees.
+ */
+export function expectPasswordForm(form: HTMLFormElement | null, username?: string) {
+  expect(form?.method).toBe('post')
+  if (username !== undefined) {
+    const hint = form?.querySelector<HTMLInputElement>('input[autocomplete="username"]')
+    expect(hint?.value).toBe(username)
+    expect(hint?.readOnly).toBe(true)
+    expect(hint?.hidden).toBe(true)
+  }
 }
