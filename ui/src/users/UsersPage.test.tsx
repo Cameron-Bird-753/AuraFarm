@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -15,7 +15,12 @@ const PASSWORD = 'a made-up password'
 
 /** A hub that keeps users. `refuse` is what it answers to a write instead. */
 function stubHub(user: SessionUser = ADMIN, more: Partial<AuthSession> = {}) {
-  const hub = { calls: [] as { call: string; body: unknown }[], refuse: null as Response | null }
+  const hub = {
+    calls: [] as { call: string; body: unknown }[],
+    refuse: null as Response | null,
+    /** What a PATCH waits for before it is answered. */
+    slow: Promise.resolve(),
+  }
   let users = USERS
   vi.stubGlobal(
     'fetch',
@@ -34,12 +39,16 @@ function stubHub(user: SessionUser = ADMIN, more: Partial<AuthSession> = {}) {
         if (hub.refuse !== null) {
           return hub.refuse
         }
+        if (path === '/api/auth/logout') {
+          return answer({ user: null })
+        }
         // Without a body: the page reads the list again instead of trusting the answer.
         if (method === 'POST') {
           const { username, role } = body as HubUser
           users = [...users, { ...USERS[0], id: 9, username, role }]
           return new Response(null, { status: 201 })
         }
+        await hub.slow
         const id = Number(path.split('/').at(-1))
         users = users.map((item) => (item.id === id ? { ...item, ...(body as object) } : item))
         return new Response(null, { status: 200 })
@@ -194,6 +203,28 @@ describe('Users page', () => {
     await user.click(open)
     const again = within(screen.getByRole('form', { name: 'Set password: kim' }))
     expect((again.getByLabelText('New password') as HTMLInputElement).value).toBe('')
+  })
+
+  it('reads no users when a change is answered after the sign-out', async () => {
+    const user = userEvent.setup()
+    const hub = stubHub()
+    let finish: () => void = () => undefined
+    hub.slow = new Promise((resolve) => {
+      finish = resolve
+    })
+    render(<App />)
+    await user.click((await row('kim')).getByRole('button', { name: 'Disable' }))
+    await user.click(screen.getByRole('button', { name: 'Yes, disable' }))
+    await user.click(screen.getByRole('button', { name: 'Sign out' }))
+    await screen.findByRole('heading', { name: 'Sign in' })
+    const before = hub.calls.length
+
+    await act(async () => {
+      finish()
+      // Long enough for the answer and what would follow it.
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(hub.calls).toHaveLength(before)
   })
 
   it('asks for no users when the login is off', async () => {

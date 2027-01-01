@@ -96,6 +96,41 @@ describe('SessionProvider', () => {
     expect(screen.getByText('signed-in')).toBeDefined()
   })
 
+  it('ignores a late 401 to a request from before the sign-out', async () => {
+    let late: (response: Response) => void = () => undefined
+    show(async (input) =>
+      String(input) === '/api/auth/logout'
+        ? answer({ user: null })
+        : new Promise<Response>((resolve) => {
+            late = resolve
+          }),
+    )
+    await screen.findByText('signed-in')
+    const old = getJson('/api/services').catch(() => undefined)
+    await act(() => current.signOut())
+    await act(async () => {
+      late(answer({ detail: 'sign in' }, 401))
+      await old
+    })
+    expect(current.session).toEqual({ state: 'signed-out', setupNeeded: false, ended: false })
+  })
+
+  it('ends the session once for two 401s in a row', async () => {
+    show(refuse(401))
+    await screen.findByText('signed-in')
+    await act(() => getJson('/api/services').catch(() => undefined))
+    const ended = current.session
+    await act(() => getJson('/api/topology').catch(() => undefined))
+    expect(current.session).toBe(ended)
+  })
+
+  it('changes nothing on a 401 while signed out', async () => {
+    show(refuse(401), false)
+    await screen.findByText('signed-out')
+    await act(() => getJson('/api/services').catch(() => undefined))
+    expect(current.session).toEqual({ state: 'signed-out', setupNeeded: true, ended: false })
+  })
+
   it('stays signed in when the hub could not sign out', async () => {
     show(refuse(500))
     await screen.findByText('signed-in')

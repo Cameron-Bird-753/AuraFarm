@@ -10,13 +10,20 @@ import { ROLES, TIERS } from './roles'
 import { UserRow } from './UserRow'
 import './users.css'
 
-/** The user list; `reload` reads it again and keeps the old one on screen meanwhile. */
+/**
+ * The user list; `reload` reads it again and keeps the old one on screen meanwhile.
+ * A change that is answered after the page has gone (a sign-out) reads nothing.
+ */
 function useUsers() {
   const [users, setUsers] = useState<HubUser[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const running = useRef<AbortController | null>(null)
+  const mounted = useRef(false)
 
   const reload = useCallback(() => {
+    if (!mounted.current) {
+      return
+    }
     running.current?.abort()
     const controller = new AbortController()
     running.current = controller
@@ -35,8 +42,10 @@ function useUsers() {
   }, [])
 
   useEffect(() => {
+    mounted.current = true
     reload()
     return () => {
+      mounted.current = false
       running.current?.abort()
     }
   }, [reload])

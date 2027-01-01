@@ -70,7 +70,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     () =>
       onSessionEnded(() => {
         sessionChanged()
-        setSession({ state: 'signed-out', setupNeeded: false, ended: true })
+        // Already signed out: the login page keeps what it says.
+        setSession((current) =>
+          current.state === 'signed-out'
+            ? current
+            : { state: 'signed-out', setupNeeded: false, ended: true },
+        )
       }),
     [],
   )
