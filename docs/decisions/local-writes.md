@@ -1,6 +1,6 @@
 # Writes are local only until the hub has a login
 
-Status: accepted. Replaced by role checks when auth and RBAC exist (roadmap, "Users, roles and privileges").
+Status: accepted; extended by `local-login.md`: the hub now has a login, these checks stay for local use, and roles decide who may write.
 
 ## Why
 The hub has no login, and `POST /api/cases` and `POST /api/checks` are its first routes that change or do something. Anyone who can reach the hub, or any web page open in the owner's browser, must not be able to use them.

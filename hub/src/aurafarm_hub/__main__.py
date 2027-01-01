@@ -10,6 +10,7 @@ import uvicorn
 
 from aurafarm_hub.app import create_app
 from aurafarm_hub.auth import cli
+from aurafarm_hub.auth.log import shown_on_stderr
 from aurafarm_hub.config import LOOPBACK_NAMES, load_settings
 
 
@@ -34,7 +35,8 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
             file=sys.stderr,
         )
         return 2
-    uvicorn.run(create_app(settings), host=settings.host, port=settings.port)
+    with shown_on_stderr():
+        uvicorn.run(create_app(settings), host=settings.host, port=settings.port)
     return 0
 
 

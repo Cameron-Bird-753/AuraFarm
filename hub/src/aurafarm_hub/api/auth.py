@@ -11,9 +11,10 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from aurafarm_hub.api.password_work import check_password, hash_new_password
+from aurafarm_hub.api.password_work import check_password, client_address, hash_new_password
 from aurafarm_hub.auth.cookies import clear_token, read_token, set_token
 from aurafarm_hub.auth.identity import identify, login_is_on, login_store
+from aurafarm_hub.auth.log import log_event
 from aurafarm_hub.auth.passwords import DUMMY_HASH, MAX_LENGTH, MIN_LENGTH
 from aurafarm_hub.store import Role
 
@@ -62,7 +63,9 @@ def session(request: Request) -> dict[str, Any]:
 def login(body: Login, request: Request, response: Response) -> dict[str, Any]:
     """Check a name and password and start a session. Every failure looks the same."""
     store = login_store(request)
+    address = client_address(request)
     found = store.find_user(body.username)
+    known = None if found is None else found[0].username
     if found is not None and found[0].disabled:
         found = None
     # An unknown or disabled name costs one hash check too, so time tells nothing.
@@ -73,7 +76,9 @@ def login(body: Login, request: Request, response: Response) -> dict[str, Any]:
             found[0].id, stored, datetime.now(UTC), replaces=read_token(request)
         )
     if found is None or token is None:
+        log_event("failed sign-in", known, address)
         raise HTTPException(status_code=401, detail="wrong name or password")
+    log_event("sign-in", known, address)
     set_token(request, response, token)
     return {"user": _user(found[0].username, found[0].role)}
 
@@ -84,8 +89,9 @@ def logout(request: Request, response: Response) -> dict[str, Any]:
     if request.app.state.settings.auth == "on":
         store = login_store(request)
         token = read_token(request)
-        if token is not None:
-            store.end_session(token)
+        user = None if token is None else store.end_session(token)
+        if user is not None:
+            log_event("sign-out", user.username, client_address(request))
     clear_token(request, response)
     return {"user": None}
 
@@ -106,6 +112,8 @@ def change_password(body: PasswordChange, request: Request) -> dict[str, Any]:
         read_token(request) or "",
         datetime.now(UTC),
     )
+    event = "password changed" if changed else "wrong current password"
+    log_event(event, user.username, client_address(request))
     if not changed:
         raise HTTPException(status_code=403, detail="wrong password")
     return {"user": _user(user.username, user.role)}

@@ -12,9 +12,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 from aurafarm_hub.api.auth import NewPassword
-from aurafarm_hub.api.password_work import hash_new_password
+from aurafarm_hub.api.password_work import client_address, hash_new_password
 from aurafarm_hub.auth.cookies import read_token
 from aurafarm_hub.auth.identity import login_is_on, login_store
+from aurafarm_hub.auth.log import log_event
 from aurafarm_hub.store import LastAdminError, Role, User, UserExistsError, normalize_username
 
 router = APIRouter(dependencies=[Depends(login_is_on)])
@@ -50,6 +51,11 @@ class UserPatch(BaseModel):
         return self
 
 
+def _log(request: Request, event: str, user: User, **details: object) -> None:
+    by = request.state.user.username
+    log_event(event, user.username, client_address(request), by=by, **details)
+
+
 def _payload(user: User) -> dict[str, Any]:
     return user.model_dump(mode="json", exclude={"updated_at"})
 
@@ -69,6 +75,7 @@ def create_user(body: NewUser, request: Request) -> dict[str, Any]:
         user = store.create_user(body.username, body.role, hashed, datetime.now(UTC))
     except UserExistsError:
         raise HTTPException(status_code=409, detail="that name is taken") from None
+    _log(request, "user added", user, role=user.role)
     return _payload(user)
 
 
@@ -92,4 +99,8 @@ def update_user(user_id: UserId, body: UserPatch, request: Request) -> dict[str,
         raise HTTPException(status_code=409, detail="the last admin must stay") from None
     if user is None:
         raise HTTPException(status_code=404, detail="unknown user")
+    changes: dict[str, object] = body.model_dump(exclude_unset=True, exclude={"password"})
+    if hashed is not None:
+        changes["password"] = "new"
+    _log(request, "user changed", user, **changes)
     return _payload(user)

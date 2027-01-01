@@ -1,6 +1,6 @@
 # Hub API: instances, resources, cases and checks
 
-The endpoints added after `hub-foundation-spec.md` section 5. The same endpoints serve demo and live mode. JSON field names are snake_case. No answer carries config values, `base_url`, secret names, secrets or raw exception messages; failures are named by an error code only. Text that came from a service is untrusted and the UI renders it as plain text.
+The endpoints added after `hub-foundation-spec.md` section 5. The same endpoints serve demo and live mode. JSON field names are snake_case. Every endpoint except `GET /api/health` needs a session: 401 `{"detail": "sign in"}` without one (`auth-spec.md` section 4). No answer carries config values, `base_url`, secret names, secrets or raw exception messages; failures are named by an error code only. Text that came from a service is untrusted and the UI renders it as plain text.
 
 `GET /api/services` and `GET /api/services/{id}` also return `ports` (the service's listed ports, possibly empty).
 
@@ -33,7 +33,11 @@ Built from `metrics()` of every instance whose manifest declares `metrics`.
 - `cpu_history` holds up to 24 CPU samples (percent, oldest first), added by the health poller; kept in memory only.
 
 ## 3. Writes
-Every request that is not `GET`, `HEAD` or `OPTIONS` passes one guard (`docs/decisions/local-writes.md`), else 403: the hub is bound to a loopback address, the client is on this machine, `Host` is a loopback name, `Content-Type` is `application/json`, and `Origin`, when present, is a loopback origin.
+Every request that is not `GET`, `HEAD` or `OPTIONS` first passes the request checks, else 403. `Content-Type` is `application/json`, and one of:
+- local (`docs/decisions/local-writes.md`): the hub is bound to a loopback address, the client is on this machine, `Host` is a loopback name, and `Origin`, when present, is a loopback origin;
+- public (`docs/decisions/local-login.md`): `AURAFARM_PUBLIC_ORIGIN` is set, `Host` is exactly its host and port, and `Origin` is exactly that address.
+
+Then it needs a signed-in admin: 401 without a session, 403 `{"detail": "admin only"}` for a viewer. A viewer can still sign out and change their own password.
 
 ## 4. Cases
 ```json
@@ -62,3 +66,6 @@ Every request that is not `GET`, `HEAD` or `OPTIONS` passes one guard (`docs/dec
 - `tls`: expiry date, issuer and whether the certificate verifies. Expired or no handshake is `fail`; unverified or under 14 days left is `warn`.
 - Each check has 5 seconds in total; at most 4 run at once.
 - In demo mode nothing leaves the machine: the result is a fixed function of kind, service and port.
+
+## 6. Login and users
+`/api/auth/session`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/password` and `/api/users`: `auth-spec.md` section 5.
