@@ -8,6 +8,7 @@ and returns the differences with the inventory. It never writes the YAML files.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -35,11 +36,11 @@ def _inventory_entities(inventory: Inventory) -> list[tuple[str, str]]:
     return items
 
 
-def _error_reason(error: DiscoveryError) -> str:
-    """Render a failure as ``timeout`` or ``<code>: <short detail>``."""
+def _error_reason(error: DiscoveryError, redact: Callable[[str], str]) -> str:
+    """Render a failure as ``timeout`` or ``<code>: <short detail>``, without secrets."""
     if error.detail is None:
         return error.reason.value
-    return f"{error.reason.value}: {error.detail}"
+    return f"{error.reason.value}: {redact(error.detail)}"
 
 
 def _new_proposals(
@@ -103,7 +104,7 @@ async def discovery(request: Request) -> dict[str, Any]:
     answers = await asyncio.gather(*(_discover(registry, key) for key in keys))
     for key, found in zip(keys, answers, strict=True):
         if isinstance(found, DiscoveryError):
-            errors.append({"instance": key, "reason": _error_reason(found)})
+            errors.append({"instance": key, "reason": _error_reason(found, registry.redact)})
             continue
         answered.add(key)
         if store is not None:

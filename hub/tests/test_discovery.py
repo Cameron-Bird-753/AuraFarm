@@ -15,7 +15,9 @@ import pytest
 import yaml
 from aurafarm_hub.app import create_app
 from aurafarm_hub.config import Settings
+from aurafarm_sdk.http import AdapterHttpError
 from aurafarm_sdk.loader import load_manifest
+from aurafarm_sdk.models import ErrorCode
 from fastapi.testclient import TestClient
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -208,3 +210,26 @@ def test_discovery_works_without_an_open_store(tmp_path: Path) -> None:
     assert response.status_code == 200
     assert app.state.store is None
     assert not settings.db_path.exists()
+
+
+def test_error_detail_is_redacted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    marker = "s3cr3t-marker-value"
+    monkeypatch.setenv("AURAFARM_SECRET_API_KEY", marker)
+
+    class Leaking:
+        adapter_id = "demo"
+
+        def __init__(self, instance: str, config: Any, secrets: Any) -> None:
+            self.instance = instance
+            self._secrets = secrets
+
+        async def discover(self) -> list[object]:
+            raise AdapterHttpError(ErrorCode.DEGRADED, f"bad {self._secrets.get('api_key')}")
+
+    manifest = load_manifest(DEMO_MANIFEST)
+    monkeypatch.setattr(registry_module, "load_adapter", lambda path: (manifest, Leaking))
+
+    response = TestClient(create_app(_settings(tmp_path))).get("/api/discovery")
+
+    assert marker not in response.text
+    assert response.json()["errors"][0]["reason"] == "degraded: bad [redacted]"
