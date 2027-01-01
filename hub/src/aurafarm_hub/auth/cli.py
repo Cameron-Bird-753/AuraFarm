@@ -31,7 +31,9 @@ class _Parser(argparse.ArgumentParser):
     def error(self, message: str) -> NoReturn:
         """Show the usage, but not the arguments: one of them may be a password."""
         self.print_usage(sys.stderr)
-        if not message.startswith("the following arguments are required"):
+        if message.startswith("argument --role"):
+            message = "the role is admin or viewer"
+        elif not message.startswith("the following arguments are required"):
             message = "wrong arguments (a password is never an argument)"
         self.exit(2, f"error: {message}\n")
 

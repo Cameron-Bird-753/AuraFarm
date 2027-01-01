@@ -195,6 +195,19 @@ def test_a_password_is_never_an_argument(
     assert "never an argument" in err
 
 
+@pytest.mark.parametrize("role", [["--role", "owner"], ["--role"]])
+def test_a_wrong_role_names_the_right_ones(
+    env: dict[str, str], capsys: pytest.CaptureFixture[str], role: list[str]
+) -> None:
+    with pytest.raises(SystemExit) as stop:
+        main(["user", "add", "ada", *role], env)
+
+    assert stop.value.code == 2
+    err = capsys.readouterr().err
+    assert "error: the role is admin or viewer" in err
+    assert "owner" not in err
+
+
 @pytest.mark.parametrize("argv", [["user"], ["user", "add", "ada"], ["user", "drop"], ["nope"]])
 def test_wrong_commands_exit_non_zero(env: dict[str, str], argv: list[str]) -> None:
     with pytest.raises(SystemExit) as stop:
