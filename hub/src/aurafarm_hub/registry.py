@@ -165,6 +165,8 @@ class Registry:
         self._adapters: dict[str, Adapter] = {}
         self._manifests: dict[str, Manifest] = {}
         self._health_cache: dict[str, tuple[float, Health]] = {}
+        self._health_locks: dict[str, asyncio.Lock] = {}
+        self._health_checks: dict[str, int] = {}
         self._metrics_cache: dict[str, tuple[float, list[Metric] | ErrorCode]] = {}
         self._metrics_locks: dict[str, asyncio.Lock] = {}
         self._cpu_history: dict[str, deque[float]] = {}
@@ -318,17 +320,26 @@ class Registry:
         """Return the health of ``key``, reusing a cached result within ``max_age``.
 
         ``refresh=True`` skips the cache, so the poller still checks instances
-        even when ``max_age`` is longer than the poll interval.
+        even when ``max_age`` is longer than the poll interval. Calls that overlap
+        share one check, so a page load never logs in to a service several times
+        at once and an older answer never replaces a newer one.
         """
+        adapter = self._adapter(key)
+        asked = monotonic()
+        # The count, not the clock, tells whether a check ended while this call waited.
+        seen = self._health_checks.get(key, 0)
         if not refresh:
-            now = monotonic()
             cached = self._health_cache.get(key)
-            if cached is not None and now - cached[0] < self._max_age:
+            if cached is not None and asked - cached[0] < self._max_age:
                 return cached[1]
-        health = await self._check(self._adapter(key))
-        self._health_cache[key] = (monotonic(), health)
-        self._record_health(key, health)
-        return health
+        async with self._health_locks.setdefault(key, asyncio.Lock()):
+            if self._health_checks.get(key, 0) != seen:
+                return self._health_cache[key][1]
+            health = await self._check(adapter)
+            self._health_cache[key] = (monotonic(), health)
+            self._health_checks[key] = seen + 1
+            self._record_health(key, health)
+            return health
 
     def _record_health(self, key: str, health: Health) -> None:
         """Store a fresh check, redacting ``detail`` the same way the API does."""

@@ -445,3 +445,28 @@ async def test_failing_discover_keeps_the_error_code(
         await Registry(_settings()).discover(instance_key("demo", "pve1"))
 
     assert (info.value.reason, info.value.detail) == (reason, detail)
+
+
+# --- overlapping checks ---------------------------------------------------
+
+
+@pytest.mark.parametrize("refresh", [False, True])
+async def test_overlapping_health_calls_share_one_check(
+    monkeypatch: pytest.MonkeyPatch, refresh: bool
+) -> None:
+    async def slow_health(self: _CountingAdapter) -> Health:
+        self.calls += 1
+        await asyncio.sleep(0.01)
+        return Health(status=HealthStatus.UP, checked_at=datetime.now(UTC))
+
+    _use_stub(monkeypatch, _CountingAdapter)
+    monkeypatch.setattr(_CountingAdapter, "health", slow_health)
+    registry = Registry(_settings(), max_age=0)
+    key = instance_key("demo", "pve1")
+
+    results = await asyncio.gather(*(registry.health(key, refresh=refresh) for _ in range(3)))
+
+    assert registry.instances[key].calls == 1
+    assert results[0] is results[1] is results[2]
+    await registry.health(key, refresh=refresh)
+    assert registry.instances[key].calls == 2
