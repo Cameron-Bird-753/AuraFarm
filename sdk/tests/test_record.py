@@ -157,3 +157,23 @@ def test_invalid_base_url_exits_with_code_1(tmp_path: Path, capsys, base_url: st
 
     assert code == 1
     assert "invalid HTTP settings" in capsys.readouterr().err
+
+
+def test_query_with_a_secret_value_is_refused_before_any_request(tmp_path: Path, capsys) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("no request may be sent")
+
+    for query in ("src=rtsp://u:fake-pass@192.0.2.1/s", "authSig=fake-pass"):
+        paths = tmp_path / "paths.txt"
+        paths.write_text(f"/api/x?{query}\n", encoding="utf-8")
+        code = main(
+            [
+                "--base-url=https://lab.example",
+                f"--out={tmp_path / 'out'}",
+                f"--paths-file={paths}",
+            ],
+            transport=httpx.MockTransport(handler),
+        )
+
+        assert code == 1
+        assert "fake-pass" not in capsys.readouterr().err

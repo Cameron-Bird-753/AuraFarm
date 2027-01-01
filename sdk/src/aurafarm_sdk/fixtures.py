@@ -48,6 +48,47 @@ def is_sensitive_key(name: str, keys: Iterable[str] = ()) -> bool:
     return any(part in lowered for part in SENSITIVE_KEY_PARTS)
 
 
+#: User info in a URL. A password may hold ``@`` or ``/``, so everything up to the
+#: last ``@`` of the word goes, unless the part after the first ``:`` is a port.
+_USERINFO_RE = re.compile(
+    r"(://)((?:[^\s/?#@:]*:(?!\d+(?:[/?#]|$))\S*|[^\s/?#]+))(@)"
+    r"|(%3A%2F%2F)([^\s&]*)(%40)",
+    re.IGNORECASE,
+)
+#: User info that says nothing: Frigate's own mask and this module's.
+_MASKED_USERINFO = frozenset({"*:*", REDACTED})
+#: ``name=value``, also inside a percent-encoded URL.
+_PAIR_RE = re.compile(
+    r"(?:(?<![\w%.-])|(?<=%3F)|(?<=%26))([\w.-]+)(=|%3D)([^&\s\"']*)", re.IGNORECASE
+)
+#: Query names that carry a secret, next to the sensitive key fragments.
+_SECRET_QUERY_NAMES = frozenset({"authsig", "sig", "key", "pass", "pwd", "auth"})
+_JWT_RE = re.compile(r"\beyJ[\w-]+\.[\w-]+\.[\w-]*")
+
+
+def _redact_userinfo(match: re.Match[str]) -> str:
+    start, info, end = (part for part in match.groups() if part is not None)
+    return match[0] if info in _MASKED_USERINFO else f"{start}{REDACTED}{end}"
+
+
+def _redact_pair(match: re.Match[str]) -> str:
+    name, equals, value = match.groups()
+    plain = name.lower().replace("-", "_")
+    if plain in _SECRET_QUERY_NAMES or "signature" in plain or is_sensitive_key(plain):
+        return f"{name}{equals}{REDACTED}" if value else match[0]
+    return f"{name}{equals}{_PAIR_RE.sub(_redact_pair, value)}"
+
+
+def redact_text(text: str) -> str:
+    """Return ``text`` without URL user info, secret query values and JSON web tokens.
+
+    The rule looks at the value only, so it finds a signed or password-carrying
+    URL under any key. Text without such a part comes back unchanged.
+    """
+    text = _USERINFO_RE.sub(_redact_userinfo, text)
+    return _JWT_RE.sub(REDACTED, _PAIR_RE.sub(_redact_pair, text))
+
+
 def fixture_filename(
     method: str,
     path: str,
@@ -79,8 +120,8 @@ def redact_json(
 
     The value of every key that is sensitive (see :func:`is_sensitive_key`)
     becomes ``"<redacted>"``, as does every occurrence of one of ``values``
-    (4+ characters) inside a string. Nested dicts and lists are copied, other
-    data is left unchanged.
+    (4+ characters) inside a string, and what :func:`redact_text` finds in any
+    string. Nested dicts and lists are copied, other data is left unchanged.
     """
     extra_keys = {key.lower() for key in keys}
     secrets = [value for value in values if isinstance(value, str) and len(value) >= 4]
@@ -97,7 +138,7 @@ def redact_json(
             for secret in secrets:
                 if secret in value:
                     value = value.replace(secret, REDACTED)
-            return value
+            return redact_text(value)
         return value
 
     return redact(data)

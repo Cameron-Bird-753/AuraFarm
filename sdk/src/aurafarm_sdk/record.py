@@ -22,7 +22,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 import httpx
 
-from .fixtures import is_sensitive_key, record
+from .fixtures import is_sensitive_key, record, redact_text
 from .http import AdapterHttpError, HttpConfig, make_client
 
 
@@ -56,10 +56,11 @@ def _read_paths(paths_file: Path, keys: Sequence[str]) -> list[tuple[str, dict[s
         if not path.startswith("/"):
             path = f"/{path}"
         params = dict(parse_qsl(parts.query, keep_blank_values=True))
-        for name in params:
-            if is_sensitive_key(name, keys):
+        for name, value in params.items():
+            pair = f"{name}={value}"
+            if is_sensitive_key(name, keys) or redact_text(pair) != pair:
                 raise ValueError(
-                    f"line {line_number}: query key {name!r} is sensitive; "
+                    f"line {line_number}: query key {name!r} or its value is sensitive; "
                     "fixtures must not store query secrets"
                 )
         entries.append((path, params))

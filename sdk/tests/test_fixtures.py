@@ -171,3 +171,46 @@ def test_redact_json_does_not_mutate_the_input() -> None:
 
     assert result is not data
     assert data == {"token": "value", "list": [{"secret": "value"}]}
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("rtsp://u:fake@192.0.2.1:554/s", "rtsp://<redacted>@192.0.2.1:554/s"),
+        ("-i rtsp://u:f@ke/1@h/s -c copy", "-i rtsp://<redacted>@h/s -c copy"),
+        ("https://fake@h/s", "https://<redacted>@h/s"),
+        ("/x?authSig=fake&width=5", "/x?authSig=<redacted>&width=5"),
+        ("/x?a=1&TOKEN=fake", "/x?a=1&TOKEN=<redacted>"),
+        ("/x?access_token=fake", "/x?access_token=<redacted>"),
+        ("/x?X-Amz-Signature=fake", "/x?X-Amz-Signature=<redacted>"),
+        ("/x?Password=fake&key=fake", "/x?Password=<redacted>&key=<redacted>"),
+        (
+            "/p?url=rtsp%3A%2F%2Fu%3Afake%40h%2Fs%3Ftoken%3Dfake",
+            "/p?url=rtsp%3A%2F%2F<redacted>%40h%2Fs%3Ftoken%3D<redacted>",
+        ),
+        ("login eyJhbGci.eyJpc3Mi.c2ln ok", "login <redacted> ok"),
+    ],
+)
+def test_redact_json_hides_secrets_inside_values(value: str, expected: str) -> None:
+    data = [{"entity_id": "media_player.den", "state": value, "attributes": {"any": [value]}}]
+
+    result = redact_json(data, keys=(), values=[])
+
+    assert result == [
+        {"entity_id": "media_player.den", "state": expected, "attributes": {"any": [expected]}}
+    ]
+    assert redact_json(result, keys=(), values=[]) == result
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "rtsp://*:*@192.0.2.10:554/stream1",
+        "http://host.example:8123/a@b",
+        "/api/camera_proxy/camera.driveway?sample=1",
+        "mail alex@example.invalid at 10:00",
+        "0.17.0-f0d69f7",
+    ],
+)
+def test_redact_json_keeps_harmless_values(value: str) -> None:
+    assert redact_json({"v": value}, keys=(), values=[]) == {"v": value}
