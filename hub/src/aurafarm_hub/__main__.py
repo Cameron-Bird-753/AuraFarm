@@ -1,4 +1,4 @@
-"""Run the AuraFarm hub: ``python -m aurafarm_hub``."""
+"""Run the AuraFarm hub: ``python -m aurafarm_hub``, or manage its users: ``... user``."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 import uvicorn
 
 from aurafarm_hub.app import create_app
+from aurafarm_hub.auth import cli
 from aurafarm_hub.config import load_settings
 
 #: Hosts that bind to this machine only and need no extra opt-in.
@@ -21,7 +22,13 @@ def _allow_remote(env: Mapping[str, str] | None) -> bool:
 
 
 def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None) -> int:
-    """Run uvicorn for the hub and return the process exit code."""
+    """Run uvicorn for the hub, or a ``user`` command, and return the process exit code.
+
+    ``argv`` holds the arguments after the program name; ``None`` means none.
+    """
+    args = cli.parse(argv or [])
+    if args.command == "user":
+        return cli.run(args, env)
     settings = load_settings(env)
     if settings.host not in LOCAL_HOSTS and not _allow_remote(env):
         print(
@@ -35,4 +42,4 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
