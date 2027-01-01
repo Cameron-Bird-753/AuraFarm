@@ -91,6 +91,6 @@
   cursor: not-allowed;
 }
 
-.runbook-run .admin-only {
+.runbook-run .write-limit {
   margin: var(--space-2) 0;
 }

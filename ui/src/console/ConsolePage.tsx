@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import type { ServiceSummary } from '../api/types'
 import { useApi } from '../api/useApi'
 import { TodoBadge } from '../app/TodoBadge'
-import { AdminOnly, useCanWrite } from '../auth/limits'
+import { useWriteLimit, WriteLimit } from '../auth/limits'
 import { createCase, runCheck } from '../data'
 import type { CheckKind } from '../data/types'
 import { useHubMode } from '../data/useHubMode'
@@ -40,7 +40,7 @@ export function ConsolePage() {
 }
 
 function ConsoleBody() {
-  const canWrite = useCanWrite()
+  const canWrite = useWriteLimit() === null
   const services = useApi<ServiceSummary[]>('/api/services')
   const [selected, setSelected] = useState('')
   const [portText, setPortText] = useState('')
@@ -175,7 +175,7 @@ function ConsoleBody() {
             </option>
           ))}
         </select>
-        <AdminOnly />
+        <WriteLimit />
         <div className="console-buttons">
           {CHECK_BUTTONS.map((button) => (
             <button

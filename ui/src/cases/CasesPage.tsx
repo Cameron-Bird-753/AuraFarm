@@ -2,7 +2,7 @@ import { useCallback, useState, type FormEvent } from 'react'
 
 import type { ServiceSummary } from '../api/types'
 import { useApi } from '../api/useApi'
-import { AdminOnly, useCanWrite } from '../auth/limits'
+import { useWriteLimit, WriteLimit } from '../auth/limits'
 import { createCase, getCases, updateCase } from '../data'
 import type { CaseFields, CaseQuery, CaseRecord } from '../data/types'
 import { useFeatureData } from '../data/useFeatureData'
@@ -175,7 +175,7 @@ function CaseDetail({
   onEdit: () => void
   onSaved: (saved: CaseRecord) => void
 }) {
-  const canWrite = useCanWrite()
+  const canWrite = useWriteLimit() === null
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -244,7 +244,7 @@ type Panel =
 
 /** Case history from `/api/cases`: search, open, edit and resolve. */
 export function CasesPage() {
-  const canWrite = useCanWrite()
+  const canWrite = useWriteLimit() === null
   const [query, setQuery] = useState<CaseQuery>({ text: '', status: '' })
   const [panel, setPanel] = useState<Panel>({ kind: 'none' })
   const load = useCallback(() => getCases(query), [query])
@@ -265,7 +265,7 @@ export function CasesPage() {
 
   return (
     <div className="cases">
-      <AdminOnly />
+      <WriteLimit />
       <div className="cases-toolbar">
         <button type="button" disabled={!canWrite} onClick={() => setPanel({ kind: 'new' })}>
           New case

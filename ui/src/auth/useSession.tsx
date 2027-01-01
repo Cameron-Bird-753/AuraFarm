@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
@@ -26,6 +27,8 @@ export type SessionState =
 
 interface SessionValue {
   session: SessionState
+  /** How often the hub came back: what was read before that is out of date. */
+  recoveries: number
   /** Sign in; rejects with the hub's error and leaves the state alone. */
   signIn: (username: string, password: string) => Promise<void>
   /** Sign out; rejects when the hub could not end the session. */
@@ -34,6 +37,7 @@ interface SessionValue {
 
 const SessionContext = createContext<SessionValue>({
   session: { state: 'down' },
+  recoveries: 0,
   signIn: () => Promise.reject(new Error('no session provider')),
   signOut: () => Promise.reject(new Error('no session provider')),
 })
@@ -44,41 +48,82 @@ function fromHub(body: AuthSession): SessionState {
     : { state: 'signed-in', auth: body.auth, user: body.user }
 }
 
-/** Reads `/api/auth/session` once, and ends the session when any call answers 401. */
+/** How long to wait before asking a hub that did not answer again. */
+export const RETRY_MS = 5_000
+
+/**
+ * Reads `/api/auth/session` once, or until the hub answers, and ends the session
+ * when any call answers 401.
+ */
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<SessionState>({ state: 'checking' })
+  const [recoveries, setRecoveries] = useState(0)
+  // The state of this moment, for callbacks that run between two renders.
+  const latest = useRef<SessionState>(session)
 
-  useEffect(() => {
-    const controller = new AbortController()
-    getJson<AuthSession>('/api/auth/session', controller.signal)
-      .then((body) => {
-        if (!controller.signal.aborted) {
-          setSession(fromHub(body))
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) {
-          setSession({ state: 'down' })
-        }
-      })
-    return () => {
-      controller.abort()
-    }
+  const change = useCallback((next: SessionState) => {
+    latest.current = next
+    setSession(next)
   }, [])
 
-  useEffect(
-    () =>
-      onSessionEnded(() => {
+  useEffect(() => {
+    let running: AbortController | null = null
+    let timer: number | undefined
+
+    function read() {
+      if (running !== null) {
+        return
+      }
+      window.clearTimeout(timer)
+      const controller = new AbortController()
+      running = controller
+      getJson<AuthSession>('/api/auth/session', controller.signal)
+        .then((body) => {
+          if (controller.signal.aborted) {
+            return
+          }
+          running = null
+          if (latest.current.state === 'down') {
+            setRecoveries((count) => count + 1)
+          }
+          change(fromHub(body))
+        })
+        .catch(() => {
+          if (controller.signal.aborted) {
+            return
+          }
+          running = null
+          if (latest.current.state !== 'down') {
+            change({ state: 'down' })
+          }
+          timer = window.setTimeout(read, RETRY_MS)
+        })
+    }
+
+    function readAgain() {
+      if (latest.current.state === 'down') {
+        read()
+      }
+    }
+
+    const unsubscribe = onSessionEnded(() => {
+      if (latest.current.state === 'signed-in') {
         sessionChanged()
-        // Already signed out: the login page keeps what it says.
-        setSession((current) =>
-          current.state === 'signed-out'
-            ? current
-            : { state: 'signed-out', setupNeeded: false, ended: true },
-        )
-      }),
-    [],
-  )
+        change({ state: 'signed-out', setupNeeded: false, ended: true })
+      } else {
+        // The hub is back. Ask it who is signed in: maybe nobody ever was.
+        readAgain()
+      }
+    })
+    window.addEventListener('focus', readAgain)
+    read()
+    return () => {
+      running?.abort()
+      window.clearTimeout(timer)
+      window.removeEventListener('focus', readAgain)
+      unsubscribe()
+    }
+  }, [change])
 
   const signIn = useCallback(async (username: string, password: string) => {
     const body = await sendJson<{ user: SessionUser }>('POST', '/api/auth/login', {
@@ -86,16 +131,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       password,
     })
     sessionChanged()
-    setSession({ state: 'signed-in', auth: 'on', user: body.user })
-  }, [])
+    change({ state: 'signed-in', auth: 'on', user: body.user })
+  }, [change])
 
   const signOut = useCallback(async () => {
     await send('POST', '/api/auth/logout', {})
     sessionChanged()
-    setSession({ state: 'signed-out', setupNeeded: false, ended: false })
-  }, [])
+    change({ state: 'signed-out', setupNeeded: false, ended: false })
+  }, [change])
 
-  const value = useMemo(() => ({ session, signIn, signOut }), [session, signIn, signOut])
+  const value = useMemo(
+    () => ({ session, recoveries, signIn, signOut }),
+    [session, recoveries, signIn, signOut],
+  )
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }
 

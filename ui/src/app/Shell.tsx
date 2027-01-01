@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import { useCanWrite } from '../auth/limits'
+import { useWriteLimit } from '../auth/limits'
 import { UserBar } from '../auth/UserBar'
 import { useHubState } from '../data/useHubMode'
 import { useShowsSampleData } from './SampleData'
@@ -103,7 +103,7 @@ function TopBar({ guest }: { guest: boolean }) {
  */
 export function Shell({ route, children }: { route: HashRoute; children: ReactNode }) {
   const guest = route.page === 'status'
-  const canWrite = useCanWrite()
+  const viewer = useWriteLimit() === 'viewer'
   return (
     <div className={guest ? 'shell shell-guest' : 'shell'}>
       <TopBar guest={guest} />
@@ -114,7 +114,7 @@ export function Shell({ route, children }: { route: HashRoute; children: ReactNo
               <div key={group.title}>
                 <p className="side-group-title">{group.title}</p>
                 <ul className="side-group">
-                  {group.links.filter(({ page }) => canWrite || page !== 'users').map((link) => (
+                  {group.links.filter(({ page }) => !viewer || page !== 'users').map((link) => (
                     <li key={link.page}>
                       <a
                         href={link.href}

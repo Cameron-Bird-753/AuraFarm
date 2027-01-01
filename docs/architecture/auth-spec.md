@@ -101,7 +101,9 @@ through the store and sets the cookie, without entering the lifespan (that would
 
 ## 6. UI (orders af-1036 and af-1037)
 - `ui/src/auth/`: a session provider around the app reads `GET /api/auth/session` once. Until it is known: "Checking sign-in...".
-  Hub down: today's behaviour. Signed out: the login page on every route except `#/status`. Signed in: the app; the hash
+  Hub down: the app says `Hub unreachable`, writing is disabled with that text, and the session is read again every 5 s and
+  on window focus until the hub answers; then the page starts afresh. A 401 while the hub counts as down reads the session
+  again too, so a first visitor gets the first-admin command and not "You were signed out". Signed out: the login page on every route except `#/status`. Signed in: the app; the hash
   the user asked for is kept.
 - `auth=off`: `GET /api/auth/session` answers user `local`, role `admin`, `setup_needed` false. The Users page says `Login is off` and
   requests nothing.

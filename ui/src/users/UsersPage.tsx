@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { HubUser } from '../api/types'
 import { TodoBadge } from '../app/TodoBadge'
-import { AdminOnly, useCanWrite } from '../auth/limits'
+import { useWriteLimit, WriteLimit } from '../auth/limits'
 import { useSession } from '../auth/useSession'
 import { getUsers } from '../data'
 import { AddUser } from './AddUser'
@@ -129,14 +129,16 @@ function PlannedRoles() {
 /** Users and roles, for admins: the hub's users, a form to add one, and the planned roles. */
 export function UsersPage() {
   const { session } = useSession()
-  const canWrite = useCanWrite()
-  if (!canWrite) {
-    return <AdminOnly />
+  const limit = useWriteLimit()
+  if (limit === 'viewer') {
+    return <WriteLimit />
   }
   const loginOff = session.state === 'signed-in' && session.auth === 'off'
   return (
     <div className="users">
-      {loginOff ? <p className="page-note">Login is off</p> : <ManageUsers />}
+      {loginOff && <p className="page-note">Login is off</p>}
+      <WriteLimit />
+      {!loginOff && limit === null && <ManageUsers />}
       <PlannedRoles />
     </div>
   )

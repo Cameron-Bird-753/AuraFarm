@@ -119,12 +119,20 @@ function SignedInApp() {
   )
 }
 
+/** Starts afresh when the hub is back: everything on the page was read, or not, before that. */
+function FreshApp() {
+  const { recoveries } = useSession()
+  return (
+    <HubModeProvider key={recoveries}>
+      <SignedInApp />
+    </HubModeProvider>
+  )
+}
+
 export function App() {
   return (
-    <HubModeProvider>
-      <SessionProvider>
-        <SignedInApp />
-      </SessionProvider>
-    </HubModeProvider>
+    <SessionProvider>
+      <FreshApp />
+    </SessionProvider>
   )
 }
