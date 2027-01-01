@@ -38,6 +38,9 @@ export function overallState(states: readonly HealthKey[]): { label: string; key
 /** How often a wall display asks for fresh health. */
 export const REFRESH_MS = 60_000
 
+/** How long one answer may take; the hub itself needs about 10 s at most. */
+const LIMIT_MS = 30_000
+
 interface StatusServices {
   list: ServiceSummary[] | null
   failed: boolean
@@ -55,33 +58,40 @@ function useStatusServices(wanted: boolean): StatusServices {
     if (!wanted) {
       return undefined
     }
-    const controller = new AbortController()
-    let running = false
+    // The request that is running, if any. Each has its own limit, so one that
+    // hangs cannot leave old health on the wall.
+    let running: AbortController | null = null
+    let limit: number | undefined
+
     const load = () => {
-      if (running || document.hidden) {
+      if (running !== null || document.hidden) {
         return
       }
-      running = true
+      const controller = new AbortController()
+      running = controller
+      const settle = (next: StatusServices) => {
+        if (running === controller) {
+          running = null
+          window.clearTimeout(limit)
+          setState(next)
+        }
+      }
+      limit = window.setTimeout(() => {
+        settle({ list: null, failed: true })
+        controller.abort()
+      }, LIMIT_MS)
       getJson<ServiceSummary[]>('/api/services', controller.signal)
-        .then((list) => {
-          if (!controller.signal.aborted) {
-            setState({ list, failed: false })
-          }
-        })
-        .catch(() => {
-          if (!controller.signal.aborted) {
-            setState({ list: null, failed: true })
-          }
-        })
-        .finally(() => {
-          running = false
-        })
+        .then((list) => settle({ list, failed: false }))
+        .catch(() => settle({ list: null, failed: true }))
     }
     load()
     const timer = window.setInterval(load, REFRESH_MS)
     document.addEventListener('visibilitychange', load)
     return () => {
-      controller.abort()
+      const last = running
+      running = null
+      last?.abort()
+      window.clearTimeout(limit)
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', load)
     }

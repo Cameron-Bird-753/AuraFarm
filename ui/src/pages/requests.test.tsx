@@ -45,8 +45,24 @@ describe('The status page on a wall', () => {
   it('does not ask again while the hub is still answering', async () => {
     const calls = show(never)
     await vi.waitFor(() => expect(calls).toHaveBeenCalledTimes(1))
-    await act(() => vi.advanceTimersByTimeAsync(3 * REFRESH_MS))
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(20_000)
+    })
     expect(calls).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives up a request that never ends, says so, and goes on asking', async () => {
+    let hangs = false
+    const calls = show(() => (hangs ? never() : answer(services)))
+    await screen.findByText('Name lookups')
+    hangs = true
+    await act(() => vi.advanceTimersByTimeAsync(REFRESH_MS + 31_000))
+    expect(screen.getByText('Status is unavailable right now')).toBeDefined()
+    expect(calls).toHaveBeenCalledTimes(2)
+    hangs = false
+    await act(() => vi.advanceTimersByTimeAsync(REFRESH_MS))
+    expect(await screen.findByText('Name lookups')).toBeDefined()
   })
 
   it('asks nothing in a hidden tab, and at once when it is shown again', async () => {

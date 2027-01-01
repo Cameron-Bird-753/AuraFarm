@@ -43,6 +43,8 @@ interface SessionValue {
   signIn: (username: string, password: string) => Promise<void>
   /** Sign out; rejects when the hub could not end the session. */
   signOut: () => Promise<void>
+  /** The login form tells whether it holds text, so that it is not taken away. */
+  setFormInUse: (inUse: boolean) => void
 }
 
 const SessionContext = createContext<SessionValue>({
@@ -50,6 +52,7 @@ const SessionContext = createContext<SessionValue>({
   recoveries: 0,
   signIn: () => Promise.reject(new Error('no session provider')),
   signOut: () => Promise.reject(new Error('no session provider')),
+  setFormInUse: () => undefined,
 })
 
 function fromHub(body: AuthSession): SessionState {
@@ -66,6 +69,9 @@ function isUnavailable(error: unknown): boolean {
 /** How long to wait before asking again, when the hub could not say who is signed in. */
 export const RETRY_MS = 5_000
 
+/** How long a tab waits to hear whether its user is still the one signed in. */
+const VERIFY_MS = 10_000
+
 /**
  * Reads `/api/auth/session` once, or until the hub answers, and ends the session
  * when any call answers 401. All tabs share the hub's cookie, so a tab that is used
@@ -76,6 +82,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [recoveries, setRecoveries] = useState(0)
   // The state of this moment, for callbacks that run between two renders.
   const latest = useRef<SessionState>(session)
+  const formInUse = useRef(false)
+  const signingIn = useRef(false)
 
   const change = useCallback((next: SessionState) => {
     latest.current = next
@@ -129,32 +137,51 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    /** Follow a sign-in or sign-out in another tab; no answer changes nothing. */
+    let verifying: AbortController | null = null
+    let limit: number | undefined
+
+    /** Nobody is taken away from a login form that is in use. */
+    function mayFollow(state: SessionState): boolean {
+      return state.state === 'signed-in'
+        ? state.auth === 'on'
+        : state.state === 'signed-out' && !formInUse.current && !signingIn.current
+    }
+
+    /**
+     * Follow a sign-in or sign-out in another tab. A new check replaces one that
+     * still runs; no answer in time changes nothing.
+     */
     function verify() {
       const before = latest.current
-      if (running !== null || before.state !== 'signed-in' || before.auth === 'off') {
+      if (!mayFollow(before)) {
         return
       }
+      verifying?.abort()
+      window.clearTimeout(limit)
       const controller = new AbortController()
-      running = controller
+      verifying = controller
+      limit = window.setTimeout(() => controller.abort(), VERIFY_MS)
       getJson<AuthSession>('/api/auth/session', controller.signal)
         .then((body) => {
-          if (controller.signal.aborted || latest.current !== before) {
+          if (controller.signal.aborted || latest.current !== before || !mayFollow(before)) {
             return
           }
-          const { user } = body
-          if (user?.username === before.user.username && user.role === before.user.role) {
+          const known = before.state === 'signed-in' ? before.user : null
+          if (body.user?.username === known?.username && body.user?.role === known?.role) {
             return
           }
           sessionChanged()
-          setRecoveries((count) => count + 1)
+          if (known !== null) {
+            // The page holds what the user before could see.
+            setRecoveries((count) => count + 1)
+          }
           const next = fromHub(body)
           change(next.state === 'signed-out' ? { ...next, ended: true } : next)
         })
         .catch(() => undefined)
         .finally(() => {
-          if (running === controller) {
-            running = null
+          if (verifying === controller) {
+            window.clearTimeout(limit)
           }
         })
     }
@@ -178,7 +205,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     read()
     return () => {
       running?.abort()
+      verifying?.abort()
       window.clearTimeout(timer)
+      window.clearTimeout(limit)
       window.removeEventListener('focus', onFocus)
       unsubscribe()
       stopAdminRefused()
@@ -186,12 +215,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [change])
 
   const signIn = useCallback(async (username: string, password: string) => {
-    const body = await sendJson<{ user: SessionUser }>('POST', '/api/auth/login', {
-      username,
-      password,
-    })
-    sessionChanged()
-    change({ state: 'signed-in', auth: 'on', user: body.user })
+    signingIn.current = true
+    try {
+      const body = await sendJson<{ user: SessionUser }>('POST', '/api/auth/login', {
+        username,
+        password,
+      })
+      sessionChanged()
+      change({ state: 'signed-in', auth: 'on', user: body.user })
+    } finally {
+      signingIn.current = false
+    }
   }, [change])
 
   const signOut = useCallback(async () => {
@@ -200,9 +234,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     change({ state: 'signed-out', setupNeeded: false, ended: false })
   }, [change])
 
+  const setFormInUse = useCallback((inUse: boolean) => {
+    formInUse.current = inUse
+  }, [])
+
   const value = useMemo(
-    () => ({ session, recoveries, signIn, signOut }),
-    [session, recoveries, signIn, signOut],
+    () => ({ session, recoveries, signIn, signOut, setFormInUse }),
+    [session, recoveries, signIn, signOut, setFormInUse],
   )
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }

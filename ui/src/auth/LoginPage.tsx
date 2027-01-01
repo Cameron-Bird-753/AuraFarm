@@ -1,4 +1,4 @@
-import { Fragment, useState, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 
 import { failure, FormMessage, type Message } from './FormMessage'
 import { useSession } from './useSession'
@@ -69,11 +69,17 @@ function FirstAdmin() {
 
 /** Name and password. On success the provider shows the app at the hash that was asked for. */
 export function LoginPage({ setupNeeded, ended }: { setupNeeded: boolean; ended: boolean }) {
-  const { signIn } = useSession()
+  const { signIn, setFormInUse } = useSession()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<Message | null>(null)
+
+  const inUse = username !== '' || password !== ''
+  useEffect(() => {
+    setFormInUse(inUse)
+    return () => setFormInUse(false)
+  }, [inUse, setFormInUse])
 
   const showEnded = ended && message === null && !busy
 
