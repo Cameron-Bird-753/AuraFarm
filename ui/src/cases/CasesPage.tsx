@@ -1,4 +1,4 @@
-import { useCallback, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 
 import type { ServiceSummary } from '../api/types'
 import { useApi } from '../api/useApi'
@@ -252,6 +252,15 @@ export function CasesPage() {
   const { result, error, retry } = useFeatureData(load)
   const cases = result?.data ?? []
   const openId = panel.kind === 'view' || panel.kind === 'edit' ? panel.item.id : null
+  // The detail is below the whole list on a phone: go where the new content is.
+  const detail = useRef<HTMLElement>(null)
+  const shown = useRef(panel)
+  useEffect(() => {
+    if (shown.current !== panel) {
+      shown.current = panel
+      detail.current?.focus()
+    }
+  }, [panel])
   const filtered = query.text.trim() !== '' || query.status !== ''
 
   /** Show the saved case, unless the user has moved on to another one meanwhile. */
@@ -318,7 +327,7 @@ export function CasesPage() {
             </li>
           ))}
         </ul>
-        <section className="cases-detail" aria-label="Case detail">
+        <section ref={detail} tabIndex={-1} className="cases-detail" aria-label="Case detail">
           {panel.kind === 'none' && (
             <p className="cases-note">Select a case to see its details.</p>
           )}

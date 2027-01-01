@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 import type { Discovery, ServiceSummary, Topology } from '../api/types'
 import { useApi } from '../api/useApi'
@@ -73,6 +73,8 @@ export function DashboardPage() {
   const discovery = useApi<Discovery>('/api/discovery')
   const [grouping, setGrouping] = useState<Grouping>('host')
   const { pins, isPinned, toggle } = usePins()
+  // A pinned card moves to another group, where its button is a new one.
+  const pressedPin = useRef<string | null>(null)
 
   const topologyData = topology.state === 'ready' ? topology.data : null
   const discoveryData = discovery.state === 'ready' ? discovery.data : null
@@ -145,9 +147,18 @@ export function DashboardPage() {
                     <button
                       type="button"
                       className="pin-toggle"
+                      ref={(button) => {
+                        if (button !== null && pressedPin.current === service.id) {
+                          pressedPin.current = null
+                          button.focus()
+                        }
+                      }}
                       aria-pressed={isPinned(service.id)}
                       aria-label={`${isPinned(service.id) ? 'Unpin' : 'Pin'} ${service.name}`}
-                      onClick={() => toggle(service.id)}
+                      onClick={() => {
+                        pressedPin.current = service.id
+                        toggle(service.id)
+                      }}
                     >
                       {isPinned(service.id) ? '★' : '☆'}
                     </button>

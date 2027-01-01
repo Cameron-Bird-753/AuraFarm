@@ -29,7 +29,7 @@
 }
 
 .topology-edge-runs_on {
-  stroke: var(--border);
+  stroke: #6e7681;
 }
 
 .topology-node rect {

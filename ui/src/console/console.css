@@ -1,6 +1,6 @@
 .console {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
 
@@ -89,7 +89,7 @@
 
 .console-details {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: max-content minmax(0, 1fr);
   gap: var(--space-1) var(--space-3);
   margin: var(--space-2) 0 0;
   font-size: 0.85rem;

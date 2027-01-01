@@ -16,6 +16,16 @@ type LoadState =
   | { state: 'error'; message: string }
   | { state: 'ready'; topology: Topology }
 
+/** About as many characters as a box is wide; the full name is in the title and on the service. */
+const LABEL_CHARS = 20
+
+function shortLabel(label: string): string {
+  const characters = [...label]
+  return characters.length <= LABEL_CHARS
+    ? label
+    : `${characters.slice(0, LABEL_CHARS - 1).join('')}…`
+}
+
 /** The service id behind a `service:<id>` node id. */
 function serviceId(nodeId: string): string {
   return nodeId.startsWith('service:') ? nodeId.slice('service:'.length) : nodeId
@@ -104,6 +114,7 @@ export function TopologyPage() {
         <svg
           className="topology-svg"
           viewBox={`0 0 ${layout.width} ${layout.height}`}
+          style={{ minWidth: layout.width }}
           role="group"
           aria-label="Topology map"
         >
@@ -143,12 +154,15 @@ export function TopologyPage() {
               >
                 <title>{`${node.label}, ${node.kind}, ${node.status}`}</title>
                 <rect width={NODE_WIDTH} height={NODE_HEIGHT} rx={6} />
-                <text className="topology-node-label" x={12} y={18}>
-                  {node.label}
-                </text>
-                <text className="topology-node-status" x={12} y={34}>
-                  {node.status}
-                </text>
+                {/* An inner svg cuts off what is still too wide. */}
+                <svg width={NODE_WIDTH - 4} height={NODE_HEIGHT}>
+                  <text className="topology-node-label" x={12} y={18}>
+                    {shortLabel(node.label)}
+                  </text>
+                  <text className="topology-node-status" x={12} y={34}>
+                    {node.status}
+                  </text>
+                </svg>
               </g>
             ))}
           </g>

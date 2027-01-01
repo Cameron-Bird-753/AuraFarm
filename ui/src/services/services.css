@@ -1,6 +1,8 @@
 /* Health badge: colour carries the status, the text always spells it out. */
 .health-badge {
   display: inline-block;
+  flex: none;
+  white-space: nowrap;
   padding: 0.1rem 0.55rem;
   border: 1px solid currentColor;
   border-radius: 999px;
@@ -87,10 +89,25 @@
   gap: 1rem;
 }
 
+/* Below the list the panel opens tall, so that it scrolls into view before its data is there. */
+@media (max-width: 63.99rem) {
+  .service-detail {
+    min-height: 70vh;
+  }
+}
+
 /* The detail panel sits next to the list when there is room, below it otherwise. */
 @media (min-width: 64rem) {
   .services-layout {
     grid-template-columns: minmax(0, 1fr) 22rem;
+  }
+
+  /* Stays in view next to a long list. */
+  .service-detail {
+    position: sticky;
+    top: 1rem;
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
   }
 }
 
@@ -174,6 +191,7 @@
 }
 
 .service-card-field dt {
+  flex: none;
   color: var(--text-muted);
 }
 
@@ -288,6 +306,7 @@
 }
 
 .service-detail-field dt {
+  flex: none;
   color: var(--text-muted);
 }
 

@@ -102,7 +102,8 @@ export function DiscoveryPage() {
           <time dateTime={discovery.checked_at}>{formatTime(discovery.checked_at)}</time>
           <span className="discovery-matched">Matched: {discovery.matched}</span>
         </p>
-        <button type="button" onClick={reload}>
+        {/* Pressing it replaces the page with a loading text: take the focus back after that. */}
+        <button type="button" autoFocus={reloadKey > 0} onClick={reload}>
           Run again
         </button>
       </div>

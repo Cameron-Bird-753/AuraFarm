@@ -86,6 +86,7 @@ body {
 
 .pill {
   display: inline-block;
+  white-space: nowrap;
   padding: 0.1rem 0.6rem;
   border: 1px solid currentColor;
   border-radius: var(--radius-pill);
@@ -170,6 +171,8 @@ body {
   grid-area: main;
   min-width: 0;
   padding: var(--space-5);
+  /* Names come from services and can be one long word. */
+  overflow-wrap: anywhere;
 }
 
 /* It gets the focus once, after a sign-in: nothing to show around a whole page. */
@@ -234,6 +237,13 @@ body {
 
 .settings-hub dd {
   margin: 0;
+}
+
+/* These scroll sideways instead of breaking words. */
+.table-scroll,
+.logs-scroll,
+.users-scroll {
+  overflow-wrap: normal;
 }
 
 .table-scroll {
