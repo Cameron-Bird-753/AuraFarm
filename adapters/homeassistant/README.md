@@ -42,6 +42,22 @@ Config keys: `http` (required: `base_url`, optional `ca_bundle`, `allow_http`,
 `^[a-z0-9_]+$`; default: `binary_sensor`, `climate`, `cover`, `fan`, `light`,
 `lock`, `sensor`, `switch`, `update`). Any other key is refused.
 
+## If it does not work
+
+- **`HTTP 400`:** Home Assistant refuses requests from a reverse proxy it does not
+  know. Before 2026.8: in `configuration.yaml`, section `http:`, set
+  `use_x_forwarded_for: true` and the proxy's address under `trusted_proxies`, then
+  restart it. From 2026.8: Settings -> System -> Network -> HTTP server, "Trust
+  X-Forwarded-For" and "Trusted proxies".
+- **`HTTP 302` or `invalid JSON`:** the reverse proxy most likely answers with its
+  own login page. Let this name through without the proxy's login.
+- **`unreachable: ConnectError` with a `ca_bundle`, on Python 3.13 only:** Python 3.13
+  checks private CAs more strictly than 3.12 and refuses a CA certificate without
+  the `keyUsage` extension, which an older private CA may lack. Create a new CA and
+  certificate, or use a public certificate. Verification cannot be turned off.
+- **`timeout`:** the hub stops every call after 5 seconds. A higher `timeout` in
+  `instances.yaml` has no effect; the hub logs a warning about it at start.
+
 ## Recording fixtures from your lab
 
 Recorded responses become test fixtures: the tests then also run `health()` and

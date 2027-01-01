@@ -60,6 +60,20 @@ whole token `USER@REALM!TOKENID=SECRET` (for example
 fails at start. The only config key is `http` (`base_url`, optional `ca_bundle`,
 `allow_http`, `timeout`).
 
+## If it does not work
+
+- **Up, but Discovery lists only nodes, without numbers:** the token itself has no
+  rights. With Privilege Separation the role `PVEAuditor` on `/` is needed for the
+  token **and** for the user.
+- **`HTTP 302` or `invalid JSON`:** the reverse proxy most likely answers with its
+  own login page. Let this name through without the proxy's login.
+- **`unreachable: ConnectError` with a `ca_bundle`, on Python 3.13 only:** Python 3.13
+  checks private CAs more strictly than 3.12 and refuses a CA certificate without
+  the `keyUsage` extension, which an older private CA may lack. Create a new CA and
+  certificate, or use a public certificate. Verification cannot be turned off.
+- **`timeout`:** the hub stops every call after 5 seconds. A higher `timeout` in
+  `instances.yaml` has no effect; the hub logs a warning about it at start.
+
 ## Recording fixtures (owner, PowerShell, repo root)
 
 Recorded responses become test fixtures. The token goes only through an
