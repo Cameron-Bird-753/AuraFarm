@@ -34,7 +34,7 @@ def _run(client: TestClient, kind: str, service: str, **extra: object) -> dict:
 
 @pytest.fixture
 def demo() -> TestClient:
-    return _client(load_settings(env={}))
+    return _client(load_settings(env={"AURAFARM_AUTH": "off"}))
 
 
 def test_demo_results_are_fixed_and_nothing_is_probed(demo: TestClient, monkeypatch) -> None:
@@ -125,9 +125,9 @@ def _live(tmp_path: Path, port: int, path: str = "/") -> TestClient:
     return _client(Settings(mode="live", inventory_dir=tmp_path))
 
 
-def test_live_port_dns_and_http(tmp_path: Path, server: int, caplog) -> None:
+def test_live_port_dns_and_http(tmp_path: Path, server: int, caplog, sign_in) -> None:
     caplog.set_level("DEBUG")
-    client = _live(tmp_path, server)
+    client = sign_in(_live(tmp_path, server))
 
     assert _run(client, "port", "web")["outcome"] == "pass"
     assert _run(client, "dns", "web")["outcome"] in {"pass", "warn"}
@@ -145,23 +145,23 @@ def test_live_port_dns_and_http(tmp_path: Path, server: int, caplog) -> None:
     [("/moved", "warn", "HTTP 302"), ("/broken", "fail", "HTTP 502")],
 )
 def test_live_http_status_without_following_redirects(
-    tmp_path: Path, server: int, path: str, outcome: str, detail: str
+    tmp_path: Path, server: int, path: str, outcome: str, detail: str, sign_in
 ) -> None:
-    result = _run(_live(tmp_path, server, path), "http", "web")
+    result = _run(sign_in(_live(tmp_path, server, path)), "http", "web")
 
     assert (result["outcome"], result["detail"]) == (outcome, detail)
     assert _Handler.hits == [path]
 
 
-def test_live_closed_port_and_plain_server_tls(tmp_path: Path, server: int) -> None:
-    client = _live(tmp_path, server)
+def test_live_closed_port_and_plain_server_tls(tmp_path: Path, server: int, sign_in) -> None:
+    client = sign_in(_live(tmp_path, server))
 
     assert _run(client, "tls", "web", port=server)["detail"] == "TLS handshake failed"
 
     free = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
     port = free.server_address[1]
     free.server_close()
-    closed = _run(_live(tmp_path, port), "port", "web")
+    closed = _run(sign_in(_live(tmp_path, port)), "port", "web")
     assert closed["outcome"] == "fail"
 
 
@@ -220,7 +220,7 @@ def test_decodes_and_judges_a_certificate() -> None:
     assert checks.evaluate_certificate({}, True, 0)[0] == "fail"
 
 
-async def test_at_most_four_checks_run_at_once(monkeypatch) -> None:
+async def test_at_most_four_checks_run_at_once(monkeypatch, sign_in) -> None:
     running = [0, 0]
 
     async def slow(target: checks.Target, now: float) -> tuple[str, str]:
@@ -234,6 +234,7 @@ async def test_at_most_four_checks_run_at_once(monkeypatch) -> None:
     app = create_app(Settings(mode="live", inventory_dir=load_settings(env={}).inventory_dir))
     transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 50000))
     async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
+        sign_in(client, app=app)
         body = {"kind": "port", "service": "media"}
         await asyncio.gather(*(client.post("/api/checks", json=body) for _ in range(10)))
 

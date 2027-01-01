@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 
 @pytest.fixture
 def client(tmp_path: Path) -> Iterator[TestClient]:
-    env = {"AURAFARM_DATA": str(tmp_path), "AURAFARM_POLL_SECONDS": "0"}
+    env = {"AURAFARM_DATA": str(tmp_path), "AURAFARM_POLL_SECONDS": "0", "AURAFARM_AUTH": "off"}
     with TestClient(
         create_app(load_settings(env=env)), base_url="http://127.0.0.1", client=("127.0.0.1", 50000)
     ) as client:

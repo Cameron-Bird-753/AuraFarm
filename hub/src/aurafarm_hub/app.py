@@ -21,9 +21,9 @@ from aurafarm_hub.api import (
     services,
     topology,
 )
-from aurafarm_hub.api.guard import write_guard
+from aurafarm_hub.api.guard import guard
 from aurafarm_hub.checks import MAX_CHECKS
-from aurafarm_hub.config import Settings, load_settings
+from aurafarm_hub.config import LOOPBACK_NAMES, Settings, load_settings
 from aurafarm_hub.inventory import load_inventory
 from aurafarm_hub.poller import Poller
 from aurafarm_hub.registry import Registry
@@ -75,13 +75,19 @@ async def _invalid_request(request: Request, exc: Exception) -> JSONResponse:
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the hub application, using ``settings`` or the environment."""
+    settings = settings if settings is not None else load_settings()
+    # The docs routes are not covered by the guard, so they exist on this machine only.
+    docs = settings.host in LOOPBACK_NAMES and settings.public_origin is None
     app = FastAPI(
         title="AuraFarm hub",
         version=__version__,
         lifespan=_lifespan,
-        dependencies=[Depends(write_guard)],
+        dependencies=[Depends(guard)],
+        docs_url="/docs" if docs else None,
+        redoc_url="/redoc" if docs else None,
+        openapi_url="/openapi.json" if docs else None,
     )
-    app.state.settings = settings if settings is not None else load_settings()
+    app.state.settings = settings
     app.add_exception_handler(RequestValidationError, _invalid_request)
     app.state.store = None
     app.state.poller = None

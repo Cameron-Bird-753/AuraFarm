@@ -12,9 +12,11 @@ PYTHONPATH=hub/src:sdk/src python -m aurafarm_hub
 The hub binds `127.0.0.1:8470` in demo mode. It refuses any other host unless
 `AURAFARM_ALLOW_REMOTE=1` is set.
 
-The hub has no login yet. Cases and diagnostic checks can only be written from
-this machine, to a hub bound to a loopback address
-(`docs/decisions/local-writes.md`). Demo mode probes nothing. Live mode runs
+Every page needs a login, and only an admin can write
+(`docs/decisions/local-login.md`). Until the login page lands, run demo mode with
+`AURAFARM_AUTH=off`; the hub accepts that only in demo mode on a loopback address.
+
+Demo mode probes nothing. Live mode runs
 DNS, port, HTTP and TLS checks against targets from the inventory only.
 
 To try live mode without a lab, see `mocklab/README.md`.

@@ -1,4 +1,7 @@
-"""Tests for the write guard (``docs/decisions/local-writes.md``)."""
+"""Tests for the request checks on writes, with login off (``docs/decisions/local-writes.md``).
+
+Login can only be off on a loopback address, so the tests of other addresses keep it on.
+"""
 
 from __future__ import annotations
 
@@ -11,8 +14,10 @@ from fastapi.testclient import TestClient
 LOCAL = "http://127.0.0.1:8470"
 
 
-def _client(host: str = "127.0.0.1", base_url: str = LOCAL, peer: str = "127.0.0.1") -> TestClient:
-    app = create_app(Settings(host=host))
+def _client(
+    host: str = "127.0.0.1", base_url: str = LOCAL, peer: str = "127.0.0.1", auth: str = "off"
+) -> TestClient:
+    app = create_app(Settings(host=host, auth=auth))
     router = APIRouter()
 
     @router.api_route("/api/probe", methods=["GET", "POST", "PATCH", "PUT", "DELETE"])
@@ -43,7 +48,7 @@ def test_other_loopback_host_names_pass(host: str) -> None:
 
 
 def test_refused_when_bound_to_a_non_loopback_address() -> None:
-    client = _client(host="0.0.0.0")
+    client = _client(host="0.0.0.0", auth="on")
 
     assert client.post("/api/probe", headers=JSON, content="{}").status_code == 403
 
@@ -82,10 +87,21 @@ def test_every_write_method_is_guarded(method: str) -> None:
     assert client.request(method, "/api/probe", headers=JSON, content="{}").status_code == 200
 
 
-def test_reads_are_not_guarded() -> None:
-    client = _client(host="0.0.0.0", base_url="http://hub.lan")
+def test_reads_are_open_with_login_off() -> None:
+    client = _client(base_url="http://hub.lan")
 
     assert client.get("/api/probe", headers={"Origin": "http://evil.example"}).status_code == 200
+
+
+def test_reads_need_a_session_with_login_on(sign_in) -> None:
+    client = _client(host="0.0.0.0", base_url="http://hub.lan", auth="on")
+    sign_in(client)
+    client.cookies.clear()
+
+    response = client.get("/api/probe")
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "sign in"}
 
 
 @pytest.mark.parametrize("peer", ["::1", "127.0.0.5", "::ffff:127.0.0.1"])
