@@ -77,11 +77,13 @@ export function DashboardPage() {
   const topologyData = topology.state === 'ready' ? topology.data : null
   const discoveryData = discovery.state === 'ready' ? discovery.data : null
 
+  // Without the topology every service would be listed under "No VLAN".
+  const needsTopology = grouping === 'vlan' && topologyData === null
   let groups: ServiceGroup[] = []
   if (services.state === 'ready') {
     const pinned = services.data.filter((service) => pins.includes(service.id))
     const rest = services.data.filter((service) => !pins.includes(service.id))
-    groups = groupServices(rest, grouping, topologyData)
+    groups = needsTopology ? [] : groupServices(rest, grouping, topologyData)
     if (pinned.length > 0) {
       const sorted = [...pinned].sort((left, right) => left.name.localeCompare(right.name))
       groups = [{ name: PINNED, services: sorted }, ...groups]
@@ -93,6 +95,12 @@ export function DashboardPage() {
       {services.state === 'ready' && <Summary services={services.data} discovery={discoveryData} />}
       {discovery.state === 'error' && (
         <LoadError what="discovery" message={discovery.message} onRetry={discovery.retry} />
+      )}
+      {discoveryData !== null && discoveryData.errors.length > 0 && (
+        <p className="dash-empty dash-failed">
+          Discovery is incomplete: {discoveryData.errors.map((item) => item.instance).join(', ')} did
+          not answer.
+        </p>
       )}
       <div className="dash-toolbar">
         <div role="group" aria-label="Group by" className="dash-switch">
@@ -119,6 +127,10 @@ export function DashboardPage() {
       )}
       {services.state === 'ready' && services.data.length === 0 && (
         <p className="dash-empty">No services in the inventory</p>
+      )}
+      {needsTopology && topology.state === 'loading' && <p className="dash-empty">Loading VLANs…</p>}
+      {needsTopology && topology.state === 'error' && (
+        <LoadError what="VLANs" message={topology.message} onRetry={topology.retry} />
       )}
       {groups.map((group) => (
         <section className="dash-group" key={group.name}>

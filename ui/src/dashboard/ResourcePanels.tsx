@@ -58,7 +58,7 @@ export function ResourcePanels() {
               </p>
               <p className="dash-row-meta">CPU {host.cpuPct}%</p>
               <Bar value={host.cpuPct} max={100} label={`${host.name} CPU`} />
-              {host.ramUsedBytes !== null && host.ramTotalBytes !== null && (
+              {host.ramUsedBytes !== null && host.ramTotalBytes !== null && host.ramTotalBytes > 0 && (
                 <>
                   <p className="dash-row-meta">
                     RAM {formatBytes(host.ramUsedBytes)} of {formatBytes(host.ramTotalBytes)}
@@ -82,14 +82,21 @@ export function ResourcePanels() {
           {resources?.pools.map((pool) => (
             <li key={pool.id}>
               <p className="dash-row-title">{pool.name}</p>
-              <p className="dash-row-meta">
-                {formatBytes(pool.usedBytes)} of {formatBytes(pool.totalBytes)} on {pool.host}
-              </p>
-              <Bar
-                value={pool.usedBytes}
-                max={pool.totalBytes}
-                label={`${pool.name} on ${pool.host} capacity used`}
-              />
+              {/* Storage that is switched off or offline reports a total of 0. */}
+              {pool.totalBytes > 0 ? (
+                <>
+                  <p className="dash-row-meta">
+                    {formatBytes(pool.usedBytes)} of {formatBytes(pool.totalBytes)} on {pool.host}
+                  </p>
+                  <Bar
+                    value={pool.usedBytes}
+                    max={pool.totalBytes}
+                    label={`${pool.name} on ${pool.host} capacity used`}
+                  />
+                </>
+              ) : (
+                <p className="dash-row-meta">Size not reported, on {pool.host}</p>
+              )}
             </li>
           ))}
         </ul>

@@ -29,7 +29,7 @@ Shared names for orders af-1006 to af-1008. Each order reads only the sections i
 
 ## 3. Service detail (af-1008)
 - Clicking a card's name (a `<button>`) opens a detail panel next to the list (on narrow screens below it) and loads `GET /api/services/{id}`; `encodeURIComponent` on the id. Escape key or a "Close" button closes it and returns focus to the card's button.
-- The panel shows the service fields, its health (as on the card) and "Depends on": the dependencies in API order, each with its `health_status` badge; the first dependency that is not `up` is marked "first problem in the chain" (text, not only colour). No dependencies: "No dependencies recorded".
+- The panel shows the service fields, its health (as on the card) and "Depends on": the dependencies in API order, each with its `health_status` badge; the first dependency that is `degraded` or `down` is marked (one without a health source is `unknown`, not a problem) "first problem in the chain" (text, not only colour). No dependencies: "No dependencies recorded".
 - Loading, error (with Retry) and 404 ("This service is no longer in the inventory") states.
 - Selected service id is kept in the URL hash (`#/service/<id>`), so a reload reopens it; an unknown id in the hash shows the 404 state.
 - `ui/src/test/fixtures/service-detail.json`: a detail response with a chain of 3 dependencies, one `degraded`.

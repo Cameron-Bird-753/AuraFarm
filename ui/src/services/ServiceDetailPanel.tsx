@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react'
 
 import { ApiError, getJson } from '../api/client'
 import type { ServiceDependency, ServiceDetail } from '../api/types'
-import { HealthBadge, healthKey } from './HealthBadge'
+import { HealthBadge } from './HealthBadge'
 import { ServiceHistory } from './ServiceHistory'
 import { isOpenable } from './ServiceCard'
 import { reasonText } from './reasons'
 import './services.css'
 
-/** Text on the first dependency whose health is not `up` (spec section 3). */
+/** Text on the first dependency that is degraded or down (spec section 3). */
 export const FIRST_PROBLEM_TEXT = 'first problem in the chain'
 
 /** Shown when the hub answers 404 for the selected service. */
@@ -26,9 +26,11 @@ interface ServiceDetailPanelProps {
   onClose: () => void
 }
 
-/** Index of the first dependency that is not `up`, or -1 when all are up. */
+/** Index of the first dependency that is degraded or down, or -1. Unknown health is no problem found. */
 export function firstProblemIndex(dependencies: ServiceDependency[]): number {
-  return dependencies.findIndex((dependency) => healthKey(dependency.health_status) !== 'up')
+  return dependencies.findIndex(
+    ({ health_status: status }) => status === 'degraded' || status === 'down',
+  )
 }
 
 /**

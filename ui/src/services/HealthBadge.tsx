@@ -3,9 +3,11 @@ import type { HealthStatus } from '../api/types'
 /** A health value as the UI shows it: the API status, or `unknown` for null. */
 export type HealthKey = HealthStatus | 'unknown'
 
-/** Map a service health status (which may be null) to the badge's key. */
+const KNOWN: readonly string[] = ['up', 'degraded', 'down']
+
+/** Map a service health status (null, or one this UI does not know) to the badge's key. */
 export function healthKey(status: HealthStatus | null): HealthKey {
-  return status ?? 'unknown'
+  return status !== null && KNOWN.includes(status) ? status : 'unknown'
 }
 
 interface HealthBadgeProps {
