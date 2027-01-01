@@ -11,8 +11,19 @@ from typing import Any
 import aurafarm_hub.registry as registry_module
 import pytest
 from aurafarm_hub.config import Settings, load_settings
-from aurafarm_hub.registry import DiscoveryError, Registry, instance_key, load_instances
-from aurafarm_hub.secrets import ScopedSecrets, SecretAccessError
+from aurafarm_hub.registry import (
+    DiscoveryError,
+    MetricsError,
+    Registry,
+    instance_key,
+    load_instances,
+)
+from aurafarm_hub.secrets import (
+    ScopedSecrets,
+    SecretAccessError,
+    SecretMissingError,
+    SecretUnreadableError,
+)
 from aurafarm_hub.store import Store
 from aurafarm_sdk.http import AdapterHttpError
 from aurafarm_sdk.loader import load_manifest
@@ -429,22 +440,31 @@ async def test_instance_without_the_discover_capability_is_not_asked(
     [
         (AdapterHttpError(ErrorCode.AUTH_FAILED, "HTTP 401"), ErrorCode.AUTH_FAILED, "HTTP 401"),
         (AdapterHttpError(ErrorCode.DEGRADED, "HTTP 502"), ErrorCode.DEGRADED, "HTTP 502"),
-        (LookupError("hunter2"), ErrorCode.AUTH_FAILED, "LookupError"),
+        (SecretMissingError("hunter2"), ErrorCode.AUTH_FAILED, "SecretMissingError"),
+        (SecretUnreadableError("hunter2"), ErrorCode.AUTH_FAILED, "SecretUnreadableError"),
+        (PermissionError("hunter2"), ErrorCode.AUTH_FAILED, "PermissionError"),
+        (KeyError("hunter2"), ErrorCode.UNREACHABLE, "KeyError"),
     ],
 )
-async def test_failing_discover_keeps_the_error_code(
+async def test_failing_discover_and_metrics_keep_the_error_code(
     monkeypatch: pytest.MonkeyPatch, error: Exception, reason: ErrorCode, detail: str
 ) -> None:
-    async def discover(self: object) -> list[object]:
+    async def fail(self: object) -> list[object]:
         raise error
 
     _use_stub(monkeypatch, _RaisingDiscoveryAdapter)
-    monkeypatch.setattr(_RaisingDiscoveryAdapter, "discover", discover)
+    monkeypatch.setattr(_RaisingDiscoveryAdapter, "discover", fail)
+    monkeypatch.setattr(_RaisingDiscoveryAdapter, "metrics", fail, raising=False)
+    registry = Registry(_settings())
+    key = instance_key("demo", "pve1")
 
     with pytest.raises(DiscoveryError) as info:
-        await Registry(_settings()).discover(instance_key("demo", "pve1"))
+        await registry.discover(key)
+    with pytest.raises(MetricsError) as metrics_info:
+        await registry.metrics(key)
 
     assert (info.value.reason, info.value.detail) == (reason, detail)
+    assert metrics_info.value.reason is reason
 
 
 # --- overlapping checks ---------------------------------------------------

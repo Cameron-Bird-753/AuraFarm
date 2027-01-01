@@ -40,7 +40,9 @@ from aurafarm_hub.secrets import (
     EnvProvider,
     FileProvider,
     ScopedSecrets,
+    SecretMissingError,
     SecretProvider,
+    SecretUnreadableError,
     redact,
 )
 from aurafarm_hub.store import Store
@@ -51,6 +53,9 @@ INSTANCES_FILE = "instances.yaml"
 _SLUG_RE = re.compile(SLUG_PATTERN)
 
 _logger = logging.getLogger(__name__)
+
+#: A secret that cannot be read. Not ``LookupError``: that is also an adapter's own bug.
+_SECRET_ERRORS = (SecretMissingError, SecretUnreadableError, PermissionError)
 
 #: Seconds a ``metrics()`` result, or failure, is reused.
 METRICS_MAX_AGE = 15.0
@@ -290,7 +295,7 @@ class Registry:
             raise DiscoveryError(ErrorCode.TIMEOUT) from exc
         except AdapterHttpError as exc:
             raise DiscoveryError(exc.code, exc.detail) from exc
-        except (LookupError, PermissionError) as exc:
+        except _SECRET_ERRORS as exc:
             raise DiscoveryError(ErrorCode.AUTH_FAILED, type(exc).__name__) from exc
         except Exception as exc:
             raise DiscoveryError(ErrorCode.UNREACHABLE, type(exc).__name__) from exc
@@ -315,7 +320,7 @@ class Registry:
                     result = ErrorCode.TIMEOUT
                 except AdapterHttpError as exc:
                     result = exc.code
-                except (LookupError, PermissionError):
+                except _SECRET_ERRORS:
                     result = ErrorCode.AUTH_FAILED
                 except Exception:
                     result = ErrorCode.UNREACHABLE
