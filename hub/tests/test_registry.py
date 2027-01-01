@@ -470,3 +470,40 @@ async def test_overlapping_health_calls_share_one_check(
     assert results[0] is results[1] is results[2]
     await registry.health(key, refresh=refresh)
     assert registry.instances[key].calls == 2
+
+
+# --- closing --------------------------------------------------------------
+
+
+async def test_aclose_closes_every_adapter_despite_bad_ones(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    closed: list[str] = []
+
+    class Closing(_CountingAdapter):
+        async def aclose(self) -> None:
+            if self.instance == "pve1":
+                raise RuntimeError("secret: hunter2")
+            if self.instance == "pve2":
+                await asyncio.sleep(60)
+            closed.append(self.instance)
+
+    _use_stub(monkeypatch, Closing)
+    monkeypatch.setattr(registry_module, "CLOSE_SECONDS", 0.05)
+    registry = Registry(_settings())
+    registry._adapters["demo:plain"] = _CountingAdapter("plain", {}, None)
+
+    await asyncio.wait_for(registry.aclose(), timeout=5)
+
+    assert closed == ["opnsense", "truenas", "homeassistant"]
+    assert "demo:pve1 failed to close: RuntimeError" in caplog.text
+    assert "demo:pve2 did not close in time" in caplog.text
+    assert "hunter2" not in caplog.text
+
+
+async def test_aclose_without_closable_adapters_does_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _use_stub(monkeypatch, _CountingAdapter)
+
+    await Registry(_settings()).aclose()

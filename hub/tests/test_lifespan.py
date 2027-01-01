@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from aurafarm_hub.app import create_app
 from aurafarm_hub.config import Settings
+from aurafarm_hub.poller import Poller
 from aurafarm_hub.store import Store, StoreError
 from fastapi.testclient import TestClient
 
@@ -68,3 +69,34 @@ def test_poll_seconds_zero_starts_no_poller(tmp_path: Path) -> None:
         assert client.get("/api/health").status_code == 200
 
     assert app.state.registry._store is None
+
+
+@pytest.mark.parametrize("broken", [None, "store", "poller"])
+def test_adapters_are_closed_on_shutdown_and_after_a_failed_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, broken: str | None
+) -> None:
+    def fail(*args: object) -> None:
+        raise RuntimeError("start failed")
+
+    calls: list[str] = []
+    app = create_app(_settings(tmp_path))
+
+    async def aclose() -> None:
+        calls.append("aclose")
+
+    monkeypatch.setattr(app.state.registry, "aclose", aclose, raising=False)
+    if broken == "store":
+        monkeypatch.setattr(Store, "open", fail)
+    if broken == "poller":
+        monkeypatch.setattr(Poller, "start", fail)
+
+    if broken is None:
+        with TestClient(app):
+            assert calls == []
+    else:
+        with pytest.raises(RuntimeError, match="start failed"), TestClient(app):
+            pass
+
+    assert calls == ["aclose"]
+    assert app.state.store is None
+    assert app.state.poller is None

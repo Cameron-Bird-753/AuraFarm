@@ -42,25 +42,31 @@ _logger = logging.getLogger("aurafarm_hub.app")
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Open the store, poll health in the background and close both on shutdown."""
+    """Open the store and poll health; close both and the adapters, also after a failed start."""
     settings: Settings = app.state.settings
     registry: Registry = app.state.registry
-    store = Store.open(settings.db_path)
-    app.state.store = store
-    registry.attach_store(store)
-    poller = Poller(registry, float(settings.poll_seconds)) if settings.poll_seconds > 0 else None
-    app.state.poller = poller
-    if poller is not None:
-        poller.start()
+    store: Store | None = None
+    poller: Poller | None = None
     try:
+        store = Store.open(settings.db_path)
+        app.state.store = store
+        registry.attach_store(store)
+        if settings.poll_seconds > 0:
+            poller = Poller(registry, float(settings.poll_seconds))
+            app.state.poller = poller
+            poller.start()
         yield
     finally:
-        if poller is not None:
-            await poller.stop()
-        registry.detach_store()
-        store.close()
-        app.state.store = None
-        app.state.poller = None
+        try:
+            if poller is not None:
+                await poller.stop()
+            registry.detach_store()
+            await registry.aclose()
+        finally:
+            if store is not None:
+                store.close()
+            app.state.store = None
+            app.state.poller = None
 
 
 def _printable(value: object) -> object:

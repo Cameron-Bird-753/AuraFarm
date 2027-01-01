@@ -14,6 +14,7 @@ call is bounded by a hub-side timeout. See
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 import re
 from collections import deque
@@ -49,8 +50,12 @@ INSTANCES_FILE = "instances.yaml"
 
 _SLUG_RE = re.compile(SLUG_PATTERN)
 
+_logger = logging.getLogger(__name__)
+
 #: Seconds a ``metrics()`` result, or failure, is reused.
 METRICS_MAX_AGE = 15.0
+#: Seconds all adapters together get to close their clients at shutdown.
+CLOSE_SECONDS = 2.0
 #: CPU samples kept per host, in memory only.
 CPU_HISTORY = 24
 
@@ -192,6 +197,28 @@ class Registry:
     def detach_store(self) -> None:
         """Stop recording health checks (the lifespan calls this before ``close``)."""
         self._store = None
+
+    async def aclose(self) -> None:
+        """Close every adapter that has ``aclose()``, all within :data:`CLOSE_SECONDS`.
+
+        An adapter that raises or hangs is logged by key and never keeps the
+        others open.
+        """
+        tasks = {
+            asyncio.create_task(close()): key
+            for key, adapter in self._adapters.items()
+            if (close := getattr(adapter, "aclose", None)) is not None
+        }
+        if not tasks:
+            return
+        done, hanging = await asyncio.wait(tasks, timeout=CLOSE_SECONDS)
+        for task in hanging:
+            task.cancel()
+            _logger.warning("%s did not close in time", tasks[task])
+        for task in done:
+            error = None if task.cancelled() else task.exception()
+            if error is not None:
+                _logger.warning("%s failed to close: %s", tasks[task], type(error).__name__)
 
     def _load(self, settings: Settings) -> None:
         """Load every adapter folder once, then create one object per instance."""
