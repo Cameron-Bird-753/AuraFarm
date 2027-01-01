@@ -194,9 +194,9 @@ describe('Login page', () => {
     await signIn(user)
     await screen.findByRole('heading', { name: 'Dashboard' })
 
-    hub.refuse = answer({ detail: 'admin only' }, 403)
+    hub.refuse = answer({ detail: 'not from here' }, 403)
     await user.click(screen.getByRole('link', { name: 'Cases' }))
-    expect(await screen.findByText('Could not load cases: only an admin can do this')).toBeDefined()
+    expect(await screen.findByText('Could not load cases: not from here')).toBeDefined()
 
     hub.refuse = answer({ detail: 'sign in' }, 401)
     await user.click(screen.getByRole('link', { name: 'Topology' }))

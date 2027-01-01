@@ -85,7 +85,7 @@ describe('A hub that does not answer at first', () => {
     expect(screen.queryByText('You were signed out')).toBeNull()
   })
 
-  it('asks every RETRY_MS and on focus, one request at a time, until it knows', async () => {
+  it('asks every RETRY_MS and on focus, one request at a time, and then only on focus', async () => {
     const hub = stubHub()
     render(<App />)
     await wait(0)
@@ -105,7 +105,7 @@ describe('A hub that does not answer at first', () => {
     await wait(RETRY_MS)
     fireEvent.focus(window)
     await wait(3 * RETRY_MS)
-    expect(asked(hub)).toBe(5)
+    expect(asked(hub)).toBe(6)
   })
 
   it('stops asking when it is unmounted', async () => {

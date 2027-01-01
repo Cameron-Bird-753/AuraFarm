@@ -9,7 +9,15 @@ import {
   type ReactNode,
 } from 'react'
 
-import { ApiError, getJson, onSessionEnded, send, sendJson, sessionChanged } from '../api/client'
+import {
+  ApiError,
+  getJson,
+  onAdminRefused,
+  onSessionEnded,
+  send,
+  sendJson,
+  sessionChanged,
+} from '../api/client'
 import type { AuthSession, SessionUser } from '../api/types'
 
 /** What the UI knows about the sign-in. Kept in memory only: the cookie is the hub's. */
@@ -29,7 +37,7 @@ export type SessionState =
 
 interface SessionValue {
   session: SessionState
-  /** How often the hub came back: what was read before that is out of date. */
+  /** How often the hub came back or the user changed: what was read before that is out of date. */
   recoveries: number
   /** Sign in; rejects with the hub's error and leaves the state alone. */
   signIn: (username: string, password: string) => Promise<void>
@@ -60,7 +68,8 @@ export const RETRY_MS = 5_000
 
 /**
  * Reads `/api/auth/session` once, or until the hub answers, and ends the session
- * when any call answers 401.
+ * when any call answers 401. All tabs share the hub's cookie, so a tab that is used
+ * again asks whether its user is still the one signed in.
  */
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<SessionState>({ state: 'checking' })
@@ -120,6 +129,42 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
     }
 
+    /** Follow a sign-in or sign-out in another tab; no answer changes nothing. */
+    function verify() {
+      const before = latest.current
+      if (running !== null || before.state !== 'signed-in' || before.auth === 'off') {
+        return
+      }
+      const controller = new AbortController()
+      running = controller
+      getJson<AuthSession>('/api/auth/session', controller.signal)
+        .then((body) => {
+          if (controller.signal.aborted || latest.current !== before) {
+            return
+          }
+          const { user } = body
+          if (user?.username === before.user.username && user.role === before.user.role) {
+            return
+          }
+          sessionChanged()
+          setRecoveries((count) => count + 1)
+          const next = fromHub(body)
+          change(next.state === 'signed-out' ? { ...next, ended: true } : next)
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (running === controller) {
+            running = null
+          }
+        })
+    }
+
+    function onFocus() {
+      readAgain()
+      verify()
+    }
+
+    const stopAdminRefused = onAdminRefused(verify)
     const unsubscribe = onSessionEnded(() => {
       if (latest.current.state === 'signed-in') {
         sessionChanged()
@@ -129,13 +174,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         readAgain()
       }
     })
-    window.addEventListener('focus', readAgain)
+    window.addEventListener('focus', onFocus)
     read()
     return () => {
       running?.abort()
       window.clearTimeout(timer)
-      window.removeEventListener('focus', readAgain)
+      window.removeEventListener('focus', onFocus)
       unsubscribe()
+      stopAdminRefused()
     }
   }, [change])
 

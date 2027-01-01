@@ -137,6 +137,8 @@ values; an unknown field is named `(unknown field)`.
   again too, so a first visitor gets the first-admin command and not "You were signed out".
   A 503 `login is unavailable` from the session call: a page that says so in place of the app, and the same checking. Signed out: the login page on every route except `#/status`. Signed in: the app; the hash
   the user asked for is kept.
+- All tabs share the cookie: on window focus, and when the hub answers `admin only`, a signed-in tab reads the session again. Another
+  user or none starts the page afresh; the same user or no answer changes nothing.
 - `auth=off`: `GET /api/auth/session` answers user `local`, role `admin`, `setup_needed` false. The Users page says `Login is off` and
   requests nothing.
 - `setup_needed`: the login page shows the command `python -m aurafarm_hub user add <name> --role admin` and says to run it on the

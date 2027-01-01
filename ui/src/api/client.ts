@@ -19,6 +19,7 @@ export class ApiError extends Error {
 const LOGIN_PATH = '/api/auth/login'
 
 let sessionEnded: (() => void) | null = null
+let adminRefused: (() => void) | null = null
 let sessionNumber = 0
 
 /** Call `listener` when the hub says that the session is over. Returns the unsubscribe. */
@@ -27,6 +28,19 @@ export function onSessionEnded(listener: () => void): () => void {
   return () => {
     if (sessionEnded === listener) {
       sessionEnded = null
+    }
+  }
+}
+
+/**
+ * Call `listener` when the hub says "admin only". The UI offers a viewer nothing
+ * that needs an admin, so somebody else may have signed in from another tab.
+ */
+export function onAdminRefused(listener: () => void): () => void {
+  adminRefused = listener
+  return () => {
+    if (adminRefused === listener) {
+      adminRefused = null
     }
   }
 }
@@ -42,9 +56,11 @@ export function sessionChanged(): void {
 const UNREACHABLE = 'the hub cannot be reached; check that it is running'
 const NOT_THE_HUB = 'the answer did not come from the hub; check the address or the proxy'
 
+const ADMIN_ONLY = 'only an admin can do this'
+
 /** Answers of the hub that are too short to act on, in plain words. */
 const PLAIN: ReadonlyMap<string, string> = new Map([
-  ['admin only', 'only an admin can do this'],
+  ['admin only', ADMIN_ONLY],
   ['store not open', "the hub cannot open its database; the hub's log says why"],
 ])
 
@@ -117,7 +133,11 @@ async function request(path: string, init: RequestInit): Promise<Response> {
   if (response.status === 401 && path !== LOGIN_PATH && startedIn === sessionNumber) {
     sessionEnded?.()
   }
-  throw new ApiError(response.status, await errorMessage(response), retryAfter(response))
+  const message = await errorMessage(response)
+  if (response.status === 403 && message === ADMIN_ONLY && startedIn === sessionNumber) {
+    adminRefused?.()
+  }
+  throw new ApiError(response.status, message, retryAfter(response))
 }
 
 async function readJson<T>(response: Response, signal?: AbortSignal): Promise<T> {
