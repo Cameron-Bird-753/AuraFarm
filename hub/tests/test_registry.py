@@ -14,6 +14,7 @@ from aurafarm_hub.config import Settings, load_settings
 from aurafarm_hub.registry import DiscoveryError, Registry, instance_key, load_instances
 from aurafarm_hub.secrets import ScopedSecrets, SecretAccessError
 from aurafarm_hub.store import Store
+from aurafarm_sdk.http import AdapterHttpError
 from aurafarm_sdk.loader import load_manifest
 from aurafarm_sdk.manifest import Capability, Manifest
 from aurafarm_sdk.models import ErrorCode, Health, HealthStatus
@@ -421,3 +422,26 @@ async def test_instance_without_the_discover_capability_is_not_asked(
     assert registry.supports(key, Capability.DISCOVER) is False
     assert await registry.discover(key) == []
     assert adapter.discover_calls == 0
+
+
+@pytest.mark.parametrize(
+    ("error", "reason", "detail"),
+    [
+        (AdapterHttpError(ErrorCode.AUTH_FAILED, "HTTP 401"), ErrorCode.AUTH_FAILED, "HTTP 401"),
+        (AdapterHttpError(ErrorCode.DEGRADED, "HTTP 502"), ErrorCode.DEGRADED, "HTTP 502"),
+        (LookupError("hunter2"), ErrorCode.AUTH_FAILED, "LookupError"),
+    ],
+)
+async def test_failing_discover_keeps_the_error_code(
+    monkeypatch: pytest.MonkeyPatch, error: Exception, reason: ErrorCode, detail: str
+) -> None:
+    async def discover(self: object) -> list[object]:
+        raise error
+
+    _use_stub(monkeypatch, _RaisingDiscoveryAdapter)
+    monkeypatch.setattr(_RaisingDiscoveryAdapter, "discover", discover)
+
+    with pytest.raises(DiscoveryError) as info:
+        await Registry(_settings()).discover(instance_key("demo", "pve1"))
+
+    assert (info.value.reason, info.value.detail) == (reason, detail)

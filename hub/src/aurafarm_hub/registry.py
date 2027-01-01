@@ -62,8 +62,9 @@ class RegistryError(ValueError):
 class DiscoveryError(RuntimeError):
     """``Registry.discover`` failed for one instance.
 
-    ``reason`` is ``timeout`` or ``unreachable``; ``detail`` carries the
-    exception class name only (never the message, which may contain secrets).
+    ``reason`` is the contract error code; ``detail`` is the short safe detail of
+    an ``AdapterHttpError``, else the exception class name only (never the
+    message, which may contain secrets).
     """
 
     def __init__(self, reason: ErrorCode, detail: str | None = None) -> None:
@@ -232,8 +233,7 @@ class Registry:
 
         Instances whose manifest does not list the ``discover`` capability are
         never asked and yield an empty list. A timeout or any other failure is
-        raised as :class:`DiscoveryError` carrying the exception class name
-        only.
+        raised as :class:`DiscoveryError` with the same codes as :meth:`metrics`.
         """
         if not self.supports(key, Capability.DISCOVER):
             return []
@@ -242,6 +242,10 @@ class Registry:
             return await asyncio.wait_for(adapter.discover(), timeout=self._timeout)
         except TimeoutError as exc:
             raise DiscoveryError(ErrorCode.TIMEOUT) from exc
+        except AdapterHttpError as exc:
+            raise DiscoveryError(exc.code, exc.detail) from exc
+        except (LookupError, PermissionError) as exc:
+            raise DiscoveryError(ErrorCode.AUTH_FAILED, type(exc).__name__) from exc
         except Exception as exc:
             raise DiscoveryError(ErrorCode.UNREACHABLE, type(exc).__name__) from exc
 
