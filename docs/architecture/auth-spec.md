@@ -27,7 +27,9 @@ Migration `0003_auth.sql`:
   `last_seen_at`, `expires_at`; index on `user_id`.
 
 Rules:
-- Username: lower-cased, then `[a-z0-9][a-z0-9._-]{1,31}`. Password: 12 to 128 characters, any text, not trimmed.
+- Username: lower-cased, then `[a-z0-9][a-z0-9._-]{1,31}`. Password: 12 to 128 characters, any text, not trimmed; it is
+  brought to Unicode form NFC (and split surrogate pairs are joined) before its length is checked and before it is hashed,
+  for setting and for checking.
 - Hash (`hub/src/aurafarm_hub/auth/passwords.py`): scrypt, N=2^15, r=8, p=3, 16-byte random salt, 32-byte key, `maxmem` 64 MiB,
   stored as `scrypt$32768$8$3$<salt b64>$<key b64>`. Verify reads the parameters from the stored text, accepts only
   exactly those parameters, compares with `hmac.compare_digest`, and is false for malformed text.
@@ -85,9 +87,9 @@ through the store and sets the cookie, without entering the lifespan (that would
   `setup_needed` is true while no enabled admin exists.
 - `POST /api/auth/login` `{"username", "password"}` -> 200 `{"user": {...}}` and the cookie. Every failure (unknown name,
   wrong password, disabled user) is the same 401 `{"detail": "wrong name or password"}`, and an unknown or disabled name
-  costs one hash check too. Any text is accepted as name or password up to 256 characters each (so a badly formed name is the
-  same 401); longer text, or text that is not valid Unicode (a lone surrogate), is 422. A login always makes a new token and
-  deletes the session that the request carried.
+  costs one hash check too. Any text is accepted as name or password up to 256 characters each (the password counted in NFC)
+  (so a badly formed name is the same 401); longer text, or text that is not valid Unicode (a lone surrogate), is 422. A
+  login always makes a new token and deletes the session that the request carried.
 - `POST /api/auth/logout` -> 200 `{"user": null}`, deletes the session and clears the cookie; also fine without one.
 - `POST /api/auth/password` `{"current", "new"}` -> 200 `{"user": {...}}`, the same user as login answers; the current
   session stays and the user's other sessions end. Wrong `current` is 403 `{"detail": "wrong password"}` (not 401: the

@@ -82,6 +82,17 @@ def test_add_asks_twice(env: dict[str, str], monkeypatch: pytest.MonkeyPatch) ->
     assert verify_password(PASSWORD, _stored_hash(env, "ada"))
 
 
+def test_an_emoji_typed_in_a_windows_terminal(
+    env: dict[str, str], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _type(monkeypatch, *["made-up key \ud83d\udd11"] * 2, "made-up key \ud83d")
+
+    assert main(["user", "add", "ada", "--role", "viewer"], env) == 0
+    assert verify_password("made-up key \U0001f511", _stored_hash(env, "ada"))
+    assert main(["user", "add", "bob", "--role", "viewer"], env) == 1
+    assert "not valid text" in capsys.readouterr().err
+
+
 def test_passwd_ends_the_sessions_and_list_shows_the_users(
     env: dict[str, str], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

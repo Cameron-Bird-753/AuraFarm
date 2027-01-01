@@ -9,20 +9,43 @@ from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
 
 from aurafarm_hub.api.password_work import check_password, client_address, hash_new_password
 from aurafarm_hub.auth.cookies import clear_token, read_token, set_token
 from aurafarm_hub.auth.identity import identify, login_is_on, login_store
 from aurafarm_hub.auth.log import log_event
-from aurafarm_hub.auth.passwords import DUMMY_HASH, MAX_LENGTH, MIN_LENGTH
+from aurafarm_hub.auth.passwords import DUMMY_HASH, check_length, normalize_password
 from aurafarm_hub.store import Role
 
 router = APIRouter()
 
-#: Any text: a badly formed name or password is just a wrong one.
-Typed = Annotated[str, StringConstraints(max_length=256)]
-NewPassword = Annotated[str, Field(min_length=MIN_LENGTH, max_length=MAX_LENGTH)]
+#: Longest name or password looked at, counted after normalising the password.
+TYPED_LENGTH = 256
+
+
+def _typed_password(value: str) -> str:
+    password = normalize_password(value)
+    if len(password) > TYPED_LENGTH:
+        raise ValueError(f"a password has at most {TYPED_LENGTH} characters")
+    return password
+
+
+def _new_password(value: str) -> str:
+    password = normalize_password(value)
+    check_length(password)
+    return password
+
+
+#: Any text: a badly formed name or password is just a wrong one. A password is longer
+#: before normalising when its accents are sent as characters of their own.
+Name = Annotated[str, StringConstraints(max_length=TYPED_LENGTH)]
+TypedPassword = Annotated[
+    str, StringConstraints(max_length=4 * TYPED_LENGTH), AfterValidator(_typed_password)
+]
+NewPassword = Annotated[
+    str, StringConstraints(max_length=4 * TYPED_LENGTH), AfterValidator(_new_password)
+]
 
 
 class Login(BaseModel):
@@ -30,8 +53,8 @@ class Login(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    username: Typed
-    password: Typed
+    username: Name
+    password: TypedPassword
 
 
 class PasswordChange(BaseModel):
@@ -39,7 +62,7 @@ class PasswordChange(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    current: Typed
+    current: TypedPassword
     new: NewPassword
 
 

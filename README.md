@@ -28,7 +28,9 @@ database file can read it.
 It asks for a password of at least 12 characters and prints the database it
 used. `user passwd <name>` resets a forgotten password and `user list` shows the
 users; an admin does the rest on the Users page. In a script, `--password-stdin`
-reads the password as one line; it is never an argument.
+reads the password as one line; it is never an argument. Windows PowerShell 5.1
+pipes letters such as `ä` as `?`, which would store another password: prefer the
+prompt, or run `$OutputEncoding = [Text.UTF8Encoding]::new()` first.
 
 To try demo mode without a login, start the hub with `AURAFARM_AUTH=off`. It
 accepts that only in demo mode on a loopback address.

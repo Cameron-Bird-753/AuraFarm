@@ -204,6 +204,21 @@ def test_changing_the_own_password(client: TestClient) -> None:
     assert _login(client, "eve", OTHER).status_code == 200
 
 
+def test_passwords_are_normalised(client: TestClient) -> None:
+    _login(client)
+    long, short = "a\u0308" * 128, "a\u0308" * 11
+
+    assert (
+        client.post("/api/auth/password", json={"current": PASSWORD, "new": short}).status_code
+        == 422
+    )
+    user = {"username": "bob", "role": "viewer", "password": short}
+    assert client.post("/api/users", json=user).status_code == 422
+    assert client.post("/api/users", json={**user, "password": long}).status_code == 201
+    assert _login(client, "bob", "\u00e4" * 128).status_code == 200
+    assert _login(client, "bob", long).status_code == 200
+
+
 def test_bad_bodies_are_422_without_echo(client: TestClient) -> None:
     for body in (
         {},

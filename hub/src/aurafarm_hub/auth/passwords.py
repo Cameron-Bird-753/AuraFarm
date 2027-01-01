@@ -10,6 +10,7 @@ import binascii
 import hashlib
 import hmac
 import secrets
+import unicodedata
 
 MIN_LENGTH = 12
 MAX_LENGTH = 128
@@ -19,6 +20,19 @@ _SALT_BYTES = 16
 _KEY_BYTES = 32
 _MAXMEM = 64 * 1024 * 1024
 _PREFIX = f"scrypt${_N}${_R}${_P}$"
+
+
+def normalize_password(password: str) -> str:
+    """One form for what looks and is typed the same, whatever the keyboard or system sent.
+
+    Joins surrogate pairs (a Windows terminal gives an emoji as two) and applies NFC.
+    ``ValueError``, without the password, for a lone surrogate.
+    """
+    try:
+        joined = password.encode("utf-16", "surrogatepass").decode("utf-16")
+    except UnicodeDecodeError:
+        raise ValueError("the password is not valid text") from None
+    return unicodedata.normalize("NFC", joined)
 
 
 def _derive(password: str, salt: bytes) -> bytes:
@@ -58,7 +72,8 @@ def check_length(password: str) -> None:
 
 
 def hash_password(password: str) -> str:
-    """Hash a new password. The length rule is here, so no way of setting one skips it."""
+    """Hash a new password. The rules are here, so no way of setting one skips them."""
+    password = normalize_password(password)
     check_length(password)
     salt = secrets.token_bytes(_SALT_BYTES)
     return _encode(salt, _derive(password, salt))
@@ -75,4 +90,8 @@ def verify_password(password: str, stored: str) -> bool:
     if decoded is None:
         return False
     salt, key = decoded
+    try:
+        password = normalize_password(password)
+    except ValueError:
+        pass  # Never the password, as such text cannot be set; it costs a hash all the same.
     return hmac.compare_digest(_derive(password, salt), key)

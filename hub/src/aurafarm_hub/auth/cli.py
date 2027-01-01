@@ -17,7 +17,7 @@ from typing import NoReturn
 
 from pydantic import ValidationError
 
-from aurafarm_hub.auth.passwords import check_length, hash_password
+from aurafarm_hub.auth.passwords import check_length, hash_password, normalize_password
 from aurafarm_hub.config import Settings, load_settings
 from aurafarm_hub.store import Store, StoreError, UserExistsError, normalize_username
 from aurafarm_hub.store.auth import ROLES
@@ -150,7 +150,7 @@ def _ask() -> str:
         try:
             password = getpass.getpass("Password: ")
             try:
-                check_length(password)
+                check_length(normalize_password(password))
             except ValueError as exc:
                 raise _CommandError(str(exc)) from None
             if getpass.getpass("Repeat the password: ") != password:
