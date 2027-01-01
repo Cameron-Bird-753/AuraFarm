@@ -46,7 +46,7 @@ interface StatusServices {
 /**
  * Service health for the tiles, fetched again every `REFRESH_MS`. Nothing is
  * requested while there is no tile to show, so a visitor does not get the
- * inventory for an empty page.
+ * inventory for an empty page, in a hidden tab, or before the last answer is there.
  */
 function useStatusServices(wanted: boolean): StatusServices {
   const [state, setState] = useState<StatusServices>({ list: null, failed: false })
@@ -56,7 +56,12 @@ function useStatusServices(wanted: boolean): StatusServices {
       return undefined
     }
     const controller = new AbortController()
+    let running = false
     const load = () => {
+      if (running || document.hidden) {
+        return
+      }
+      running = true
       getJson<ServiceSummary[]>('/api/services', controller.signal)
         .then((list) => {
           if (!controller.signal.aborted) {
@@ -68,12 +73,17 @@ function useStatusServices(wanted: boolean): StatusServices {
             setState({ list: null, failed: true })
           }
         })
+        .finally(() => {
+          running = false
+        })
     }
     load()
     const timer = window.setInterval(load, REFRESH_MS)
+    document.addEventListener('visibilitychange', load)
     return () => {
       controller.abort()
       window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', load)
     }
   }, [wanted])
 
