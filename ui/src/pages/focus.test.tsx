@@ -1,9 +1,10 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from '../app/App'
 import services from '../test/fixtures/services.json'
+import topology from '../test/fixtures/topology.json'
 import { goTo, liveHub } from '../test/hub'
 import { answer } from '../test/session'
 
@@ -77,5 +78,53 @@ describe('The focus goes where the new content is', () => {
     await vi.waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Run again' })),
     )
+  })
+
+  it('leaves the focus alone when a case is saved late', async () => {
+    const user = userEvent.setup()
+    let finish: (response: Response) => void = () => undefined
+    liveHub({
+      '/api/cases?limit=200': [CASE],
+      '/api/cases/3': () => new Promise<Response>((resolve) => (finish = resolve)),
+    })
+    goTo('#/cases')
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: /Docs are gone/ }))
+    await user.click(screen.getByRole('button', { name: 'Resolve' }))
+    const search = screen.getByLabelText('Search')
+    await user.click(search)
+    await act(async () => finish(answer({ ...CASE, status: 'resolved' })))
+    await screen.findByRole('button', { name: 'Reopen' })
+    expect(document.activeElement).toBe(search)
+  })
+
+  it('does not move to a pin button that appears much later', async () => {
+    window.localStorage.setItem('aurafarm.pins', JSON.stringify(['docs']))
+    const user = userEvent.setup()
+    let finish: (response: Response) => void = () => undefined
+    liveHub({ '/api/topology': () => new Promise<Response>((resolve) => (finish = resolve)) })
+    render(<App />)
+    await screen.findByRole('button', { name: 'Unpin Docs' })
+    await user.click(screen.getByRole('button', { name: 'VLAN' }))
+    await user.click(screen.getByRole('button', { name: 'Unpin Docs' }))
+    const category = screen.getByRole('button', { name: 'VLAN' })
+    category.focus()
+    await act(async () => finish(answer(topology)))
+    await screen.findAllByRole('button', { name: 'Pin Docs' })
+    expect(document.activeElement).toBe(category)
+  })
+
+  it.each([
+    ['#/services', '/api/services', 'services'],
+    ['#/topology', '/api/topology', 'topology'],
+    ['#/discovery', '/api/discovery', 'discovery'],
+  ])('%s keeps it on the page when Retry fails again', async (hash, path, what) => {
+    const user = userEvent.setup()
+    liveHub({ [path]: () => answer({ detail: 'broken' }, 500) })
+    goTo(hash)
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: `Retry: ${what}` }))
+    await screen.findByRole('button', { name: `Retry: ${what}` })
+    expect(document.activeElement).toBe(screen.getByRole('main'))
   })
 })

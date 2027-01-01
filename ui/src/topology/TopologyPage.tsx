@@ -3,6 +3,7 @@ import type { KeyboardEvent } from 'react'
 
 import { getJson } from '../api/client'
 import type { Topology } from '../api/types'
+import { LoadError } from '../app/LoadError'
 import {
   NODE_HEIGHT,
   NODE_WIDTH,
@@ -91,12 +92,11 @@ export function TopologyPage() {
 
   if (load.state === 'error') {
     return (
-      <div className="topology-state topology-error" role="alert">
-        <p className="topology-error-message">Could not load topology: {load.message}</p>
-        <button type="button" onClick={() => setReloadKey((key) => key + 1)}>
-          Retry
-        </button>
-      </div>
+      <LoadError
+        what="topology"
+        message={load.message}
+        onRetry={() => setReloadKey((key) => key + 1)}
+      />
     )
   }
 

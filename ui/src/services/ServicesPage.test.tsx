@@ -81,7 +81,7 @@ describe('ServicesPage', () => {
 
     expect(await screen.findByText('Could not load services: the hub cannot be reached; check that it is running')).toBeDefined()
 
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Retry' }))
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Retry: services' }))
 
     expect(await screen.findByText('DNS')).toBeDefined()
     expect(fetchMock).toHaveBeenCalledTimes(2)

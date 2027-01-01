@@ -240,7 +240,8 @@ function CaseDetail({
 type Panel =
   | { kind: 'none' }
   | { kind: 'new' }
-  | { kind: 'view'; item: CaseRecord }
+  /** `saved`: shown because the hub answered a save, not because of a click. */
+  | { kind: 'view'; item: CaseRecord; saved?: boolean }
   | { kind: 'edit'; item: CaseRecord }
 
 /** Case history from `/api/cases`: search, open, edit and resolve. */
@@ -258,7 +259,12 @@ export function CasesPage() {
   useEffect(() => {
     if (shown.current !== panel) {
       shown.current = panel
-      detail.current?.focus()
+      // A save can be answered late: only take the focus if nothing else has it.
+      const focused = document.activeElement
+      const elsewhere = focused !== document.body && detail.current?.contains(focused) !== true
+      if (panel.kind !== 'view' || panel.saved !== true || !elsewhere) {
+        detail.current?.focus()
+      }
     }
   }, [panel])
   const filtered = query.text.trim() !== '' || query.status !== ''
@@ -267,7 +273,7 @@ export function CasesPage() {
   function saved(item: CaseRecord, from: number | null) {
     setPanel((current) => {
       const showing = current.kind === 'view' || current.kind === 'edit' ? current.item.id : null
-      return showing === from ? { kind: 'view', item } : current
+      return showing === from ? { kind: 'view', item, saved: true } : current
     })
     // A new query object makes a new loader, so the list is read again.
     setQuery((current) => ({ ...current }))
