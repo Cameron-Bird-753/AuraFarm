@@ -100,13 +100,15 @@ through the store and sets the cookie, without entering the lifespan (that would
   logout answers 200 as usual.
 - With `auth=on` and no store open, session, login and logout answer 503 `{"detail": "login is unavailable"}` too.
 - **Slowing down guesses**, in memory: after 5 failures for the same (name, client address) within 15 minutes, and after 20
-  failures from one client address, login answers 429 with `Retry-After` until the window has moved on
-  (`{"detail": "too many failed tries"}`), without checking the password. Wrong `current` passwords count the same way, so
-  `POST /api/auth/password` can answer 429 too. At most 1,000 pairs (and 1,000 addresses) are kept, oldest dropped. A try is
-  counted before its hash check and taken back when it succeeds, so parallel tries cannot pass the limit. At most 2 hash
-  checks run at once (each needs 32 MB); when both stay busy for 2 s, the answer is 429 `{"detail": "the hub is busy"}` with
-  `Retry-After: 2`. This holds for every route that checks or hashes a password: login, password, `POST /api/users`, and
-  `PATCH /api/users/{id}` with a password.
+  failures from one client address (for IPv6 one /64 network, which one client usually owns), login answers 429 with
+  `Retry-After` until the window has moved on (`{"detail": "too many failed tries"}`), without checking the password. Wrong
+  `current` passwords count the same way, so `POST /api/auth/password` can answer 429 too. At most 1,000 pairs (and 1,000
+  addresses) are kept, oldest dropped. A try is counted before its hash check and taken back when it succeeds, so parallel
+  tries cannot pass the limit. When tries still being checked are what fills the limit, the answer is the busy one below. At
+  most 2 hash checks run at once (each needs 32 MB); when both stay busy for 2 s, or 8 requests already wait for one (each
+  holds a thread that every route needs), the answer is 429 `{"detail": "the hub is busy"}` with `Retry-After: 2`. This holds
+  for every route that checks or hashes a password: login, password, `POST /api/users`, and `PATCH /api/users/{id}` with a
+  password.
 - **Log** (`aurafarm_hub.auth`): one line per sign-in, sign-out, failed sign-in, password change and user change, with who
   and the client address. A 429 is not logged. `python -m aurafarm_hub` shows it on standard error. A failed name is logged
   only when that user exists (people type passwords into the name field). Never a password, hash, token or cookie.

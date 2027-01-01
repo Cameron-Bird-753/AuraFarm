@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from ipaddress import IPv6Address, ip_address
+from ipaddress import IPv6Address, ip_address, ip_network
 
 from fastapi import HTTPException, Request
 
 from aurafarm_hub.auth.passwords import hash_password, verify_password
-from aurafarm_hub.auth.throttle import HashSlots, Throttle, TooManyTries
+from aurafarm_hub.auth.throttle import Busy, HashSlots, Refused, Throttle, TooManyTries
 
 
 def client_address(request: Request) -> str:
@@ -21,9 +21,18 @@ def client_address(request: Request) -> str:
     return str(address)
 
 
-def _refusal(reason: str, error: TooManyTries) -> HTTPException:
+def _throttle_key(address: str) -> str:
+    """What the limits count by: an IPv6 client usually owns its whole /64 network."""
+    if ":" not in address:
+        return address
+    return str(ip_network((int(ip_address(address)), 64), strict=False))
+
+
+def _refusal(error: Refused) -> HTTPException:
     return HTTPException(
-        status_code=429, detail=reason, headers={"Retry-After": str(error.retry_after)}
+        status_code=429,
+        detail="too many failed tries" if isinstance(error, TooManyTries) else "the hub is busy",
+        headers={"Retry-After": str(error.retry_after)},
     )
 
 
@@ -32,17 +41,21 @@ def check_password(request: Request, name: str, password: str, stored: str) -> b
     throttle: Throttle = request.app.state.throttle
     slots: HashSlots = request.app.state.hash_slots
     try:
-        attempt = throttle.begin(name.lower(), client_address(request))
-    except TooManyTries as error:
-        raise _refusal("too many failed tries", error) from None
+        attempt = throttle.begin(name.lower(), _throttle_key(client_address(request)))
+    except Refused as error:
+        raise _refusal(error) from None
+    correct = False
     try:
         with slots.take():
             correct = verify_password(password, stored)
-    except TooManyTries as error:
+    except Busy as error:
         throttle.take_back(attempt)
-        raise _refusal("the hub is busy", error) from None
-    if correct:
-        throttle.take_back(attempt)
+        raise _refusal(error) from None
+    finally:
+        if correct:
+            throttle.take_back(attempt)
+        else:
+            throttle.failed(attempt)
     return correct
 
 
@@ -52,5 +65,5 @@ def hash_new_password(request: Request, password: str) -> str:
     try:
         with slots.take():
             return hash_password(password)
-    except TooManyTries as error:
-        raise _refusal("the hub is busy", error) from None
+    except Busy as error:
+        raise _refusal(error) from None
