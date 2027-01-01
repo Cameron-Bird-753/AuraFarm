@@ -1,4 +1,5 @@
 import { TODOS } from '../app/todos'
+import { ChangePassword } from '../auth/ChangePassword'
 import { getInstances } from '../data'
 import { useFeatureData } from '../data/useFeatureData'
 import { useHubState } from '../data/useHubMode'
@@ -56,7 +57,7 @@ function Instances() {
 }
 
 /**
- * Settings: hub version, mode and contract (from `/api/health`), the adapter
+ * Settings: hub version, mode and contract (from `/api/health`), your password, the adapter
  * instances (`/api/instances`), and the "Not built yet" table rendered from
  * `todos.ts`.
  */
@@ -77,6 +78,7 @@ export function SettingsPage() {
           <dd>{hub.health.contract}</dd>
         </dl>
       )}
+      <ChangePassword />
       <h3>Adapter instances</h3>
       <Instances />
       <h3>Not built yet</h3>

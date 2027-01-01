@@ -149,3 +149,63 @@
 .form-message[data-kind='done'] {
   color: var(--health-up);
 }
+
+.auth-hint {
+  margin: 0 0 var(--space-2);
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.auth-form input:has(+ .auth-hint) {
+  margin-bottom: 0;
+}
+
+.auth-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 25rem;
+  margin-bottom: var(--space-5);
+  padding: var(--space-4);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.auth-panel h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.user-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: 0.9rem;
+}
+
+.user-bar-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.user-bar-role {
+  color: var(--text-muted);
+}
+
+.user-bar button {
+  margin-left: var(--space-1);
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.user-bar button:hover {
+  border-color: var(--text-muted);
+}

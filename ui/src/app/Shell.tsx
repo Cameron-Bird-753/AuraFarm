@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 
+import { UserBar } from '../auth/UserBar'
 import { useHubState } from '../data/useHubMode'
 import { useShowsSampleData } from './SampleData'
 import type { HashRoute } from './useHashRoute'
@@ -89,6 +90,7 @@ function TopBar({ guest }: { guest: boolean }) {
           sample data
         </span>
       )}
+      {!guest && <UserBar />}
     </header>
   )
 }
