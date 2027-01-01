@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Request
 
+from aurafarm_hub.auth.cookies import is_public
 from aurafarm_hub.config import LOOPBACK_NAMES
 
 #: Methods that change nothing.
@@ -50,22 +51,31 @@ def _loopback_peer(request: Request) -> bool:
     return address.is_loopback
 
 
-def write_guard(request: Request) -> None:
-    """Refuse a write (403) unless it is local JSON from a local page."""
-    if request.method in SAFE_METHODS:
-        return
+def check_write(request: Request) -> None:
+    """Refuse a write (403) unless it is JSON from a local page or from ``public_origin``."""
+    settings = request.app.state.settings
     content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
     origin = request.headers.get("origin")
-    if request.app.state.settings.host not in LOOPBACK_NAMES:
-        reason = "writes need a hub bound to a loopback address"
+    if content_type != "application/json":
+        reason = "writes need Content-Type application/json"
+    elif is_public(request):
+        if origin == settings.public_origin:
+            return
+        reason = "writes need the Origin of the public address"
+    elif settings.host not in LOOPBACK_NAMES:
+        reason = "writes need the public address, or a hub bound to a loopback address"
     elif not _loopback_peer(request):
         reason = "writes need a client on this machine"
     elif not _loopback_host(request.headers.get("host", "")):
         reason = "writes need a loopback Host"
-    elif content_type != "application/json":
-        reason = "writes need Content-Type application/json"
     elif origin is not None and not _loopback_origin(origin):
         reason = "writes need a loopback Origin"
     else:
         return
     raise HTTPException(status_code=403, detail=reason)
+
+
+def write_guard(request: Request) -> None:
+    """Refuse a write that fails the request checks."""
+    if request.method not in SAFE_METHODS:
+        check_write(request)
