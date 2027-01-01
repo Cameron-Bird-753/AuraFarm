@@ -1,3 +1,5 @@
+import { CheckingSession, LoginPage } from '../auth/LoginPage'
+import { SessionProvider, useSession } from '../auth/useSession'
 import { CasesPage } from '../cases/CasesPage'
 import { ConsolePage } from '../console/ConsolePage'
 import { DashboardPage } from '../dashboard/DashboardPage'
@@ -98,15 +100,31 @@ function Page({ route }: { route: HashRoute }) {
   }
 }
 
-export function App() {
+/** The app, or what stands in front of it. The status page is open to everyone. */
+function SignedInApp() {
   const route = useHashRoute()
+  const { session } = useSession()
+  if (session.state === 'checking') {
+    return <CheckingSession />
+  }
+  if (session.state === 'signed-out' && route.page !== 'status') {
+    return <LoginPage setupNeeded={session.setupNeeded} ended={session.ended} />
+  }
+  return (
+    <SampleDataProvider>
+      <Shell route={route}>
+        <Page route={route} />
+      </Shell>
+    </SampleDataProvider>
+  )
+}
+
+export function App() {
   return (
     <HubModeProvider>
-      <SampleDataProvider>
-        <Shell route={route}>
-          <Page route={route} />
-        </Shell>
-      </SampleDataProvider>
+      <SessionProvider>
+        <SignedInApp />
+      </SessionProvider>
     </HubModeProvider>
   )
 }

@@ -7,6 +7,7 @@ import { MAX_ROWS } from '../logs/LogsPage'
 import { SAMPLE_LOGS } from '../sample/logs'
 import type { LogLine } from '../data/types'
 import services from '../test/fixtures/services.json'
+import { withSession } from '../test/session'
 import { overallState, REFRESH_MS } from '../status/StatusPage'
 import { ROLES, TIERS } from '../users/roles'
 
@@ -27,7 +28,7 @@ function stubApi(mode: 'demo' | 'live', extra: Record<string, unknown> = {}): Re
     }
     throw new TypeError(`unexpected fetch: ${path}`)
   })
-  vi.stubGlobal('fetch', stub)
+  vi.stubGlobal('fetch', withSession(stub))
   return stub
 }
 
@@ -292,7 +293,7 @@ describe('Status page', () => {
   it('says the status is unavailable when service health cannot be read', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (input: unknown) => {
+      withSession(async (input: unknown) => {
         if (String(input) === '/api/health') {
           return jsonResponse({ status: 'ok', version: '0.1.0', mode: 'demo', contract: 1 })
         }

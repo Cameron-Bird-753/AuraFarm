@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ServiceDetail, ServiceSummary } from '../api/types'
 import { App } from './App'
+import { withSession } from '../test/session'
 
 const HEALTH = { status: 'ok', version: '0.1.0', mode: 'demo', contract: 1 }
 
@@ -38,7 +39,7 @@ function jsonResponse(body: unknown): Response {
 function stubApi(health: unknown = HEALTH): void {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: unknown) => {
+    withSession(async (input: unknown) => {
       const path = String(input)
       if (path === '/api/health') {
         return jsonResponse(health)
@@ -79,8 +80,8 @@ describe('App', () => {
     stubApi()
     render(<App />)
 
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeDefined()
     expect(screen.getByRole('heading', { name: 'AuraFarm' })).toBeDefined()
-    expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeDefined()
     expect(await screen.findByText('Hub 0.1.0 · demo mode')).toBeDefined()
     expect(screen.getByText('DEMO')).toBeDefined()
     expect(screen.queryByText('LIVE')).toBeNull()
@@ -117,13 +118,13 @@ describe('App', () => {
     expect(screen.queryByText('LIVE')).toBeNull()
   })
 
-  it('shows the Topology page at #/topology', () => {
+  it('shows the Topology page at #/topology', async () => {
     stubApi()
     window.history.replaceState(null, '', '#/topology')
 
     render(<App />)
 
-    expect(screen.getByRole('heading', { name: 'Topology' })).toBeDefined()
+    expect(await screen.findByRole('heading', { name: 'Topology' })).toBeDefined()
     expect(screen.getByRole('link', { name: 'Topology' }).getAttribute('aria-current')).toBe('page')
   })
 
@@ -133,7 +134,7 @@ describe('App', () => {
 
     render(<App />)
 
-    expect(screen.getByRole('heading', { name: 'Discovery' })).toBeDefined()
+    expect(await screen.findByRole('heading', { name: 'Discovery' })).toBeDefined()
     expect(
       await screen.findByText('Proposals only: the inventory YAML is never changed by the hub.'),
     ).toBeDefined()
@@ -162,11 +163,11 @@ describe('App', () => {
     expect(screen.getByRole('link', { name: 'Topology' }).getAttribute('aria-current')).toBeNull()
   })
 
-  it('has a Main nav with every group and a link for every page', () => {
+  it('has a Main nav with every group and a link for every page', async () => {
     stubApi()
     render(<App />)
 
-    const nav = screen.getByRole('navigation', { name: 'Main' })
+    const nav = await screen.findByRole('navigation', { name: 'Main' })
     for (const group of ['Overview', 'Troubleshoot', 'Admin', 'Public']) {
       expect(within(nav).getByText(group)).toBeDefined()
     }
@@ -194,33 +195,33 @@ describe('App', () => {
     ['#/cases', 'Cases'],
     ['#/users', 'Users and roles'],
     ['#/settings', 'Settings'],
-  ])('shows the %s page', (hash, heading) => {
+  ])('shows the %s page', async (hash, heading) => {
     stubApi()
     window.history.replaceState(null, '', hash)
 
     render(<App />)
 
-    expect(screen.getByRole('heading', { name: heading })).toBeDefined()
+    expect(await screen.findByRole('heading', { name: heading })).toBeDefined()
     expect(screen.getByRole('link', { name: heading }).getAttribute('aria-current')).toBe('page')
   })
 
-  it('shows the Status page without the sidebar', () => {
+  it('shows the Status page without the sidebar', async () => {
     stubApi()
     window.history.replaceState(null, '', '#/status')
 
     render(<App />)
 
-    expect(screen.getByRole('heading', { name: 'Status' })).toBeDefined()
+    expect(await screen.findByRole('heading', { name: 'Status' })).toBeDefined()
     expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull()
   })
 
-  it('lists the Not built yet table on Settings', () => {
+  it('lists the Not built yet table on Settings', async () => {
     stubApi()
     window.history.replaceState(null, '', '#/settings')
 
     render(<App />)
 
-    expect(screen.getByRole('heading', { name: 'Not built yet' })).toBeDefined()
+    expect(await screen.findByRole('heading', { name: 'Not built yet' })).toBeDefined()
     expect(screen.getAllByText('raw sockets or a subprocess').length).toBeGreaterThan(0)
   })
 
@@ -230,7 +231,7 @@ describe('App', () => {
 
     render(<App />)
 
-    await user.click(screen.getByRole('link', { name: 'Topology' }))
+    await user.click(await screen.findByRole('link', { name: 'Topology' }))
     expect(await screen.findByRole('heading', { name: 'Topology' })).toBeDefined()
     expect(window.location.hash).toBe('#/topology')
 
@@ -256,11 +257,12 @@ describe('App', () => {
     expect(screen.getByRole('link', { name: 'Services' }).getAttribute('aria-current')).toBe('page')
   })
 
-  it('links the Dashboard to #/ and Services to #/services', () => {
+  it('links the Dashboard to #/ and Services to #/services', async () => {
     stubApi()
     render(<App />)
 
-    expect(screen.getByRole('link', { name: 'Dashboard' }).getAttribute('href')).toBe('#/')
+    const dashboard = await screen.findByRole('link', { name: 'Dashboard' })
+    expect(dashboard.getAttribute('href')).toBe('#/')
     expect(screen.getByRole('link', { name: 'Services' }).getAttribute('href')).toBe('#/services')
   })
 })

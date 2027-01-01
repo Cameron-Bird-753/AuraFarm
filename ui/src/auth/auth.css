@@ -1,0 +1,151 @@
+/* The login page and the small forms that handle passwords. */
+.gate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-5);
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: clamp(var(--space-5), 14vh, 9rem) var(--space-4) var(--space-5);
+}
+
+.gate-title {
+  margin: 0;
+  font-size: 1.75rem;
+  letter-spacing: 0.02em;
+}
+
+/* Only a slow answer shows the text: a fast one goes straight to the page. */
+.gate-checking {
+  margin: 0;
+  color: var(--text-muted);
+  animation: gate-appear 0.2s 0.3s both;
+}
+
+@keyframes gate-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.gate-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 25rem;
+  padding: var(--space-5);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--card-shadow);
+}
+
+.gate-card h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.gate-note {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.gate-link {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.gate-link:hover {
+  color: var(--text);
+}
+
+.gate-setup {
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-size: 0.9rem;
+}
+
+.gate-setup h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.gate-setup p {
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+}
+
+.gate-setup pre {
+  margin: var(--space-2) 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.auth-form label {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+/* 1rem text: phones zoom into smaller fields. */
+.auth-form input,
+.auth-form select {
+  width: 100%;
+  min-height: 2.5rem;
+  margin-bottom: var(--space-2);
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.auth-primary {
+  min-height: 2.5rem;
+  margin-top: var(--space-2);
+  padding: 0.4rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--bg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.auth-primary:hover {
+  filter: brightness(1.1);
+}
+
+.auth-primary:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.form-message {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-sm);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.form-message[data-kind='error'] {
+  color: var(--health-down);
+}
+
+.form-message[data-kind='done'] {
+  color: var(--health-up);
+}
