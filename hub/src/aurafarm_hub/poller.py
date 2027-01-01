@@ -2,8 +2,10 @@
 
 The lifespan starts one :class:`Poller` when ``poll_seconds`` is greater than
 zero. Every interval it asks the registry to refresh each adapter instance (health,
-then the CPU history from ``metrics()``), one at a time; a failing instance is
-logged (redacted) and never stops the loop.
+then the CPU history from ``metrics()``), up to :data:`MAX_POLLS` at the same time,
+so a hanging service does not hold up the others. A round ends when every instance
+is done, so no instance is polled twice at once. A failing instance is logged
+(redacted) and never stops the loop.
 See ``docs/architecture/hub-store-spec.md`` section 2.
 """
 
@@ -15,6 +17,9 @@ import logging
 from aurafarm_hub.registry import Registry
 
 logger = logging.getLogger(__name__)
+
+#: Instances polled at the same time.
+MAX_POLLS = 4
 
 
 class Poller:
@@ -50,22 +55,27 @@ class Poller:
 
     async def _run(self) -> None:
         """Check every instance each interval until the task is cancelled."""
+        slots = asyncio.Semaphore(MAX_POLLS)
         while True:
             await asyncio.sleep(self._interval)
-            for key in list(self._registry.instances):
-                try:
-                    await self._registry.health(key, refresh=True)
-                except Exception as exc:  # one broken instance must not stop the loop
-                    logger.warning(
-                        "health poll failed for %s: %s",
-                        key,
-                        self._registry.redact(str(exc)),
-                    )
-                try:
-                    await self._registry.sample_metrics(key)
-                except Exception as exc:
-                    logger.warning(
-                        "metrics poll failed for %s: %s",
-                        key,
-                        self._registry.redact(str(exc)),
-                    )
+            await asyncio.gather(*(self._poll(key, slots) for key in self._registry.instances))
+
+    async def _poll(self, key: str, slots: asyncio.Semaphore) -> None:
+        """Check one instance, then sample its metrics; failures are only logged."""
+        async with slots:
+            try:
+                await self._registry.health(key, refresh=True)
+            except Exception as exc:  # one broken instance must not stop the loop
+                logger.warning(
+                    "health poll failed for %s: %s",
+                    key,
+                    self._registry.redact(str(exc)),
+                )
+            try:
+                await self._registry.sample_metrics(key)
+            except Exception as exc:
+                logger.warning(
+                    "metrics poll failed for %s: %s",
+                    key,
+                    self._registry.redact(str(exc)),
+                )

@@ -92,3 +92,54 @@ async def test_stop_ends_the_task() -> None:
     calls = len(registry.calls)
     await asyncio.sleep(0.03)
     assert len(registry.calls) == calls
+
+
+class _HangingRegistry(_FakeRegistry):
+    """Registry stand-in whose ``hanging`` instances never answer; counts calls in flight."""
+
+    def __init__(self, keys: list[str], hanging: set[str]) -> None:
+        super().__init__(keys)
+        self._hanging = hanging
+        self.active: list[str] = []
+        self.most = 0
+
+    async def health(self, key: str, *, refresh: bool = False) -> Any:
+        assert key not in self.active
+        self.active.append(key)
+        self.most = max(self.most, len(self.active))
+        try:
+            await super().health(key, refresh=refresh)
+            await asyncio.sleep(60 if key in self._hanging else 0)
+        finally:
+            self.active.remove(key)
+
+
+async def test_hanging_instance_does_not_hold_up_the_others() -> None:
+    registry = _HangingRegistry(["demo:a", "demo:b", "demo:c"], {"demo:a"})
+    poller = Poller(registry, interval=0.01)
+    registry.expect(3)
+    poller.start()
+    try:
+        await registry.wait_until()
+        await asyncio.sleep(0.05)
+
+        assert registry.sampled == ["demo:b", "demo:c"]
+        assert [key for key, _ in registry.calls] == ["demo:a", "demo:b", "demo:c"]
+    finally:
+        await poller.stop()
+    assert registry.active == []
+
+
+async def test_at_most_four_instances_are_polled_at_once() -> None:
+    keys = [f"demo:{name}" for name in "abcdefg"]
+    registry = _HangingRegistry(keys, set(keys))
+    poller = Poller(registry, interval=0.01)
+    registry.expect(4)
+    poller.start()
+    try:
+        await registry.wait_until()
+        await asyncio.sleep(0.05)
+
+        assert registry.most == len(registry.calls) == 4
+    finally:
+        await poller.stop()
