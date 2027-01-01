@@ -99,7 +99,7 @@ async def _invalid_request(request: Request, exc: Exception) -> JSONResponse:
 
 async def _store_failed(request: Request, exc: Exception) -> JSONResponse:
     """A 503 for a database that is locked or broken; the reason goes to the log only."""
-    _logger.warning("%s %s: %s", request.method, request.scope["path"], exc)
+    _logger.warning("%s %s: %s", request.method, request.scope["path"], exc, exc_info=exc)
     return JSONResponse({"detail": STORE_FAILED}, status_code=503)
 
 

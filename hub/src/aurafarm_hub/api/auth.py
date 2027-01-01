@@ -5,6 +5,7 @@ See ``docs/architecture/auth-spec.md`` section 5.
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
@@ -12,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
 
-from aurafarm_hub.api.password_work import check_password, client_address, hash_new_password
+from aurafarm_hub.api.password_work import check_password, client_name, hash_new_password
 from aurafarm_hub.auth.cookies import clear_token, read_token, set_token
 from aurafarm_hub.auth.identity import identify, login_is_on, login_store
 from aurafarm_hub.auth.log import log_event
@@ -20,6 +21,7 @@ from aurafarm_hub.auth.passwords import DUMMY_HASH, check_length, normalize_pass
 from aurafarm_hub.store import Role, StoreError
 
 router = APIRouter()
+_logger = logging.getLogger("aurafarm_hub.app")
 
 #: The 503 when the database is locked for too long or broken.
 STORE_FAILED = "the database did not answer, try again"
@@ -90,7 +92,7 @@ def session(request: Request) -> dict[str, Any]:
 def login(body: Login, request: Request, response: Response) -> dict[str, Any]:
     """Check a name and password and start a session. Every failure looks the same."""
     store = login_store(request)
-    address = client_address(request)
+    address = client_name(request)
     found = store.find_user(body.username)
     known = None if found is None else found[0].username
     if found is not None and found[0].disabled:
@@ -118,12 +120,14 @@ def logout(request: Request, response: Response) -> dict[str, Any] | JSONRespons
         token = read_token(request)
         try:
             user = None if token is None else store.end_session(token)
-        except StoreError:
+        except StoreError as exc:
+            # The same line as for every other route; it is caught here to clear the cookie.
+            _logger.warning("sign-out: %s", exc, exc_info=exc)
             failed = JSONResponse({"detail": STORE_FAILED}, status_code=503)
             clear_token(request, failed)
             return failed
         if user is not None:
-            log_event("sign-out", user.username, client_address(request))
+            log_event("sign-out", user.username, client_name(request))
     clear_token(request, response)
     return {"user": None}
 
@@ -145,7 +149,7 @@ def change_password(body: PasswordChange, request: Request) -> dict[str, Any]:
         datetime.now(UTC),
     )
     event = "password changed" if changed else "wrong current password"
-    log_event(event, user.username, client_address(request))
+    log_event(event, user.username, client_name(request))
     if not changed:
         raise HTTPException(status_code=403, detail="wrong password")
     return {"user": _user(user.username, user.role)}

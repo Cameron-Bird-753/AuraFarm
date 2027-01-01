@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 from aurafarm_hub.api.auth import NewPassword
-from aurafarm_hub.api.password_work import client_address, hash_new_password
+from aurafarm_hub.api.password_work import client_name, hash_new_password
 from aurafarm_hub.auth.cookies import read_token
 from aurafarm_hub.auth.identity import login_is_on, login_store
 from aurafarm_hub.auth.log import log_event
@@ -53,7 +53,7 @@ class UserPatch(BaseModel):
 
 def _log(request: Request, event: str, user: User, **details: object) -> None:
     by = request.state.user.username
-    log_event(event, user.username, client_address(request), by=by, **details)
+    log_event(event, user.username, client_name(request), by=by, **details)
 
 
 def _payload(user: User) -> dict[str, Any]:

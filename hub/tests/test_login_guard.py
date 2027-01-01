@@ -113,7 +113,7 @@ def test_a_public_request_reads_only_the_secure_cookie(sign_in) -> None:
     client = sign_in(_client(host="0.0.0.0", public_origin=ORIGIN))
     token = client.cookies[LOCAL_COOKIE]
     client.cookies.clear()
-    public = {"Host": "farm.example", "Origin": ORIGIN, "X-Forwarded-For": "192.168.1.20"}
+    public = {"Host": "farm.example", "Origin": ORIGIN, "X-Forwarded-For": "127.0.0.1"}
 
     def status(method: str, cookie: str, headers: dict[str, str]) -> int:
         headers = {**headers, "Cookie": f"{cookie}={token}"}

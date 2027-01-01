@@ -172,11 +172,23 @@ def test_no_answer_has_a_secret_or_is_cached(admin: TestClient) -> None:
 
 
 def test_a_busy_hub_hashes_nothing(admin: TestClient) -> None:
-    slots = admin.app.state.hash_slots = HashSlots(wait=0.01)
+    slots = HashSlots(2, wait=0.01)
+    admin.app.state.hash_slots = admin.app.state.throttle.known_slots = slots
     with slots.take(), slots.take():
         assert admin.post("/api/users", json=NEW).status_code == 429
         assert admin.patch("/api/users/1", json={"password": PASSWORD}).status_code == 429
         assert admin.patch("/api/users/1", json={"disabled": False}).status_code == 200
+
+
+def test_a_full_lane_for_known_clients_leaves_the_normal_one(admin: TestClient) -> None:
+    known = admin.app.state.throttle.known_slots = HashSlots(1, wait=0.01)
+    normal = admin.app.state.hash_slots = HashSlots(1, wait=0.01)
+    with known.take():
+        assert admin.post("/api/users", json=NEW).status_code == 201
+        login = {"username": NEW["username"], "password": NEW["password"]}
+        assert admin.post("/api/auth/login", json=login).status_code == 200
+        with normal.take():
+            assert admin.post("/api/auth/login", json=login).status_code == 429
 
 
 def test_with_login_off(login_client) -> None:

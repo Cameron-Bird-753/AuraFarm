@@ -172,7 +172,7 @@ def test_the_public_cookie(login_client, stored: str) -> None:
     headers = {
         "Host": "farm.example",
         "Origin": "https://farm.example",
-        "X-Forwarded-For": "192.168.1.20",
+        "X-Forwarded-For": "192.168.1.9",
     }
 
     response = _login(client, headers=headers)
@@ -304,6 +304,7 @@ def test_a_locked_database_is_503_and_sign_out_still_clears_the_cookie(
         store.create_user("ada", "admin", stored, NOW)
         client.app.state.store = store
         assert _login(client).status_code == 200
+        token = client.cookies[LOCAL_COOKIE]
         with closing(sqlite3.connect(path, isolation_level=None)) as other:
             other.execute("BEGIN IMMEDIATE")
             login = _login(client)
@@ -316,8 +317,32 @@ def test_a_locked_database_is_503_and_sign_out_still_clears_the_cookie(
             assert logout.headers["cache-control"] == "no-store"
             assert LOCAL_COOKIE not in client.cookies
         assert _login(client).status_code == 200
-    assert "database is locked" in caplog.text
-    assert PASSWORD not in caplog.text
+        kept = store.find_user("ada")[1]
+    assert caplog.text.count("database is locked") >= 3
+    assert caplog.text.count("Traceback") >= 3
+    for secret in (
+        PASSWORD,
+        OTHER,
+        token,
+        stored,
+        kept,
+        hashlib.sha256(token.encode()).hexdigest(),
+    ):
+        assert secret not in caplog.text
+
+
+def test_a_broken_database_shows_its_cause_in_the_log_without_secrets(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    store: Store = client.app.state.store
+    store._connection.execute("DROP TABLE sessions")
+
+    assert _login(client).status_code == 503
+
+    assert "no such table: sessions" in caplog.text
+    assert "create_session" in caplog.text
+    for secret in (PASSWORD, store.find_user("ada")[1]):
+        assert secret not in caplog.text
 
 
 def test_without_a_store(login_client) -> None:

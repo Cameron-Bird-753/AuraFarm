@@ -54,7 +54,8 @@ elsewhere it works through one https address, behind a reverse proxy:
 - A proxy on the hub's machine needs no more settings. A proxy in a container
   usually counts as another machine. For those, also set `AURAFARM_HOST` to the
   address to listen on, `AURAFARM_ALLOW_REMOTE=1`, and `FORWARDED_ALLOW_IPS` to the
-  proxy's address (never `*`: anyone could then claim any client address). That hop
+  proxy's address (never `*`: anyone could then claim any client address); without
+  it signing in answers 403 and says so. That hop
   is plain http, so let the firewall open the hub's port to the proxy only.
 
 Two samples for a proxy on the hub's machine, not tested with a real proxy. nginx:

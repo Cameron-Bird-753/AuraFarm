@@ -9,6 +9,7 @@ from aurafarm_hub.api.guard import check_write
 from aurafarm_hub.auth.cookies import clear_token, is_public, read_token, set_token
 from aurafarm_hub.config import Settings
 from fastapi import HTTPException, Request, Response
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 ORIGIN = "https://farm.example:8443"
 HOST = "farm.example:8443"
@@ -19,7 +20,7 @@ def _request(
     settings: Settings, *, peer: str = PROXY, content_type: str = "application/json", **headers: str
 ) -> Request:
     if headers.get("host") == HOST:
-        headers.setdefault("x-forwarded-for", PROXY)
+        headers.setdefault("x-forwarded-for", peer)
     app = SimpleNamespace(state=SimpleNamespace(settings=settings))
     headers["content-type"] = content_type
     raw = [(name.encode(), value.encode()) for name, value in headers.items()]
@@ -77,6 +78,56 @@ def test_a_proxy_that_hides_its_clients_is_refused() -> None:
         check_write(request)
     assert refused.value.status_code == 403
     assert refused.value.detail == "the proxy must send X-Forwarded-For"
+
+
+UNTRUSTED = "the hub does not trust this proxy: set FORWARDED_ALLOW_IPS to its address"
+
+
+@pytest.mark.parametrize(
+    ("peer", "forwarded", "passes"),
+    [
+        (PROXY, PROXY, True),
+        ("2001:db8::7", "[2001:DB8:0::7]:4711", True),
+        ("203.0.113.7", "::ffff:203.0.113.7", True),
+        ("::ffff:203.0.113.7", "10.0.0.1, 203.0.113.7:4711", True),
+        (PROXY, "203.0.113.7", False),
+        (PROXY, "unknown", False),
+        ("testclient", "testclient", False),
+    ],
+)
+def test_the_client_must_be_one_the_proxy_named(peer: str, forwarded: str, passes: bool) -> None:
+    public = {"host": HOST, "origin": ORIGIN, "x-forwarded-for": forwarded}
+    request = _request(Settings(public_origin=ORIGIN), peer=peer, **public)
+
+    if passes:
+        check_write(request)
+    else:
+        with pytest.raises(HTTPException) as refused:
+            check_write(request)
+        assert refused.value.detail == UNTRUSTED
+
+
+@pytest.mark.parametrize("client", ["203.0.113.7", "2001:db8::7"])
+@pytest.mark.parametrize(
+    ("proxy", "trusted", "passes"),
+    [
+        ("127.0.0.1", "127.0.0.1", True),
+        (PROXY, PROXY, True),
+        (PROXY, "127.0.0.1", False),
+    ],
+)
+async def test_what_uvicorn_makes_of_the_readme_samples(
+    client: str, proxy: str, trusted: str, passes: bool
+) -> None:
+    """nginx ($remote_addr) and Caddy both send the bare client address."""
+    public = {"host": HOST, "origin": ORIGIN, "x-forwarded-for": client}
+    request = _request(Settings(public_origin=ORIGIN), peer=proxy, **public)
+
+    async def app(scope, receive, send) -> None:
+        assert _passes(Request(scope)) is passes
+        assert scope["client"][0] == (client if passes else proxy)
+
+    await ProxyHeadersMiddleware(app, trusted)(request.scope, None, None)
 
 
 def test_local_writes_still_pass_beside_a_public_address() -> None:
