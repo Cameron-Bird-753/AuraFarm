@@ -91,6 +91,7 @@ describe('Login page', () => {
     const name = await screen.findByLabelText('Name')
     const password = screen.getByLabelText('Password')
     expect(name.getAttribute('autocomplete')).toBe('username')
+    expect(name.hasAttribute('aria-describedby')).toBe(false)
     expect(password.getAttribute('autocomplete')).toBe('current-password')
     expect(password.getAttribute('type')).toBe('password')
     expect(document.activeElement).toBe(name)
@@ -105,6 +106,7 @@ describe('Login page', () => {
     await signIn(user)
 
     expect(await screen.findByRole('heading', { name: 'Cases' })).toBeDefined()
+    expect(document.activeElement).toBe(screen.getByRole('main'))
     expect(window.location.hash).toBe('#/cases')
     expect(store).not.toHaveBeenCalled()
     expect(localStorage).toHaveLength(0)
@@ -177,9 +179,10 @@ describe('Login page', () => {
     stubHub(true)
     render(<App />)
 
-    expect(
-      await screen.findByText('python -m aurafarm_hub user add <name> --role admin'),
-    ).toBeDefined()
+    const command = await screen.findByLabelText('Command that makes the first admin')
+    expect(command.textContent).toBe('python -m aurafarm_hub user add <name> --role admin')
+    // Each word is one piece that the style keeps on one line.
+    expect([...command.querySelectorAll('span')].map((word) => word.textContent)).toContain('--role')
     expect(screen.getByText(/on the hub's machine/).textContent).toContain('PYTHONPATH')
   })
 
@@ -196,7 +199,11 @@ describe('Login page', () => {
 
     hub.refuse = answer({ detail: 'sign in' }, 401)
     await user.click(screen.getByRole('link', { name: 'Topology' }))
-    expect(await screen.findByText('You were signed out')).toBeDefined()
+    const note = await screen.findByText('You were signed out')
+    const name = screen.getByLabelText('Name')
+    expect(document.activeElement).toBe(name)
+    expect(name.getAttribute('aria-describedby')).toBe(note.id)
+    expect(note.id).not.toBe('')
     expect(screen.getByLabelText('Password')).toBeDefined()
     expect(screen.queryByRole('navigation')).toBeNull()
   })

@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useState, type FormEvent, type ReactNode } from 'react'
 
 import { failure, FormMessage, type Message } from './FormMessage'
 import { useSession } from './useSession'
@@ -25,6 +25,8 @@ export function CheckingSession() {
   )
 }
 
+const FIRST_ADMIN = 'python -m aurafarm_hub user add <name> --role admin'
+
 /** How to make the first admin: nobody can sign in before that. */
 function FirstAdmin() {
   return (
@@ -35,7 +37,15 @@ function FirstAdmin() {
         and <code>AURAFARM_*</code> variables:
       </p>
       <pre tabIndex={0} aria-label="Command that makes the first admin">
-        <code>{'python -m aurafarm_hub user add <name> --role admin'}</code>
+        <code>
+          {/* A line may break between the words only, never inside "--role". */}
+          {FIRST_ADMIN.split(' ').map((word, index) => (
+            <Fragment key={index}>
+              {index > 0 && ' '}
+              <span>{word}</span>
+            </Fragment>
+          ))}
+        </code>
       </pre>
       <p>Then sign in here.</p>
     </section>
@@ -49,6 +59,8 @@ export function LoginPage({ setupNeeded, ended }: { setupNeeded: boolean; ended:
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<Message | null>(null)
+
+  const showEnded = ended && message === null && !busy
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -68,8 +80,8 @@ export function LoginPage({ setupNeeded, ended }: { setupNeeded: boolean; ended:
     <Gate>
       <main className="gate-card">
         <h2>Sign in</h2>
-        {ended && message === null && !busy && (
-          <p className="gate-note" role="status">
+        {showEnded && (
+          <p id="login-ended" className="gate-note" role="status">
             You were signed out
           </p>
         )}
@@ -84,6 +96,7 @@ export function LoginPage({ setupNeeded, ended }: { setupNeeded: boolean; ended:
             autoComplete="username"
             autoCapitalize="none"
             spellCheck={false}
+            aria-describedby={showEnded ? 'login-ended' : undefined}
             autoFocus
             required
             maxLength={256}

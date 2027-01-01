@@ -172,6 +172,11 @@ body {
   padding: var(--space-5);
 }
 
+/* It gets the focus once, after a sign-in: nothing to show around a whole page. */
+.app-main:focus-visible {
+  outline: none;
+}
+
 .app-main h2 {
   margin: 0 0 var(--space-3);
   font-size: 1.15rem;

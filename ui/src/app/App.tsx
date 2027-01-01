@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react'
+
 import { CheckingSession, LoginPage } from '../auth/LoginPage'
 import { SessionProvider, useSession } from '../auth/useSession'
 import { CasesPage } from '../cases/CasesPage'
@@ -104,6 +106,17 @@ function Page({ route }: { route: HashRoute }) {
 function SignedInApp() {
   const route = useHashRoute()
   const { session } = useSession()
+  const main = useRef<HTMLElement>(null)
+  const before = useRef(session.state)
+
+  // The login form is gone after a sign-in: go on at the page that replaced it.
+  useEffect(() => {
+    if (before.current === 'signed-out' && session.state === 'signed-in') {
+      main.current?.focus()
+    }
+    before.current = session.state
+  }, [session.state])
+
   if (session.state === 'checking') {
     return <CheckingSession />
   }
@@ -112,7 +125,7 @@ function SignedInApp() {
   }
   return (
     <SampleDataProvider>
-      <Shell route={route}>
+      <Shell route={route} mainRef={main}>
         <Page route={route} />
       </Shell>
     </SampleDataProvider>

@@ -82,7 +82,10 @@
 .gate-setup pre {
   margin: var(--space-2) 0 0;
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
+}
+
+.gate-setup pre span {
+  white-space: nowrap;
 }
 
 .auth-form {

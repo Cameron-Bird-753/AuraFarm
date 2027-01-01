@@ -84,6 +84,8 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: 'AuraFarm' })).toBeDefined()
     expect(await screen.findByText('Hub 0.1.0 · demo mode')).toBeDefined()
     expect(screen.getByText('DEMO')).toBeDefined()
+    // Only a sign-in moves the focus, not a page that opens signed in.
+    expect(document.activeElement).toBe(document.body)
     expect(screen.queryByText('LIVE')).toBeNull()
   })
 
