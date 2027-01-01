@@ -4,6 +4,7 @@ import { getJson } from '../api/client'
 import type { ServiceDetail, ServiceSummary, Topology } from '../api/types'
 import { useApi } from '../api/useApi'
 import { TodoBadge } from '../app/TodoBadge'
+import { AdminOnly, useCanWrite } from '../auth/limits'
 import { runCheck, getRunbooks } from '../data'
 import type { CheckResult } from '../data/types'
 import { useFeatureData } from '../data/useFeatureData'
@@ -18,6 +19,7 @@ type DetailState =
   | { state: 'ready'; detail: ServiceDetail }
 
 function Walk({ steps }: { steps: RunbookStep[] }) {
+  const canWrite = useCanWrite()
   const [marks, setMarks] = useState<Record<string, StepMark>>({})
   const [results, setResults] = useState<Record<string, CheckResult | 'running' | 'failed'>>({})
 
@@ -65,7 +67,7 @@ function Walk({ steps }: { steps: RunbookStep[] }) {
                   {item.check !== null && (
                     <button
                       type="button"
-                      disabled={!reachable || result === 'running'}
+                      disabled={!canWrite || !reachable || result === 'running'}
                       onClick={() => run(item)}
                     >
                       Run
@@ -158,6 +160,7 @@ function CantReachRunbook() {
     <div className="runbook-run">
       <h3>{CANT_REACH.title}</h3>
       <p className="runbook-note">{CANT_REACH.summary}</p>
+      <AdminOnly />
       {services.state === 'error' && (
         <p role="alert" className="runbook-note">
           Could not load services: {services.message}

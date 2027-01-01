@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import type { ServiceSummary } from '../api/types'
 import { useApi } from '../api/useApi'
 import { TodoBadge } from '../app/TodoBadge'
+import { AdminOnly, useCanWrite } from '../auth/limits'
 import { createCase, runCheck } from '../data'
 import type { CheckKind } from '../data/types'
 import { useHubMode } from '../data/useHubMode'
@@ -39,6 +40,7 @@ export function ConsolePage() {
 }
 
 function ConsoleBody() {
+  const canWrite = useCanWrite()
   const services = useApi<ServiceSummary[]>('/api/services')
   const [selected, setSelected] = useState('')
   const [portText, setPortText] = useState('')
@@ -138,6 +140,7 @@ function ConsoleBody() {
     <div className="console">
       <section className="console-col" aria-labelledby="console-checks-title">
         <h3 id="console-checks-title">Manual checks</h3>
+        <AdminOnly />
         {services.state === 'error' && (
           <p className="console-note" role="alert">
             Could not load targets: {services.message}
@@ -178,7 +181,7 @@ function ConsoleBody() {
             <button
               key={button.kind}
               type="button"
-              disabled={target === undefined || !canRun(button.kind, target)}
+              disabled={!canWrite || target === undefined || !canRun(button.kind, target)}
               onClick={() => onCheck(button.kind)}
             >
               {button.label}
@@ -202,7 +205,9 @@ function ConsoleBody() {
           <button
             type="button"
             disabled={
-              save.state === 'saving' || saveable.every((entry) => savedEntries.has(entry.id))
+              !canWrite ||
+              save.state === 'saving' ||
+              saveable.every((entry) => savedEntries.has(entry.id))
             }
             onClick={saveAsCase}
           >
@@ -243,7 +248,7 @@ function ConsoleBody() {
               <div className="console-buttons">
                 <button
                   type="button"
-                  disabled={entry.result === null}
+                  disabled={!canWrite || entry.result === null}
                   onClick={() => start(entry.kind, entry.service, entry.target, entry.port)}
                 >
                   Re-run
