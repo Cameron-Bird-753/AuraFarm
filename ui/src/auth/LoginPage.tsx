@@ -25,6 +25,21 @@ export function CheckingSession() {
   )
 }
 
+/** The hub runs without its database: no way in, and nothing to show. The provider keeps asking. */
+export function LoginUnavailable() {
+  return (
+    <Gate>
+      <main className="gate-card">
+        <h2>Login is unavailable</h2>
+        <p className="gate-note" role="status">
+          The hub is running, but it cannot open its user database. This page checks again by
+          itself.
+        </p>
+      </main>
+    </Gate>
+  )
+}
+
 const FIRST_ADMIN = 'python -m aurafarm_hub user add <name> --role admin'
 
 /** How to make the first admin: nobody can sign in before that. */

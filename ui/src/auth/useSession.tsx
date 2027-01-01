@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 
-import { getJson, onSessionEnded, send, sendJson, sessionChanged } from '../api/client'
+import { ApiError, getJson, onSessionEnded, send, sendJson, sessionChanged } from '../api/client'
 import type { AuthSession, SessionUser } from '../api/types'
 
 /** What the UI knows about the sign-in. Kept in memory only: the cookie is the hub's. */
@@ -17,6 +17,8 @@ export type SessionState =
   | { state: 'checking' }
   /** The hub did not answer: the app shows its "Hub unreachable" state, without a user. */
   | { state: 'down' }
+  /** The hub answers, but without its database it cannot say who is signed in. */
+  | { state: 'unavailable' }
   | {
       state: 'signed-out'
       setupNeeded: boolean
@@ -48,7 +50,12 @@ function fromHub(body: AuthSession): SessionState {
     : { state: 'signed-in', auth: body.auth, user: body.user }
 }
 
-/** How long to wait before asking a hub that did not answer again. */
+/** The hub's own 503. One from a proxy in front of it means that the hub is down. */
+function isUnavailable(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 503 && error.message === 'login is unavailable'
+}
+
+/** How long to wait before asking again, when the hub could not say who is signed in. */
 export const RETRY_MS = 5_000
 
 /**
@@ -70,6 +77,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     let running: AbortController | null = null
     let timer: number | undefined
 
+    /** Take over what a reading found; the same as before changes nothing. */
+    function settle(next: SessionState) {
+      const { state } = latest.current
+      if (state === next.state) {
+        return
+      }
+      if (state === 'down') {
+        setRecoveries((count) => count + 1)
+      }
+      change(next)
+    }
+
     function read() {
       if (running !== null) {
         return
@@ -83,25 +102,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             return
           }
           running = null
-          if (latest.current.state === 'down') {
-            setRecoveries((count) => count + 1)
-          }
-          change(fromHub(body))
+          settle(fromHub(body))
         })
-        .catch(() => {
+        .catch((error: unknown) => {
           if (controller.signal.aborted) {
             return
           }
           running = null
-          if (latest.current.state !== 'down') {
-            change({ state: 'down' })
-          }
+          settle({ state: isUnavailable(error) ? 'unavailable' : 'down' })
           timer = window.setTimeout(read, RETRY_MS)
         })
     }
 
     function readAgain() {
-      if (latest.current.state === 'down') {
+      if (latest.current.state === 'down' || latest.current.state === 'unavailable') {
         read()
       }
     }

@@ -129,3 +129,59 @@ describe('A hub that does not answer at first', () => {
     expect(hub.calls).not.toContain('/api/users')
   })
 })
+
+describe('A hub without its database', () => {
+  /** Health answers, everything else is `status`. */
+  function refuseAll(status: number, detail: string) {
+    const stub = vi.fn(async (input: unknown) =>
+      String(input) === '/api/health'
+        ? answer({ status: 'ok', version: '0.1.0', mode: 'live', contract: 1 })
+        : answer({ detail }, status),
+    )
+    vi.stubGlobal('fetch', stub)
+    return stub
+  }
+
+  it.each(['#/cases', '#/status'])('says so at %s in place of the app, and goes on', async (hash) => {
+    const stub = refuseAll(503, 'login is unavailable')
+    window.history.replaceState(null, '', hash)
+    render(<App />)
+    await wait(0)
+    expect(screen.getByRole('heading', { name: 'Login is unavailable' })).toBeDefined()
+    expect(screen.queryByText('Hub unreachable')).toBeNull()
+    expect(screen.queryByRole('navigation')).toBeNull()
+    expect(screen.queryByLabelText('Password')).toBeNull()
+    expect(stub.mock.calls.map(([input]) => input).sort()).toEqual([
+      '/api/auth/session',
+      '/api/health',
+    ])
+
+    window.history.replaceState(null, '', '#/cases')
+    fireEvent(window, new Event('hashchange'))
+    const hub = stubHub()
+    hub.session = { auth: 'on', user: null, setup_needed: false }
+    await wait(RETRY_MS)
+    expect(screen.getByLabelText('Password')).toBeDefined()
+  })
+
+  it('takes a 503 of a proxy for a hub that is down', async () => {
+    refuseAll(503, 'no upstream')
+    render(<App />)
+    await wait(0)
+    expect(screen.queryByText('Login is unavailable')).toBeNull()
+    expect(screen.getByText('Hub unreachable')).toBeDefined()
+  })
+
+  it('has read the health again when a hub that was down comes back without it', async () => {
+    stubHub()
+    render(<App />)
+    await wait(0)
+    refuseAll(503, 'login is unavailable')
+    await wait(RETRY_MS)
+    expect(screen.getByText('Login is unavailable')).toBeDefined()
+    const hub = stubHub()
+    hub.session = { auth: 'on', user: ADMIN, setup_needed: false }
+    await wait(RETRY_MS)
+    expect(screen.getByText('Hub 0.1.0 · live mode')).toBeDefined()
+  })
+})

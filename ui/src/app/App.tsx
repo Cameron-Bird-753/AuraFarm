@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 
-import { CheckingSession, LoginPage } from '../auth/LoginPage'
+import { CheckingSession, LoginPage, LoginUnavailable } from '../auth/LoginPage'
 import { SessionProvider, useSession } from '../auth/useSession'
 import { CasesPage } from '../cases/CasesPage'
 import { ConsolePage } from '../console/ConsolePage'
@@ -119,6 +119,9 @@ function SignedInApp() {
 
   if (session.state === 'checking') {
     return <CheckingSession />
+  }
+  if (session.state === 'unavailable') {
+    return <LoginUnavailable />
   }
   if (session.state === 'signed-out' && route.page !== 'status') {
     return <LoginPage setupNeeded={session.setupNeeded} ended={session.ended} />
