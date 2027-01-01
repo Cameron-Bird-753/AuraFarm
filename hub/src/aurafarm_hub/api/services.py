@@ -7,8 +7,7 @@ without an entity has ``health: null``.
 
 from __future__ import annotations
 
-import asyncio
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from typing import Any
 
 from aurafarm_sdk.ids import parse_id
@@ -38,22 +37,6 @@ def _event_payload(event: HealthEvent, redact: Callable[[str], str]) -> dict[str
     if payload.get("detail") is not None:
         payload["detail"] = redact(payload["detail"])
     return payload
-
-
-async def _health_for(registry: Registry, entity: str | None) -> Health | None:
-    """Return the health of the instance owning ``entity``; ``None`` when there is none."""
-    if entity is None:
-        return None
-    adapter, instance, _ = parse_id(entity)
-    try:
-        return await registry.health(instance_key(adapter, instance))
-    except KeyError:  # the inventory names an instance that is not configured
-        return None
-
-
-async def _healths(registry: Registry, services: Iterable[Service]) -> list[Health | None]:
-    """Return the health of each service in order, asking the instances at the same time."""
-    return list(await asyncio.gather(*(_health_for(registry, item.entity) for item in services)))
 
 
 def _service_payload(
@@ -87,9 +70,10 @@ async def list_services(request: Request) -> list[dict[str, Any]]:
     inventory: Inventory = request.app.state.inventory
     registry: Registry = request.app.state.registry
     items = sorted(inventory.services, key=lambda item: item.id)
+    healths = await registry.entity_healths(item.entity for item in items)
     return [
         _service_payload(service, health, registry.redact)
-        for service, health in zip(items, await _healths(registry, items), strict=True)
+        for service, health in zip(items, healths, strict=True)
     ]
 
 
@@ -103,7 +87,9 @@ async def get_service(service_id: str, request: Request) -> dict[str, Any]:
     except KeyError:
         raise HTTPException(status_code=404, detail=registry.redact("unknown service")) from None
     needed = [inventory.service(item) for item in dependencies(inventory, service_id)]
-    health, *needed_health = await _healths(registry, [service, *needed])
+    health, *needed_health = await registry.entity_healths(
+        item.entity for item in (service, *needed)
+    )
     payload = _service_payload(service, health, registry.redact)
     payload["dependencies"] = [
         _dependency_payload(item, item_health)

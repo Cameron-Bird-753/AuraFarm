@@ -7,7 +7,6 @@ and returns the differences with the inventory. It never writes the YAML files.
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -18,7 +17,7 @@ from aurafarm_sdk.models import Entity
 from fastapi import APIRouter, Request
 
 from aurafarm_hub.inventory import Inventory
-from aurafarm_hub.registry import DiscoveryError, Registry, instance_key
+from aurafarm_hub.registry import DiscoveryError, Registry, ask_each, instance_key
 from aurafarm_hub.store import Store
 
 router = APIRouter()
@@ -101,8 +100,8 @@ async def discovery(request: Request) -> dict[str, Any]:
     instances: dict[str, str] = {}
     entities: list[Entity] = []
     errors: list[dict[str, str]] = []
-    answers = await asyncio.gather(*(_discover(registry, key) for key in keys))
-    for key, found in zip(keys, answers, strict=True):
+    answers = await ask_each(lambda key: _discover(registry, key), keys)
+    for key, found in answers.items():
         if isinstance(found, DiscoveryError):
             errors.append({"instance": key, "reason": _error_reason(found, registry.redact)})
             continue

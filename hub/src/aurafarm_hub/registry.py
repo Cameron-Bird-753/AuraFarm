@@ -19,7 +19,7 @@ import logging
 import math
 import re
 from collections import deque
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
@@ -62,6 +62,8 @@ _SECRET_ERRORS = (SecretMissingError, SecretUnreadableError, PermissionError)
 METRICS_MAX_AGE = 15.0
 #: Seconds all adapters together get to close their clients at shutdown.
 CLOSE_SECONDS = 2.0
+#: Instances one API request asks at the same time.
+MAX_ASKED = 4
 #: CPU samples kept per host, in memory only.
 CPU_HISTORY = 24
 
@@ -121,6 +123,19 @@ class _TrackingProvider:
         if value is not None:
             self.values.add(value)
         return value
+
+
+async def ask_each[T](ask: Callable[[str], Awaitable[T]], keys: Iterable[str]) -> dict[str, T]:
+    """Return ``ask(key)`` for each distinct key, :data:`MAX_ASKED` at the same time."""
+    slots = asyncio.Semaphore(MAX_ASKED)
+
+    async def limited(key: str) -> T:
+        async with slots:
+            return await ask(key)
+
+    distinct = list(dict.fromkeys(keys))
+    answers = await asyncio.gather(*(limited(key) for key in distinct))
+    return dict(zip(distinct, answers, strict=True))
 
 
 async def _close(close: Callable[[], Any]) -> None:
@@ -397,6 +412,18 @@ class Registry:
             self._health_checks[key] = seen + 1
             self._record_health(key, health)
             return health
+
+    async def entity_healths(self, entities: Iterable[str | None]) -> list[Health | None]:
+        """Return the health of the instance owning each entity, in order.
+
+        Each instance is asked once, however many entities it owns. The answer is
+        ``None`` for no entity and for an instance that is not configured.
+        """
+        owners = [
+            None if entity is None else instance_key(*parse_id(entity)[:2]) for entity in entities
+        ]
+        healths = await ask_each(self.health, (key for key in owners if key in self._adapters))
+        return [healths.get(key) for key in owners]
 
     def _record_health(self, key: str, health: Health) -> None:
         """Store a fresh check, redacting ``detail`` the same way the API does."""
