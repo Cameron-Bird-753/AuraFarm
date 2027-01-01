@@ -12,10 +12,10 @@ from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Request
 
+from aurafarm_hub.config import LOOPBACK_NAMES
+
 #: Methods that change nothing.
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
-#: Names that always mean this machine.
-LOOPBACK_NAMES = frozenset({"127.0.0.1", "localhost", "::1"})
 
 _HOST_RE = re.compile(r"^(?:\[(?P<v6>[^\]]+)\]|(?P<name>[^:\[\]]+))(?::\d{1,5})?$")
 
