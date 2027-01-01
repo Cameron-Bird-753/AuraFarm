@@ -9,9 +9,12 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from aurafarm_hub import __version__
 from aurafarm_hub.api import (
+    auth,
     cases,
     checks,
     discovery,
@@ -73,6 +76,26 @@ async def _invalid_request(request: Request, exc: Exception) -> JSONResponse:
     return JSONResponse({"detail": errors}, status_code=422)
 
 
+class _NoStore:
+    """Mark every answer about users and sessions, errors included, as not to be cached."""
+
+    PATHS = ("/api/auth", "/api/users")
+
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async def send_marked(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)["Cache-Control"] = "no-store"
+            await send(message)
+
+        marked = scope["type"] == "http" and any(
+            scope["path"] == path or scope["path"].startswith(path + "/") for path in self.PATHS
+        )
+        await self._app(scope, receive, send_marked if marked else send)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the hub application, using ``settings`` or the environment."""
     settings = settings if settings is not None else load_settings()
@@ -89,12 +112,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.add_exception_handler(RequestValidationError, _invalid_request)
+    app.add_middleware(_NoStore)
     app.state.store = None
     app.state.poller = None
     app.state.check_slots = asyncio.Semaphore(MAX_CHECKS)
     app.state.inventory = load_inventory(app.state.settings.inventory_dir)
     app.state.registry = Registry(app.state.settings)
     app.include_router(health.router)
+    app.include_router(auth.router)
     app.include_router(services.router)
     app.include_router(topology.router)
     app.include_router(discovery.router)

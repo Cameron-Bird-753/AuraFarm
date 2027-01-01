@@ -22,7 +22,7 @@ _PREFIX = f"scrypt${_N}${_R}${_P}$"
 
 
 def _derive(password: str, salt: bytes) -> bytes:
-    # surrogatepass: JSON can carry lone surrogates, and any text must cost one hash.
+    # surrogatepass: every str can be hashed, so no odd text takes a shortcut.
     secret = password.encode("utf-8", "surrogatepass")
     return hashlib.scrypt(secret, salt=salt, n=_N, r=_R, p=_P, maxmem=_MAXMEM, dklen=_KEY_BYTES)
 

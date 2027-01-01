@@ -23,12 +23,6 @@ def _client(**settings: object) -> TestClient:
     def probe(request: Request) -> dict[str, object]:
         return request.state.user.model_dump()
 
-    # Stand-ins until the login routes exist (af-1035).
-    @app.post("/api/auth/login")
-    @app.post("/api/auth/logout")
-    def login() -> None:
-        return None
-
     return TestClient(app, base_url="http://127.0.0.1:8470", client=("127.0.0.1", 50000))
 
 

@@ -82,14 +82,17 @@ through the store and sets the cookie, without entering the lifespan (that would
   true while no enabled admin exists.
 - `POST /api/auth/login` `{"username", "password"}` -> 200 `{"user": {...}}` and the cookie. Every failure (unknown name, wrong
   password, disabled user) is the same 401 `{"detail": "wrong name or password"}`, and an unknown or disabled name costs one
-  hash check too. Any text is accepted as name or password up to 256 characters each (so a badly formed name is the same 401). A login always makes a new token and deletes the session that the request carried.
+  hash check too. Any text is accepted as name or password up to 256 characters each (so a badly formed name is the same 401); longer text, or text that is not valid Unicode (a lone surrogate), is 422. A login always makes a new token and deletes the session that the request carried.
 - `POST /api/auth/logout` -> 200 `{"user": null}`, deletes the session and clears the cookie; also fine without one.
-- `POST /api/auth/password` `{"current", "new"}` -> 200; wrong `current` is 403 `{"detail": "wrong password"}` (not 401: the
+- `POST /api/auth/password` `{"current", "new"}` -> 200 `{"user": {...}}`, the same user as login answers; the current session
+  stays and the user's other sessions end. Wrong `current` is 403 `{"detail": "wrong password"}` (not 401: the
   session is still good).
 - `GET /api/users` -> `[{"id", "username", "role", "disabled", "created_at"}]`, by name. `POST /api/users`
   `{"username", "role", "password"}` -> 201, or 409 for a taken name. `PATCH /api/users/{id}` with any of `role`, `disabled`, `password`
   -> 200, 404, or 409 `{"detail": "the last admin must stay"}`. Unknown fields are 422. No answer ever has a hash or token.
-- With `auth=off` login, password and the users routes answer 409 `{"detail": "login is off"}`.
+- With `auth=off` login, password and the users routes answer 409 `{"detail": "login is off"}`, whatever the body; logout
+  answers 200 as usual.
+- With `auth=on` and no store open, session, login and logout answer 503 `{"detail": "login is unavailable"}` too.
 - **Slowing down guesses**, in memory: after 5 failures for the same (name, client address) within 15 minutes, and after 20
   failures from one client address, login answers 429 with `Retry-After` until the window has moved on, without checking the password. Wrong
   `current` passwords count the same way. At most 1,000 pairs are kept, oldest dropped. A try is counted

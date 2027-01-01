@@ -33,6 +33,12 @@ def login_store(request: Request) -> Store:
     return store
 
 
+def login_is_on(request: Request) -> None:
+    """Dependency of the routes that make no sense while login is off: 409."""
+    if request.app.state.settings.auth == "off":
+        raise HTTPException(status_code=409, detail="login is off")
+
+
 def identify(request: Request) -> Identity | None:
     """Return who sent the request, or ``None`` without a live session."""
     if request.app.state.settings.auth == "off":
