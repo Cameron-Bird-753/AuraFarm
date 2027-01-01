@@ -185,6 +185,7 @@ describe('Users page', () => {
     const open = (await row('kim')).getByRole('button', { name: 'Set password' })
     await user.click(open)
     const form = within(screen.getByRole('form', { name: 'Set password: kim' }))
+    expect(document.activeElement).toBe(form.getByLabelText('New password'))
     await user.type(form.getByLabelText('New password'), PASSWORD)
     await user.type(form.getByLabelText('Repeat new password'), `${PASSWORD}{Enter}`)
 

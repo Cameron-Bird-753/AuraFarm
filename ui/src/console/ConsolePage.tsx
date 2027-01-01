@@ -140,7 +140,6 @@ function ConsoleBody() {
     <div className="console">
       <section className="console-col" aria-labelledby="console-checks-title">
         <h3 id="console-checks-title">Manual checks</h3>
-        <AdminOnly />
         {services.state === 'error' && (
           <p className="console-note" role="alert">
             Could not load targets: {services.message}
@@ -176,6 +175,7 @@ function ConsoleBody() {
             </option>
           ))}
         </select>
+        <AdminOnly />
         <div className="console-buttons">
           {CHECK_BUTTONS.map((button) => (
             <button

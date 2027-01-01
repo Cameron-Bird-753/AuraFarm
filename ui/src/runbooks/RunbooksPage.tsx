@@ -50,6 +50,7 @@ function Walk({ steps }: { steps: RunbookStep[] }) {
 
   return (
     <>
+      <AdminOnly />
       <ol className="runbook-steps">
         {steps.map((item, index) => {
           const result = results[item.id]
@@ -160,7 +161,6 @@ function CantReachRunbook() {
     <div className="runbook-run">
       <h3>{CANT_REACH.title}</h3>
       <p className="runbook-note">{CANT_REACH.summary}</p>
-      <AdminOnly />
       {services.state === 'error' && (
         <p role="alert" className="runbook-note">
           Could not load services: {services.message}

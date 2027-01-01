@@ -20,8 +20,10 @@ export function NewPasswordFields({
   id,
   password,
   onChange,
+  autoFocus = false,
 }: {
   id: string
+  autoFocus?: boolean
   password: NewPassword
   onChange: (password: NewPassword) => void
 }) {
@@ -32,6 +34,7 @@ export function NewPasswordFields({
         id={`${id}-new`}
         type="password"
         autoComplete="new-password"
+        autoFocus={autoFocus}
         aria-describedby={`${id}-hint`}
         required
         value={password.value}

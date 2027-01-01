@@ -25,7 +25,7 @@ export function UserRow({
 
   const name = user.username
   const otherRole = user.role === 'admin' ? 'viewer' : 'admin'
-  const who = isSelf ? 'You are' : `${name} is`
+  const who = isSelf ? 'You are' : 'They are'
   const step = {
     role: {
       open: `Make ${otherRole}`,
@@ -142,7 +142,12 @@ export function UserRow({
         >
           <p>{step[action].question}</p>
           {action === 'password' && (
-            <NewPasswordFields id={`user-${user.id}`} password={password} onChange={setPassword} />
+            <NewPasswordFields
+              id={`user-${user.id}`}
+              password={password}
+              onChange={setPassword}
+              autoFocus
+            />
           )}
           <div className="users-actions">
             {/* Cancel comes first and has the focus: a second Enter changes nothing. */}

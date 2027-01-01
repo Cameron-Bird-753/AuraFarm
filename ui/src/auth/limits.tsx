@@ -1,3 +1,4 @@
+import './auth.css'
 import { useSession } from './useSession'
 
 /**
@@ -11,5 +12,5 @@ export function useCanWrite(): boolean {
 
 /** The line next to controls that a viewer cannot use; nothing for anyone else. */
 export function AdminOnly() {
-  return useCanWrite() ? null : <p className="page-note">Only an admin can do this</p>
+  return useCanWrite() ? null : <p className="admin-only">Only an admin can do this</p>
 }

@@ -108,6 +108,13 @@
   cursor: pointer;
 }
 
+@media (max-width: 480px) {
+  .users-row > .users-actions button {
+    padding: 0.3rem 0.5rem;
+    font-size: 0.85rem;
+  }
+}
+
 .users-actions button:hover,
 .users-actions button[aria-expanded='true'] {
   border-color: var(--accent);

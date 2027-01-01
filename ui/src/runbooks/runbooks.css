@@ -90,3 +90,7 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+.runbook-run .admin-only {
+  margin: var(--space-2) 0;
+}
