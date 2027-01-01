@@ -80,6 +80,26 @@ class HealthEvent(BaseModel):
     checked_at: datetime
 
 
+def make_private(path: Path) -> None:
+    """Create ``path`` if needed and let only its owner read it and its side files.
+
+    It holds password hashes. SQLite gives a new ``-wal`` and ``-shm`` the mode of the
+    database file. An existing file is never opened here: closing it would drop the locks
+    SQLite holds on it in this process.
+    """
+    real = path.resolve()
+    try:
+        os.close(os.open(real, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600))
+    except FileExistsError:
+        pass
+    for name in (real, Path(f"{real}-wal"), Path(f"{real}-shm")):
+        if name.is_file():
+            try:
+                name.chmod(0o600)
+            except FileNotFoundError:
+                pass  # Another process closed the database just now.
+
+
 def _use_wal(connection: sqlite3.Connection) -> None:
     """Switch to WAL, trying again while another process does the same.
 
@@ -155,6 +175,11 @@ class Store:
             file_path.parent.mkdir(parents=True, exist_ok=True)
             target = str(file_path)
             journal_mode = "WAL"
+            if os.name == "posix":
+                try:
+                    make_private(file_path)
+                except OSError as exc:
+                    raise StoreError(f"cannot protect database {target!r}: {exc}") from exc
 
         try:
             connection = sqlite3.connect(target, isolation_level=None, check_same_thread=False)

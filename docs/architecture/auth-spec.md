@@ -41,6 +41,8 @@ Rules:
 - Making a session checks again, in its own transaction, that the user is enabled and that the stored hash is the one that was just
   verified, so a password change during the slow hash check cannot be overtaken.
 - Every method takes `now` as an argument, as the case methods do.
+- On Linux and macOS the database and its `-wal` and `-shm` files are readable by their owner only (0600), old files too, so run
+  the `user` command as the same account as the hub.
 
 Command line (`python -m aurafarm_hub user ...`, same environment variables as the hub):
 `user add <name> --role admin|viewer`, `user passwd <name>`, `user list`. Each prints the database path it used. Roles and disabling are done

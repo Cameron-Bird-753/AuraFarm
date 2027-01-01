@@ -22,6 +22,9 @@ with the same `AURAFARM_*` variables as the hub:
 PYTHONPATH=hub/src:sdk/src python -m aurafarm_hub user add <name> --role admin
 ```
 
+Run it as the same account as the hub: on Linux and macOS only the owner of the
+database file can read it.
+
 It asks for a password of at least 12 characters and prints the database it
 used. `user passwd <name>` resets a forgotten password and `user list` shows the
 users; an admin does the rest on the Users page. In a script, `--password-stdin`
