@@ -35,7 +35,7 @@ App lifecycle (`create_app`): a FastAPI `lifespan` opens the store at startup (`
 ## 3. Discovery proposals (af-1011)
 - `Registry.discover(key) -> list[Entity]`: calls `adapter.discover()` with the hub-side timeout (same as health). Only instances whose manifest lists the `discover` capability are asked; the registry keeps the manifest per instance for this.
 - `Store.save_entities(instance_key, entities, seen_at)`: upserts table `entities` (section 4); `first_seen` is kept from the first time, `last_seen` updated; `attributes` stored as JSON text (`json.dumps(..., sort_keys=True)`).
-- `GET /api/discovery`: asks every discover-capable instance (one at a time; a timeout or error is mapped like health: `timeout` / `unreachable` with the exception class name only), saves the entities when the store is open, and returns proposals, never changing YAML:
+- `GET /api/discovery`: asks every discover-capable instance (all at the same time; a timeout or error is mapped like health: `timeout` / `unreachable` with the exception class name only), saves the entities when the store is open, and returns proposals, never changing YAML:
   - `new`: entities an adapter reported whose `id` is not the `entity` of any inventory host or service: `{"id", "kind", "name", "instance"}`, sorted by `id`.
   - `missing`: inventory hosts and services whose `entity` belongs to an instance that answered but did not report that id: `{"item": "host:<id>" | "service:<id>", "entity"}`, sorted by `item`.
   - `matched`: count of inventory entities that were reported.

@@ -8,6 +8,8 @@ no entity. Edges point from the dependent item to the item it needs.
 
 from __future__ import annotations
 
+import asyncio
+
 from aurafarm_sdk.ids import parse_id
 from fastapi import APIRouter, Request
 
@@ -43,6 +45,9 @@ def _add_edge(
 
 
 async def _nodes(inventory: Inventory, registry: Registry) -> list[dict[str, str]]:
+    entities = [item.entity for item in (*inventory.hosts, *inventory.services)]
+    # Asked at the same time; the answers come back in the order of ``entities``.
+    statuses = iter(await asyncio.gather(*(_node_status(registry, item) for item in entities)))
     nodes: list[dict[str, str]] = []
     for vlan in inventory.vlans:
         nodes.append(
@@ -54,7 +59,7 @@ async def _nodes(inventory: Inventory, registry: Registry) -> list[dict[str, str
                 "id": f"host:{host.id}",
                 "kind": "host",
                 "label": host.name,
-                "status": await _node_status(registry, host.entity),
+                "status": next(statuses),
             }
         )
     for service in inventory.services:
@@ -63,7 +68,7 @@ async def _nodes(inventory: Inventory, registry: Registry) -> list[dict[str, str
                 "id": f"service:{service.id}",
                 "kind": "service",
                 "label": service.name,
-                "status": await _node_status(registry, service.entity),
+                "status": next(statuses),
             }
         )
     return nodes

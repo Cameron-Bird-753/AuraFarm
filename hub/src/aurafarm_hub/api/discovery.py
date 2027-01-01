@@ -7,6 +7,7 @@ and returns the differences with the inventory. It never writes the YAML files.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from typing import Any
 
@@ -35,7 +36,7 @@ def _inventory_entities(inventory: Inventory) -> list[tuple[str, str]]:
 
 
 def _error_reason(error: DiscoveryError) -> str:
-    """Render a failure as ``timeout`` or ``unreachable: <ExceptionClass>``."""
+    """Render a failure as ``timeout`` or ``<code>: <short detail>``."""
     if error.detail is None:
         return error.reason.value
     return f"{error.reason.value}: {error.detail}"
@@ -77,6 +78,14 @@ def _missing_items(
     return missing
 
 
+async def _discover(registry: Registry, key: str) -> list[Entity] | DiscoveryError:
+    """Return what ``key`` reports, or why it failed, so one failure stays one failure."""
+    try:
+        return await registry.discover(key)
+    except DiscoveryError as exc:
+        return exc
+
+
 @router.get("/api/discovery")
 async def discovery(request: Request) -> dict[str, Any]:
     """Ask discover-capable instances and propose inventory changes."""
@@ -91,11 +100,10 @@ async def discovery(request: Request) -> dict[str, Any]:
     instances: dict[str, str] = {}
     entities: list[Entity] = []
     errors: list[dict[str, str]] = []
-    for key in keys:
-        try:
-            found = await registry.discover(key)
-        except DiscoveryError as exc:
-            errors.append({"instance": key, "reason": _error_reason(exc)})
+    answers = await asyncio.gather(*(_discover(registry, key) for key in keys))
+    for key, found in zip(keys, answers, strict=True):
+        if isinstance(found, DiscoveryError):
+            errors.append({"instance": key, "reason": _error_reason(found)})
             continue
         answered.add(key)
         if store is not None:
