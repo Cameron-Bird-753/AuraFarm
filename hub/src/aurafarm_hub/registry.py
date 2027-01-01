@@ -14,11 +14,12 @@ call is bounded by a hub-side timeout. See
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 import math
 import re
 from collections import deque
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
@@ -122,6 +123,13 @@ class _TrackingProvider:
         return value
 
 
+async def _close(close: Callable[[], Any]) -> None:
+    """Call an adapter's ``aclose``, also a plain function, inside the caller's task."""
+    result = close()
+    if inspect.isawaitable(result):
+        await result
+
+
 def instance_key(adapter: str, instance: str) -> str:
     """Return the registry key of the adapter instance ``adapter``/``instance``."""
     return f"{adapter}:{instance}"
@@ -210,7 +218,7 @@ class Registry:
         others open.
         """
         tasks = {
-            asyncio.create_task(close()): key
+            asyncio.create_task(_close(close)): key
             for key, adapter in self._adapters.items()
             if (close := getattr(adapter, "aclose", None)) is not None
         }

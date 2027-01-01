@@ -549,3 +549,25 @@ def test_timeout_above_the_hub_limit_is_logged_at_start(
     assert [record.getMessage() for record in caplog.records] == [
         "demo:high: http.timeout of 30 s has no effect, the hub stops every call after 5 s"
     ]
+
+
+async def test_aclose_survives_adapters_whose_aclose_is_not_a_coroutine(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    closed: list[str] = []
+
+    class Plain(_CountingAdapter):
+        def aclose(self) -> None:
+            if self.instance == "pve1":
+                raise RuntimeError("hunter2")
+            closed.append(self.instance)
+
+    _use_stub(monkeypatch, Plain)
+    registry = Registry(_settings())
+    registry.instances["demo:pve2"].aclose = "not callable"
+
+    await registry.aclose()
+
+    assert closed == ["opnsense", "truenas", "homeassistant"]
+    assert "demo:pve1 failed to close: RuntimeError" in caplog.text
+    assert "demo:pve2 failed to close: TypeError" in caplog.text
