@@ -239,6 +239,23 @@ class Registry:
             )
             self._adapters[key] = adapter_class(item.instance, item.config, secrets)
             self._manifests[key] = manifest
+            self._warn_about_timeout(key, item.config)
+
+    def _warn_about_timeout(self, key: str, config: Mapping[str, Any]) -> None:
+        """Log a configured ``http.timeout`` that the hub's own limit cuts short."""
+        block = config.get("http")
+        value = block.get("timeout") if isinstance(block, Mapping) else None
+        try:
+            seconds = float(value)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            return
+        if seconds > self._timeout:
+            _logger.warning(
+                "%s: http.timeout of %g s has no effect, the hub stops every call after %g s",
+                key,
+                seconds,
+                self._timeout,
+            )
 
     def _adapter(self, key: str) -> Adapter:
         try:

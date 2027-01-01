@@ -507,3 +507,25 @@ async def test_aclose_without_closable_adapters_does_nothing(
     _use_stub(monkeypatch, _CountingAdapter)
 
     await Registry(_settings()).aclose()
+
+
+# --- timeouts the hub cuts short ------------------------------------------
+
+
+def test_timeout_above_the_hub_limit_is_logged_at_start(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, tmp_path: Path
+) -> None:
+    (tmp_path / "instances.yaml").write_text(
+        "- {adapter: demo, instance: high, config: {http: {timeout: 30}}}\n"
+        "- {adapter: demo, instance: same, config: {http: {timeout: 5}}}\n"
+        "- {adapter: demo, instance: unset, config: {http: {}}}\n"
+        "- {adapter: demo, instance: none}\n",
+        encoding="utf-8",
+    )
+    _use_stub(monkeypatch, _CountingAdapter)
+
+    Registry(Settings(inventory_dir=tmp_path))
+
+    assert [record.getMessage() for record in caplog.records] == [
+        "demo:high: http.timeout of 30 s has no effect, the hub stops every call after 5 s"
+    ]
