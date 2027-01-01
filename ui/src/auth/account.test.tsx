@@ -112,7 +112,8 @@ describe('Change password', () => {
 
   it.each([
     [403, 'wrong password', 'Password not changed: wrong password'],
-    [429, 'slow down', 'Too many tries. Try again in 2 minutes.'],
+    [429, 'too many failed tries', 'Too many failed tries. Try again in 2 minutes.'],
+    [429, 'the hub is busy', 'The hub is busy. Try again in 2 minutes.'],
   ])('shows a refusal (%i), keeps the session and clears the fields', async (status, detail, text) => {
     const user = userEvent.setup()
     stubHub(() => answer({ detail }, status, { 'Retry-After': '120' }))

@@ -259,6 +259,41 @@ describe('Users page', () => {
     expect((again.getByLabelText('New password') as HTMLInputElement).value).toBe('')
   })
 
+  it.each([
+    ['Add user', 'POST'],
+    ['Save password', 'PATCH'],
+  ])('says when to try again when %s is answered 429', async (button, method) => {
+    const user = userEvent.setup()
+    const hub = stubHub()
+    hub.refuse = answer({ detail: 'the hub is busy' }, 429, { 'Retry-After': '2' })
+    render(<App />)
+    let form = within(await screen.findByRole('region', { name: 'Add user' }))
+    if (method === 'PATCH') {
+      await user.click((await row('kim')).getByRole('button', { name: 'Set password' }))
+      form = within(screen.getByRole('form', { name: 'Set password: kim' }))
+    } else {
+      await user.type(form.getByLabelText('Name'), 'noa')
+    }
+    await user.type(form.getByLabelText('New password'), PASSWORD)
+    await user.type(form.getByLabelText('Repeat new password'), PASSWORD)
+    await user.click(form.getByRole('button', { name: button }))
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'The hub is busy. Try again in 2 seconds.',
+    )
+    expect(writes(hub).map(({ call }) => call.split(' ')[0])).toEqual([method])
+  })
+
+  it('tells admins what a change of their own account does to their session', async () => {
+    const user = userEvent.setup()
+    stubHub()
+    render(<App />)
+    await user.click((await row('robin')).getByRole('button', { name: 'Set password' }))
+    expect(screen.getByText(/You stay signed in here/)).toBeDefined()
+    await user.click((await row('robin')).getByRole('button', { name: 'Make viewer' }))
+    expect(screen.getByText(/You are signed out everywhere/)).toBeDefined()
+  })
+
   it('reads no users when a change is answered after the sign-out', async () => {
     const user = userEvent.setup()
     const hub = stubHub()

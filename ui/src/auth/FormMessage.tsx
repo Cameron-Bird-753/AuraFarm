@@ -23,7 +23,9 @@ export function failure(what: string, error: unknown): Message {
     return { kind: 'error', text: `${what}: the hub cannot be reached` }
   }
   if (error.status === 429) {
-    return { kind: 'error', text: `Too many tries. Try again ${wait(error.retryAfter)}.` }
+    // The hub says why: too many failed tries, or too busy to check a password now.
+    const why = error.message.charAt(0).toUpperCase() + error.message.slice(1)
+    return { kind: 'error', text: `${why}. Try again ${wait(error.retryAfter)}.` }
   }
   return { kind: 'error', text: `${what}: ${error.message}` }
 }

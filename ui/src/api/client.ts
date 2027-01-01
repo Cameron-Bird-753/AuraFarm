@@ -43,6 +43,26 @@ function fallbackMessage(response: Response): string {
   return response.statusText !== '' ? response.statusText : `Request failed (${response.status})`
 }
 
+/**
+ * A readable line for the `detail` of a 422, a list of `{loc, msg, type}`:
+ * "password: String should have at least 12 characters". Null for anything else.
+ */
+function invalidFields(detail: unknown): string | null {
+  if (!Array.isArray(detail)) {
+    return null
+  }
+  const lines = detail.flatMap((item: unknown) => {
+    const { loc, msg } = (item ?? {}) as { loc?: unknown; msg?: unknown }
+    if (typeof msg !== 'string' || msg === '') {
+      return []
+    }
+    // The first part only says where the value was sent: the body, the path or the query.
+    const field = Array.isArray(loc) ? loc.slice(1).join('.') : ''
+    return [field === '' ? msg : `${field}: ${msg}`]
+  })
+  return lines.length === 0 ? null : lines.join('; ')
+}
+
 /** Read the plain-text message of an error response: `detail` when it is JSON. */
 async function errorMessage(response: Response): Promise<string> {
   let body: unknown
@@ -56,6 +76,7 @@ async function errorMessage(response: Response): Promise<string> {
     if (typeof detail === 'string' && detail !== '') {
       return detail
     }
+    return invalidFields(detail) ?? fallbackMessage(response)
   }
   return fallbackMessage(response)
 }

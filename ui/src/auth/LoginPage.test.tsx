@@ -157,11 +157,11 @@ describe('Login page', () => {
     const user = userEvent.setup()
     const hub = stubHub()
     hub.login = () =>
-      answer({ detail: 'slow down' }, 429, seconds === null ? {} : { 'Retry-After': seconds })
+      answer({ detail: 'too many failed tries' }, 429, seconds === null ? {} : { 'Retry-After': seconds })
     render(<App />)
     await signIn(user)
 
-    expect((await screen.findByRole('alert')).textContent).toBe(`Too many tries. Try again ${text}`)
+    expect((await screen.findByRole('alert')).textContent).toBe(`Too many failed tries. Try again ${text}`)
   })
 
   it('says when the hub cannot be reached', async () => {

@@ -36,7 +36,7 @@ function stepsFor({ username: name, role, disabled }: HubUser, isSelf: boolean):
     {
       action: 'password',
       open: 'Set password',
-      question: `New password for ${name}. ${signedOut}.`,
+      question: `New password for ${name}. ${isSelf ? 'You stay signed in here and are signed out everywhere else' : signedOut}.`,
       confirm: 'Save password',
       changes: {},
       done: `New password set for ${name}`,
