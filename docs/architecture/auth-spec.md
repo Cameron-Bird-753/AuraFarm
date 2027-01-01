@@ -105,7 +105,9 @@ through the store and sets the cookie, without entering the lifespan (that would
   rules of section 3 are 422. No answer ever has a hash or token.
 - With `auth=off` login, password and the users routes answer 409 `{"detail": "login is off"}`, whatever the JSON body;
   logout answers 200 as usual.
-- With `auth=on` and no store open, session, login and logout answer 503 `{"detail": "login is unavailable"}` too.
+- With `auth=on` and no store open, session, login and logout answer 503 `{"detail": "login is unavailable"}` too. When the
+  database is locked for more than 5 s or broken, a change of users or sessions answers 503
+  `{"detail": "the database did not answer, try again"}`; logout clears the cookie even then.
 - **Slowing down guesses**, in memory: after 5 failures for the same (name, client address) within 15 minutes, and after 20
   failures from one client address (for IPv6 one /64 network, which one client usually owns), login answers 429 with
   `Retry-After` until the window has moved on (`{"detail": "too many failed tries"}`), without checking the password. Wrong

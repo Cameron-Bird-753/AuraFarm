@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 from aurafarm_hub.auth.cookies import LOCAL_COOKIE, PUBLIC_COOKIE
@@ -286,6 +289,32 @@ def test_with_login_off(login_client) -> None:
         response = client.post(path, json={})
         assert (response.status_code, response.json()) == off
     assert client.post("/api/auth/logout", json={}).status_code == 200
+
+
+def test_a_locked_database_is_503_and_sign_out_still_clears_the_cookie(
+    client: TestClient, tmp_path: Path, stored: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    path = tmp_path / "hub.db"
+    failed = (503, {"detail": "the database did not answer, try again"})
+    with closing(Store.open(path)) as store:
+        store._connection.execute("PRAGMA busy_timeout = 1")
+        store.create_user("ada", "admin", stored, NOW)
+        client.app.state.store = store
+        assert _login(client).status_code == 200
+        with closing(sqlite3.connect(path, isolation_level=None)) as other:
+            other.execute("BEGIN IMMEDIATE")
+            login = _login(client)
+            assert (login.status_code, login.json()) == failed
+            assert "set-cookie" not in login.headers
+            change = client.post("/api/auth/password", json={"current": PASSWORD, "new": OTHER})
+            assert (change.status_code, change.json()) == failed
+            logout = client.post("/api/auth/logout", json={})
+            assert (logout.status_code, logout.json()) == failed
+            assert logout.headers["cache-control"] == "no-store"
+            assert LOCAL_COOKIE not in client.cookies
+        assert _login(client).status_code == 200
+    assert "database is locked" in caplog.text
+    assert PASSWORD not in caplog.text
 
 
 def test_without_a_store(login_client) -> None:

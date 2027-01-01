@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -25,6 +26,7 @@ from aurafarm_hub.api import (
     topology,
     users,
 )
+from aurafarm_hub.api.auth import STORE_FAILED
 from aurafarm_hub.api.guard import guard
 from aurafarm_hub.auth.throttle import HashSlots, Throttle
 from aurafarm_hub.checks import MAX_CHECKS
@@ -32,7 +34,9 @@ from aurafarm_hub.config import LOOPBACK_NAMES, Settings, load_settings
 from aurafarm_hub.inventory import load_inventory
 from aurafarm_hub.poller import Poller
 from aurafarm_hub.registry import Registry
-from aurafarm_hub.store import Store
+from aurafarm_hub.store import Store, StoreError
+
+_logger = logging.getLogger("aurafarm_hub.app")
 
 
 @asynccontextmanager
@@ -78,6 +82,12 @@ async def _invalid_request(request: Request, exc: Exception) -> JSONResponse:
     return JSONResponse({"detail": errors}, status_code=422)
 
 
+async def _store_failed(request: Request, exc: Exception) -> JSONResponse:
+    """A 503 for a database that is locked or broken; the reason goes to the log only."""
+    _logger.warning("%s %s: %s", request.method, request.scope["path"], exc)
+    return JSONResponse({"detail": STORE_FAILED}, status_code=503)
+
+
 class _NoStore:
     """Mark every answer about users and sessions, errors included, as not to be cached."""
 
@@ -114,6 +124,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.add_exception_handler(RequestValidationError, _invalid_request)
+    app.add_exception_handler(StoreError, _store_failed)
     app.add_middleware(_NoStore)
     app.state.store = None
     app.state.poller = None
