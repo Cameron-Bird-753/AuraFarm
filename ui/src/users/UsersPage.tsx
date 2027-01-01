@@ -80,13 +80,13 @@ function PlannedRoles() {
       <h3 id="users-roles-title">Planned roles</h3>
       <p className="users-note">
         Today there are two: an admin may do everything, a viewer may look at everything but the
-        users.
+        users. The roadmap plans these:
       </p>
-      <TodoBadge needs="auth and RBAC" id="users-rbac" />
+      <TodoBadge needs="a tier on each hub route" id="users-rbac" />
       <div className="users-scroll" role="region" aria-labelledby="users-roles-title" tabIndex={0}>
         <table className="users-table">
           <caption className="users-note">
-            What each role may do, by permission tier (from the roadmap).
+            What each role may do, by permission tier
           </caption>
           <thead>
             <tr>
