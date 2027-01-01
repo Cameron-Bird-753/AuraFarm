@@ -5,6 +5,7 @@ import type { HealthKey } from '../services/HealthBadge'
 import { healthKey } from '../services/HealthBadge'
 import type { ServiceSummary } from '../api/types'
 import { TodoBadge } from '../app/TodoBadge'
+import { useSession } from '../auth/useSession'
 import { getStatusTiles } from '../data'
 import { useFeatureData } from '../data/useFeatureData'
 import { useHubState } from '../data/useHubMode'
@@ -85,7 +86,7 @@ function useStatusServices(wanted: boolean): StatusServices {
  * cameras. Which services are public is not stored yet, so live mode shows
  * an empty state.
  */
-export function StatusPage() {
+function PublishedStatus() {
   const hub = useHubState()
   const tiles = useFeatureData(getStatusTiles)
   const tileList = tiles.result?.data ?? []
@@ -125,6 +126,22 @@ export function StatusPage() {
           </li>
         ))}
       </ul>
+    </div>
+  )
+}
+
+/** The status page. Service health needs a session, so a signed-out visitor only gets a way in. */
+export function StatusPage() {
+  const { session } = useSession()
+  if (session.state !== 'signed-out') {
+    return <PublishedStatus />
+  }
+  return (
+    <div className="status">
+      <p className="status-overall" role="status">
+        Sign in to see service status
+      </p>
+      <a href="#/">Go to sign in</a>
     </div>
   )
 }

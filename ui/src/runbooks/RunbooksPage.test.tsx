@@ -6,6 +6,7 @@ import type { ServiceDetail, ServiceSummary, Topology } from '../api/types'
 import { App } from '../app/App'
 import services from '../test/fixtures/services.json'
 import topology from '../test/fixtures/topology.json'
+import { withSession } from '../test/session'
 import { buildSteps, currentIndex } from './cantReach'
 
 function jsonResponse(body: unknown): Response {
@@ -31,7 +32,7 @@ function stubApi(mode: 'demo' | 'live'): void {
   }
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: unknown, init?: RequestInit) => {
+    withSession(async (input: unknown, init?: RequestInit) => {
       const path = String(input)
       if (path === '/api/checks') {
         const sent = JSON.parse(String(init?.body)) as { kind: string; service: string }

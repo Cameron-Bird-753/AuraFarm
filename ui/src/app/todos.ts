@@ -60,8 +60,8 @@ export const TODOS: readonly Todo[] = [
   {
     id: 'users-rbac',
     page: 'Users and roles',
-    text: 'Sign-in, users, role changes',
-    needs: 'auth and RBAC',
+    text: 'MFA, SSO and the planned roles',
+    needs: 'a tier on each hub route',
     roadmap: 'Users, roles and privileges',
   },
   {

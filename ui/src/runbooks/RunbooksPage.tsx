@@ -4,6 +4,7 @@ import { getJson } from '../api/client'
 import type { ServiceDetail, ServiceSummary, Topology } from '../api/types'
 import { useApi } from '../api/useApi'
 import { TodoBadge } from '../app/TodoBadge'
+import { useWriteLimit, WriteLimit } from '../auth/limits'
 import { runCheck, getRunbooks } from '../data'
 import type { CheckResult } from '../data/types'
 import { useFeatureData } from '../data/useFeatureData'
@@ -18,6 +19,7 @@ type DetailState =
   | { state: 'ready'; detail: ServiceDetail }
 
 function Walk({ steps }: { steps: RunbookStep[] }) {
+  const canWrite = useWriteLimit() === null
   const [marks, setMarks] = useState<Record<string, StepMark>>({})
   const [results, setResults] = useState<Record<string, CheckResult | 'running' | 'failed'>>({})
 
@@ -48,6 +50,7 @@ function Walk({ steps }: { steps: RunbookStep[] }) {
 
   return (
     <>
+      <WriteLimit />
       <ol className="runbook-steps">
         {steps.map((item, index) => {
           const result = results[item.id]
@@ -65,7 +68,7 @@ function Walk({ steps }: { steps: RunbookStep[] }) {
                   {item.check !== null && (
                     <button
                       type="button"
-                      disabled={!reachable || result === 'running'}
+                      disabled={!canWrite || !reachable || result === 'running'}
                       onClick={() => run(item)}
                     >
                       Run

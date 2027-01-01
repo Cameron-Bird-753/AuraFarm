@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 import uvicorn
 from aurafarm_hub.__main__ import main
+from aurafarm_hub.auth.log import log_event
 from fastapi import FastAPI
 
 
@@ -29,6 +30,19 @@ def test_main_binds_localhost_by_default(monkeypatch: pytest.MonkeyPatch) -> Non
     assert host == "127.0.0.1"
     assert port == 8470
     assert app.state.settings.host == "127.0.0.1"
+
+
+def test_the_login_log_is_shown_while_the_hub_runs(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(uvicorn, "run", lambda *args, **kwargs: log_event("sign-in", "ada", "::1"))
+
+    assert main(env={}) == 0
+    log_event("sign-in", "bob", "::1")
+
+    err = capsys.readouterr().err
+    assert err.endswith("aurafarm_hub.auth: sign-in user=ada from=::1\n")
+    assert "bob" not in err
 
 
 def test_main_refuses_non_local_host(

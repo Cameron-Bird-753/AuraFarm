@@ -6,6 +6,7 @@ import { App } from '../app/App'
 import discovery from '../test/fixtures/discovery.json'
 import services from '../test/fixtures/services.json'
 import topology from '../test/fixtures/topology.json'
+import { withSession } from '../test/session'
 import { PINS_KEY } from './pins'
 import { Sparkline } from './Sparkline'
 
@@ -23,7 +24,7 @@ function stubApi(mode: 'demo' | 'live', overrides: Record<string, unknown> = {})
   }
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: unknown) => {
+    withSession(async (input: unknown) => {
       const path = String(input)
       if (path in answers) {
         return jsonResponse(answers[path])
@@ -63,7 +64,7 @@ describe('Dashboard summary', () => {
   it('shows an error when services cannot be loaded', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (input: unknown) => {
+      withSession(async (input: unknown) => {
         if (String(input) === '/api/health') {
           return jsonResponse({ status: 'ok', version: '0.1.0', mode: 'demo', contract: 1 })
         }

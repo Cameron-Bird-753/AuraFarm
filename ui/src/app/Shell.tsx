@@ -1,5 +1,7 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 
+import { useWriteLimit } from '../auth/limits'
+import { UserBar } from '../auth/UserBar'
 import { useHubState } from '../data/useHubMode'
 import { useShowsSampleData } from './SampleData'
 import type { HashRoute } from './useHashRoute'
@@ -89,6 +91,7 @@ function TopBar({ guest }: { guest: boolean }) {
           sample data
         </span>
       )}
+      {!guest && <UserBar />}
     </header>
   )
 }
@@ -98,8 +101,18 @@ function TopBar({ guest }: { guest: boolean }) {
  * guest view (status page) has no sidebar and none of the admin status; it
  * still says when it shows sample data.
  */
-export function Shell({ route, children }: { route: HashRoute; children: ReactNode }) {
+export function Shell({
+  route,
+  mainRef,
+  children,
+}: {
+  route: HashRoute
+  /** The main area, for whoever has to move the focus there. */
+  mainRef?: Ref<HTMLElement>
+  children: ReactNode
+}) {
   const guest = route.page === 'status'
+  const viewer = useWriteLimit() === 'viewer'
   return (
     <div className={guest ? 'shell shell-guest' : 'shell'}>
       <TopBar guest={guest} />
@@ -110,7 +123,7 @@ export function Shell({ route, children }: { route: HashRoute; children: ReactNo
               <div key={group.title}>
                 <p className="side-group-title">{group.title}</p>
                 <ul className="side-group">
-                  {group.links.map((link) => (
+                  {group.links.filter(({ page }) => !viewer || page !== 'users').map((link) => (
                     <li key={link.page}>
                       <a
                         href={link.href}
@@ -129,7 +142,9 @@ export function Shell({ route, children }: { route: HashRoute; children: ReactNo
           </nav>
         </div>
       )}
-      <main className="app-main">{children}</main>
+      <main ref={mainRef} className="app-main" tabIndex={-1}>
+        {children}
+      </main>
     </div>
   )
 }

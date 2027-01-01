@@ -135,3 +135,27 @@ export interface HubResources {
   wan: null
   errors: { instance: string; reason: string }[]
 }
+
+/** The two roles of the hub's login (docs/architecture/auth-spec.md section 1). */
+export type UserRole = 'admin' | 'viewer'
+
+/** Who is signed in, as `/api/auth/session` and the login answer it. */
+export interface SessionUser {
+  username: string
+  role: UserRole
+}
+
+/** One entry of `GET /api/users`. */
+export interface HubUser extends SessionUser {
+  id: number
+  disabled: boolean
+  created_at: string
+}
+
+/** `GET /api/auth/session` */
+export interface AuthSession {
+  auth: 'on' | 'off'
+  user: SessionUser | null
+  /** True while the hub has no enabled admin. */
+  setup_needed: boolean
+}

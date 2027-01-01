@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from aurafarm_hub import __version__
 from aurafarm_hub.api import (
+    auth,
     cases,
     checks,
     discovery,
@@ -20,14 +25,19 @@ from aurafarm_hub.api import (
     resources,
     services,
     topology,
+    users,
 )
-from aurafarm_hub.api.guard import write_guard
+from aurafarm_hub.api.auth import STORE_FAILED
+from aurafarm_hub.api.guard import guard
+from aurafarm_hub.auth.throttle import HashSlots, Throttle
 from aurafarm_hub.checks import MAX_CHECKS
-from aurafarm_hub.config import Settings, load_settings
+from aurafarm_hub.config import LOOPBACK_NAMES, Settings, load_settings
 from aurafarm_hub.inventory import load_inventory
 from aurafarm_hub.poller import Poller
 from aurafarm_hub.registry import Registry
-from aurafarm_hub.store import Store
+from aurafarm_hub.store import Store, StoreError
+
+_logger = logging.getLogger("aurafarm_hub.app")
 
 
 @asynccontextmanager
@@ -59,12 +69,20 @@ def _printable(value: object) -> object:
     return value
 
 
+def _location(error: dict[str, Any]) -> list[object]:
+    """Where the error is; the name of an unknown field was sent, so it is not repeated."""
+    location = [_printable(part) for part in error["loc"]]
+    if error["type"] == "extra_forbidden":
+        location[-1] = "(unknown field)"
+    return location
+
+
 async def _invalid_request(request: Request, exc: Exception) -> JSONResponse:
     """A 422 naming the bad fields, without echoing what was sent."""
     assert isinstance(exc, RequestValidationError)
     errors = [
         {
-            "loc": [_printable(part) for part in error["loc"]],
+            "loc": _location(error),
             "msg": error["msg"],
             "type": error["type"],
         }
@@ -73,22 +91,59 @@ async def _invalid_request(request: Request, exc: Exception) -> JSONResponse:
     return JSONResponse({"detail": errors}, status_code=422)
 
 
+async def _store_failed(request: Request, exc: Exception) -> JSONResponse:
+    """A 503 for a database that is locked or broken; the reason goes to the log only."""
+    _logger.warning("%s %s: %s", request.method, request.scope["path"], exc)
+    return JSONResponse({"detail": STORE_FAILED}, status_code=503)
+
+
+class _NoStore:
+    """Mark every answer about users and sessions, errors included, as not to be cached."""
+
+    PATHS = ("/api/auth", "/api/users")
+
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async def send_marked(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)["Cache-Control"] = "no-store"
+            await send(message)
+
+        marked = scope["type"] == "http" and any(
+            scope["path"] == path or scope["path"].startswith(path + "/") for path in self.PATHS
+        )
+        await self._app(scope, receive, send_marked if marked else send)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the hub application, using ``settings`` or the environment."""
+    settings = settings if settings is not None else load_settings()
+    # The docs routes are not covered by the guard, so they exist on this machine only.
+    docs = settings.host in LOOPBACK_NAMES and settings.public_origin is None
     app = FastAPI(
         title="AuraFarm hub",
         version=__version__,
         lifespan=_lifespan,
-        dependencies=[Depends(write_guard)],
+        dependencies=[Depends(guard)],
+        docs_url="/docs" if docs else None,
+        redoc_url="/redoc" if docs else None,
+        openapi_url="/openapi.json" if docs else None,
     )
-    app.state.settings = settings if settings is not None else load_settings()
+    app.state.settings = settings
     app.add_exception_handler(RequestValidationError, _invalid_request)
+    app.add_exception_handler(StoreError, _store_failed)
+    app.add_middleware(_NoStore)
     app.state.store = None
     app.state.poller = None
     app.state.check_slots = asyncio.Semaphore(MAX_CHECKS)
+    app.state.throttle = Throttle()
+    app.state.hash_slots = HashSlots()
     app.state.inventory = load_inventory(app.state.settings.inventory_dir)
     app.state.registry = Registry(app.state.settings)
     app.include_router(health.router)
+    app.include_router(auth.router)
     app.include_router(services.router)
     app.include_router(topology.router)
     app.include_router(discovery.router)
@@ -96,4 +151,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(resources.router)
     app.include_router(cases.router)
     app.include_router(checks.router)
+    app.include_router(users.router)
     return app

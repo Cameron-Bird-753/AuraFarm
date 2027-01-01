@@ -102,6 +102,10 @@ body {
   color: var(--live);
 }
 
+.pill[data-kind='login-off'] {
+  color: var(--text-muted);
+}
+
 .pill[data-kind='sample'] {
   color: var(--accent);
 }
@@ -166,6 +170,11 @@ body {
   grid-area: main;
   min-width: 0;
   padding: var(--space-5);
+}
+
+/* It gets the focus once, after a sign-in: nothing to show around a whole page. */
+.app-main:focus-visible {
+  outline: none;
 }
 
 .app-main h2 {

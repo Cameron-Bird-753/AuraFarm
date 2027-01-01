@@ -55,6 +55,7 @@ def _settings(tmp_path: Path, inventory_dir: Path = DEMO_INVENTORY) -> Settings:
         inventory_dir=inventory_dir,
         data_dir=tmp_path / "data",
         poll_seconds=0,
+        auth="off",
     )
 
 

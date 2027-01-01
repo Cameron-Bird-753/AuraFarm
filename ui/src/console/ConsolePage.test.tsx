@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../app/App'
 import services from '../test/fixtures/services.json'
 import topology from '../test/fixtures/topology.json'
+import { withSession } from '../test/session'
 import { copyLine } from './checks'
 
 function jsonResponse(body: unknown): Response {
@@ -25,7 +26,7 @@ function stubApi(mode: 'demo' | 'live', refuse = false): Posted[] {
   const posted: Posted[] = []
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: unknown, init?: RequestInit) => {
+    withSession(async (input: unknown, init?: RequestInit) => {
       const path = String(input)
       if (init?.method === 'POST') {
         const body = JSON.parse(String(init.body)) as Record<string, unknown>
@@ -211,7 +212,7 @@ describe('Console page', () => {
     const hostile = [{ ...services[0], id: 'x', name: '<img src=x onerror=alert(1)>' }]
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (input: unknown) => {
+      withSession(async (input: unknown) => {
         const path = String(input)
         if (path === '/api/health') return jsonResponse({ status: 'ok', version: '0', mode: 'demo', contract: 1 })
         if (path === '/api/services') return jsonResponse(hostile)

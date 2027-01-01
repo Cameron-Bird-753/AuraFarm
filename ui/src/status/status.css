@@ -60,3 +60,7 @@
 .status-tile[data-health='down'] .status-tile-state {
   color: var(--health-down);
 }
+
+.status a {
+  color: var(--accent);
+}
