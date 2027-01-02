@@ -57,6 +57,7 @@ def test_every_route_outside_the_public_list_needs_a_session(sign_in) -> None:
 def test_the_public_list_is_the_one_of_the_spec() -> None:
     assert PUBLIC_ROUTES == {
         ("GET", "/api/health"),
+        ("GET", "/api/status"),
         ("GET", "/api/auth/session"),
         ("POST", "/api/auth/login"),
         ("POST", "/api/auth/logout"),

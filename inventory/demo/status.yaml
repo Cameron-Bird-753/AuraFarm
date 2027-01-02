@@ -1,0 +1,10 @@
+# The services on the public status page, for everybody without login: only the name
+# written here and up or down. Without this file the page shows nothing.
+- service: dns
+  name: Name lookups
+- service: media
+  name: Media server
+- service: home
+  name: Home automation
+- service: firewall
+  name: Internet

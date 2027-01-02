@@ -14,11 +14,13 @@ from typing import Any, Protocol
 import yaml
 from pydantic import BaseModel, ValidationError
 
-from .models import Host, Inventory, Service, Vlan
+from .models import Host, Inventory, PublicService, Service, Vlan
 
 VLAN_FILE = "vlans.yaml"
 HOST_FILE = "hosts.yaml"
 SERVICE_FILE = "services.yaml"
+#: Optional: without it nothing is public.
+STATUS_FILE = "status.yaml"
 
 
 class InventoryError(ValueError):
@@ -138,8 +140,24 @@ def _check_cycles(services: list[Service]) -> None:
                 raise InventoryError(f"{SERVICE_FILE}: dependency cycle: {' -> '.join(cycle)}")
 
 
+def _load_public(directory: Path, services: list[Service]) -> list[PublicService]:
+    """Read the services of the public status page, each listed once and in the inventory."""
+    if not (directory / STATUS_FILE).exists():
+        return []
+    public = _load_items(directory, STATUS_FILE, "entry", PublicService)
+    known = {service.id for service in services}
+    seen: set[str] = set()
+    for item in public:
+        if item.service not in known:
+            raise InventoryError(f"{STATUS_FILE}: service: unknown service {item.service!r}")
+        if item.service in seen:
+            raise InventoryError(f"{STATUS_FILE}: service: {item.service!r} is listed twice")
+        seen.add(item.service)
+    return public
+
+
 def load_inventory(directory: Path) -> Inventory:
-    """Load ``vlans.yaml``, ``hosts.yaml`` and ``services.yaml`` from ``directory``."""
+    """Load ``vlans.yaml``, ``hosts.yaml``, ``services.yaml`` and ``status.yaml`` (optional)."""
     directory = Path(directory)
     vlans = _load_items(directory, VLAN_FILE, "vlan", Vlan)
     hosts = _load_items(directory, HOST_FILE, "host", Host)
@@ -151,4 +169,6 @@ def load_inventory(directory: Path) -> Inventory:
     _check_references(vlans, hosts, services)
     _check_cycles(services)
 
-    return Inventory(vlans=vlans, hosts=hosts, services=services)
+    return Inventory(
+        vlans=vlans, hosts=hosts, services=services, public=_load_public(directory, services)
+    )

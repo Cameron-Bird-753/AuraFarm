@@ -25,6 +25,7 @@ from aurafarm_hub.api import (
     instances,
     resources,
     services,
+    status,
     topology,
     users,
 )
@@ -173,4 +174,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(cases.router)
     app.include_router(checks.router)
     app.include_router(users.router)
+    app.include_router(status.router)
     return app
