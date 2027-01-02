@@ -7,7 +7,6 @@
 import { getJson, send, sendJson } from '../api/client'
 import type { AdapterInstance, HubResources, HubUser, UserRole } from '../api/types'
 
-import { SAMPLE_LOGS } from '../sample/logs'
 import { SAMPLE_CHAT, SAMPLE_RUNBOOKS, SAMPLE_STATUS_TILES } from '../sample/misc'
 import type {
   CaseFields,
@@ -18,7 +17,6 @@ import type {
   CheckResult,
   DataResult,
   HubMode,
-  LogLine,
   Resources,
   Runbook,
   StatusTile,
@@ -92,12 +90,6 @@ export async function runCheck(
       durationMs: body.duration_ms,
     },
   }
-}
-
-/** Log lines, newest first. Will call `GET /api/logs` (roadmap Phase 3). */
-export async function getLogs(mode: HubMode): Promise<DataResult<LogLine[]>> {
-  const newestFirst = [...SAMPLE_LOGS].sort((a, b) => b.time.localeCompare(a.time))
-  return sample(mode, newestFirst, [])
 }
 
 /** Runbook list (without the built-in one). Will call `GET /api/runbooks`. */

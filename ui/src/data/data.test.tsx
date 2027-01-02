@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SampleDataProvider, useShowsSampleData } from '../app/SampleData'
 import {
   getChatExample,
-  getLogs,
   getRunbooks,
   getStatusTiles,
 } from './index'
@@ -17,7 +16,6 @@ afterEach(() => {
 })
 
 const LOADERS: [string, (mode: 'demo' | 'live') => Promise<DataResult<unknown>>][] = [
-  ['getLogs', getLogs],
   ['getRunbooks', getRunbooks],
   ['getStatusTiles', getStatusTiles],
   ['getChatExample', getChatExample],
@@ -34,44 +32,18 @@ describe('data functions', () => {
     expect(result.source).toBe('none')
     expect(result.data).toHaveLength(0)
   })
-
-  it('returns the sample data non-empty in demo mode', async () => {
-    expect((await getLogs('demo')).data.length).toBeGreaterThan(50)
-  })
-
-  it('sorts logs newest first', async () => {
-    const { data } = await getLogs('demo')
-    for (let index = 1; index < data.length; index += 1) {
-      expect(data[index - 1].time >= data[index].time).toBe(true)
-    }
-  })
-
-  it('uses only demo inventory names', async () => {
-    const { data } = await getLogs('demo')
-    const hosts = new Set(['pve1', 'pve2', 'opnsense', 'truenas', 'homeassistant'])
-    for (const line of data) {
-      expect(hosts.has(line.host)).toBe(true)
-    }
-  })
 })
 
 describe('sample content', () => {
   const services = ['dns', 'media', 'media-share', 'storage', 'docs', 'home', 'firewall']
 
   it('names only demo inventory hosts and services', async () => {
-    for (const line of (await getLogs('demo')).data) expect(services).toContain(line.service)
     for (const tile of (await getStatusTiles('demo')).data) expect(services).toContain(tile.serviceId)
   })
 
   it('has runbooks and a chat example', async () => {
     expect((await getRunbooks('demo')).data.length).toBeGreaterThan(0)
     expect((await getChatExample('demo')).data.length).toBeGreaterThan(1)
-  })
-
-  it('has no IP addresses in log messages', async () => {
-    for (const line of (await getLogs('demo')).data) {
-      expect(line.message).not.toMatch(/\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b(?<!9\.9\.9\.9)/)
-    }
   })
 })
 

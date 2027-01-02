@@ -4,16 +4,80 @@
   gap: var(--space-3);
 }
 
-.logs-filters {
+.logs p {
+  margin: 0;
+}
+
+.logs-note,
+.logs-receiver {
+  color: var(--text-muted);
+}
+
+.logs-receiver {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: 0.9rem;
+}
+
+.logs-warn {
+  color: var(--health-degraded);
+}
+
+.logs-bad {
+  color: var(--health-down);
+}
+
+.logs-howto summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.logs-howto ol {
+  margin: var(--space-2) 0;
+  padding-left: var(--space-5);
+  color: var(--text);
+}
+
+.logs-howto code {
+  display: block;
+  width: fit-content;
+  margin: var(--space-1) 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+}
+
+.logs-filters,
+.logs-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-3);
 }
 
+.logs-filters {
+  align-items: end;
+}
+
+.logs-filter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.logs-filter-text {
+  flex: 1 1 12rem;
+}
+
 .logs select,
-.logs input {
-  padding: 0.3rem 0.6rem;
+.logs input,
+.logs button {
+  max-width: 100%;
+  padding: 0.35rem 0.6rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg);
@@ -21,33 +85,172 @@
   font: inherit;
 }
 
-.logs-note {
-  margin: 0;
+.logs button {
+  cursor: pointer;
+}
+
+.logs button:disabled {
   color: var(--text-muted);
+  cursor: default;
 }
 
-.logs-scroll {
-  overflow-x: auto;
+.logs-views {
+  display: flex;
 }
 
-.logs-table {
-  width: 100%;
-  border-collapse: collapse;
+.logs-views button:first-child {
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+}
+
+.logs-views button:last-child {
+  margin-left: -1px;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+.logs-views button[aria-pressed='true'] {
+  background: var(--accent-soft);
+}
+
+/* For the keyboard only: 100 lines have 100 buttons. */
+.logs-skip:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.logs-old {
+  opacity: 0.5;
+}
+
+.logs-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
   font-size: 0.85rem;
 }
 
-.logs-table th,
-.logs-table td {
-  padding: var(--space-1) var(--space-2);
+.logs-line {
+  display: grid;
+  grid-template-columns: 11rem 4.5rem 12rem minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
+  padding: var(--space-1) 0;
   border-bottom: 1px solid var(--border);
-  text-align: left;
-  vertical-align: top;
 }
 
-.logs-table td[data-severity='warning'] {
+.logs-time {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.logs-severity[data-severity='critical'] {
+  color: var(--health-down);
+  font-weight: 700;
+}
+
+.logs-severity[data-severity='error'] {
+  color: var(--health-down);
+}
+
+.logs-severity[data-severity='warning'] {
   color: var(--health-degraded);
 }
 
-.logs-table td[data-severity='error'] {
-  color: var(--health-down);
+.logs-severity[data-severity='debug'] {
+  color: var(--text-muted);
+}
+
+.logs-text {
+  white-space: pre-wrap;
+}
+
+.logs-demo {
+  margin-left: var(--space-2);
+  padding: 0 0.35rem;
+  border: 1px solid var(--demo);
+  border-radius: var(--radius-sm);
+  color: var(--demo);
+  font-size: 0.75rem;
+}
+
+.logs .logs-more {
+  padding: 0.1rem 0.5rem;
+  font-size: 0.8rem;
+}
+
+.logs-seen {
+  grid-column: 4 / -1;
+  color: var(--text-muted);
+}
+
+.logs-details {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+}
+
+.logs-details dt {
+  color: var(--text-muted);
+}
+
+.logs-details dd {
+  margin: 0;
+}
+
+.logs-details a {
+  color: var(--accent);
+}
+
+.logs-older {
+  align-self: start;
+}
+
+/* Two rows per line: what and when above, the message below. */
+@media (max-width: 900px) {
+  .logs-line {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    padding: var(--space-2) 0;
+  }
+
+  .logs-origin {
+    grid-column: 1 / 3;
+    grid-row: 2;
+    color: var(--text-muted);
+  }
+
+  .logs-more {
+    grid-column: 3;
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+
+  .logs-text,
+  .logs-seen {
+    grid-column: 1 / -1;
+  }
+
+  .logs-details {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .logs-details dd {
+    margin-bottom: var(--space-2);
+  }
+}
+
+@media (pointer: coarse) {
+  .logs select,
+  .logs input,
+  .logs button,
+  .logs .logs-more {
+    min-height: 2.5rem;
+  }
 }

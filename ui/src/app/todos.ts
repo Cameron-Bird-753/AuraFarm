@@ -51,13 +51,6 @@ export const TODOS: readonly Todo[] = [
     roadmap: 'Phase 2: UI (Guided runbooks)',
   },
   {
-    id: 'logs-feed',
-    page: 'Logs',
-    text: 'Log search across all sources',
-    needs: '/api/logs (roadmap Phase 3)',
-    roadmap: 'Phase 3: Log intelligence and monitoring',
-  },
-  {
     id: 'users-rbac',
     page: 'Users and roles',
     text: 'MFA, SSO and the planned roles',

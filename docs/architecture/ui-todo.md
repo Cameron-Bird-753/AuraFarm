@@ -9,6 +9,5 @@ Everything the UI shows but the hub cannot do yet. The source is `ui/src/app/tod
 | `console-checks` | Console | Ping and traceroute checks | raw sockets or a subprocess | Phase 2: UI (Manual mode) |
 | `console-chat` | Console | Chat assistant with result cards and action buttons | `LLM provider and hub MCP` | Phase 2: UI (Chat panel) |
 | `runbooks-list` | Runbooks | Runbook library | `/api/runbooks` | Phase 2: UI (Guided runbooks) |
-| `logs-feed` | Logs | Log search across all sources | `/api/logs (roadmap Phase 3)` | Phase 3: Log intelligence and monitoring |
 | `users-rbac` | Users and roles | MFA, SSO and the planned roles | `a tier on each hub route` | Users, roles and privileges |
 | `status-public` | Status page | Choose which services show on the public status page | `public tiles setting` | Phase 2: UI (Views, Guest) |

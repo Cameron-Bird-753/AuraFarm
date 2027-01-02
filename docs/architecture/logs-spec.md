@@ -54,7 +54,7 @@ Migration `0004_logs.sql`, table `logs`; API names in brackets where they differ
 |---|---|
 | `id` | counts up |
 | `received_ms` (`received_at`) | when the hub got it, in UTC milliseconds. Sorting, filters and deleting use only this time |
-| `claimed_at` | the time in the line itself, as ISO text. Without a UTC offset the sender did not say its time zone (RFC 3164 never does; its missing year is the one nearest to now) |
+| `claimed_at` | the time in the line itself, as ISO text in UTC, whole seconds. Without a UTC offset the sender did not say its time zone (RFC 3164 never does; its missing year is the one nearest to now) |
 | `source` | section 1 |
 | `sender` | the address it came from; empty for the hub's own lines |
 | `claimed_host` | the host name in the line |
@@ -122,7 +122,7 @@ Admins only, enforced by the guard (`auth-spec.md` section 4): 401 without a ses
 | `before` | `next` of the previous answer |
 
 ```json
-{"lines": [{"id": 7, "received_at": "2027-01-01T20:00:00.123Z", "claimed_at": "2027-01-01T21:00:00+01:00",
+{"lines": [{"id": 7, "received_at": "2027-01-01T20:00:00.123Z", "claimed_at": "2027-01-01T20:00:00+00:00",
             "source": "syslog-udp", "sender": "10.10.10.1", "claimed_host": "fw", "host": "opnsense",
             "service": "firewall", "app": "filterlog", "severity": "info", "text": "..."}],
  "next": "1798833600123-7"}
@@ -130,7 +130,7 @@ Admins only, enforced by the guard (`auth-spec.md` section 4): 401 without a ses
 `next` is `null` on the last page. A `before` that is not such a text is 422.
 
 `GET /api/logs/groups`: the same filters without `limit` and `before`. Lines that differ only in numbers, addresses and ids are one
-group: `{"groups": [{"count", "first_at", "last_at", "host", "service", "app", "severity", "text"}], "more": bool}`, the 50 largest,
+group: `{"groups": [{"count", "first_at", "last_at", "host", "service", "app", "severity", "source", "text"}], "more": bool}`, the 50 largest,
 largest first. Everything but `count` and `first_at` is from the newest line of the group. `first_at` is the oldest line of the
 group **still kept**, also when it is outside the filters, so "first seen a minute ago" means new.
 
@@ -153,7 +153,21 @@ A search that takes longer than 3 seconds is stopped: 503 `{"detail": "the searc
 - A viewer has no Logs link; typed by hand the page says `Only an admin can do this` and asks the hub nothing.
 
 ## 9. Measured
-MEASURED
+On the owner's Windows PC, 2027-01-01, a demo hub with one client that asks five routes in turn, while three other processes sent
+about 235,000 datagrams a second and as many TCP lines as the hub would take:
+
+| Route | quiet, median / 99 % / worst | flood, median / 99 % / worst |
+|---|---|---|
+| `/api/health` | 1.6 / 2.7 / 13.5 ms | 1.4 / 6.9 / 10.2 ms |
+| `/api/services` | 1.1 / 1.9 / 2.1 ms | 1.0 / 1.6 / 2.9 ms |
+| `/api/cases` | 1.4 / 2.2 / 4.6 ms | 1.2 / 2.6 / 8.5 ms |
+| `/api/logs` | 2.3 / 3.6 / 4.2 ms | 2.3 / 5.2 / 9.5 ms |
+
+The hub read about 10,000 lines a second and stored about 900. A slower machine was not measured.
+
+Searching a full table, straight from the store: newest page 5 ms; a text that is nowhere 76 ms in 200,000 lines and 390 ms in 1,000,000;
+groups of everything 0.5 s and 2.9 s, so with 1,000,000 lines that one can hit the 3-second limit. 200,000 lines take about 50 MB,
+1,000,000 about 250 MB. The file does not shrink when lines are deleted; the space is used again.
 
 ## 10. Not built
 Log files, journald, Docker and Home Assistant logs; parsing firewall lines into fields; alerts; limits per device; encrypted syslog (RFC
