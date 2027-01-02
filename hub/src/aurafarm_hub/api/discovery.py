@@ -14,12 +14,13 @@ from typing import Any
 
 from aurafarm_sdk.ids import parse_id
 from aurafarm_sdk.manifest import Capability
-from aurafarm_sdk.models import Entity
+from aurafarm_sdk.models import Entity, ErrorCode
 from fastapi import APIRouter, Query, Request
 
 from aurafarm_hub.inventory import Inventory
 from aurafarm_hub.registry import (
     DISCOVERY_MAX_AGE,
+    Discovered,
     DiscoveryError,
     Registry,
     ask_each,
@@ -102,7 +103,11 @@ async def discovery(request: Request, fresh: bool = Query(False)) -> dict[str, A
     entities: list[Entity] = []
     errors: list[dict[str, str]] = []
     max_age = FRESH_MAX_AGE if fresh else DISCOVERY_MAX_AGE
-    answers = await ask_each(lambda key: registry.discovered(key, max_age=max_age), keys)
+    answers = await ask_each(
+        lambda key: registry.discovered(key, max_age=max_age),
+        keys,
+        lambda: Discovered(datetime.now(UTC), DiscoveryError(ErrorCode.TIMEOUT)),
+    )
     for key, answer in answers.items():
         found = answer.result
         if isinstance(found, DiscoveryError):

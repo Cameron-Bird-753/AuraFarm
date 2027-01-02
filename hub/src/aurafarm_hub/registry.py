@@ -69,6 +69,8 @@ DISCOVERY_ERROR_MAX_AGE = 30.0
 CLOSE_SECONDS = 2.0
 #: Instances one API request asks at the same time.
 MAX_ASKED = 4
+#: Seconds one API request waits for all its instances; the UI gives up after 30.
+ASK_SECONDS = 20.0
 #: CPU samples kept per host, in memory only.
 CPU_HISTORY = 24
 
@@ -140,8 +142,13 @@ class _TrackingProvider:
         return value
 
 
-async def ask_each[T](ask: Callable[[str], Awaitable[T]], keys: Iterable[str]) -> dict[str, T]:
-    """Return ``ask(key)`` for each distinct key, :data:`MAX_ASKED` at the same time."""
+async def ask_each[T](
+    ask: Callable[[str], Awaitable[T]], keys: Iterable[str], late: Callable[[], T]
+) -> dict[str, T]:
+    """Return ``ask(key)`` for each distinct key, :data:`MAX_ASKED` at the same time.
+
+    A key without an answer after :data:`ASK_SECONDS` is given up and gets ``late()``.
+    """
     slots = asyncio.Semaphore(MAX_ASKED)
 
     async def limited(key: str) -> T:
@@ -149,8 +156,30 @@ async def ask_each[T](ask: Callable[[str], Awaitable[T]], keys: Iterable[str]) -
             return await ask(key)
 
     distinct = list(dict.fromkeys(keys))
-    answers = await asyncio.gather(*(limited(key) for key in distinct))
-    return dict(zip(distinct, answers, strict=True))
+    if not distinct:
+        return {}
+    tasks = {key: asyncio.create_task(limited(key)) for key in distinct}
+    try:
+        done, _ = await asyncio.wait(tasks.values(), timeout=ASK_SECONDS)
+        return {
+            key: task.result() if task in done and not task.cancelled() else late()
+            for key, task in tasks.items()
+        }
+    finally:
+        for task in tasks.values():
+            task.cancel()
+
+
+def timed_out() -> Health:
+    """The health of an instance that did not answer in time."""
+    return Health(status=HealthStatus.DOWN, reason=ErrorCode.TIMEOUT, checked_at=datetime.now(UTC))
+
+
+def _list_of[T](kind: type[T], answer: object) -> list[T]:
+    """Return an adapter's answer if it is what the contract says, so a bad one fails alone."""
+    if not isinstance(answer, list) or not all(isinstance(item, kind) for item in answer):
+        raise TypeError(f"the adapter did not return a list of {kind.__name__}")
+    return answer
 
 
 async def _close(close: Callable[[], Any]) -> None:
@@ -330,7 +359,8 @@ class Registry:
             return []
         adapter = self._adapter(key)
         try:
-            return await asyncio.wait_for(adapter.discover(), timeout=self._timeout)
+            found = await asyncio.wait_for(adapter.discover(), timeout=self._timeout)
+            return _list_of(Entity, found)
         except TimeoutError as exc:
             raise DiscoveryError(ErrorCode.TIMEOUT) from exc
         except AdapterHttpError as exc:
@@ -378,7 +408,8 @@ class Registry:
             if refresh or cached is None or monotonic() - cached[0] >= METRICS_MAX_AGE:
                 result: list[Metric] | ErrorCode
                 try:
-                    result = await asyncio.wait_for(adapter.metrics(), timeout=self._timeout)
+                    found = await asyncio.wait_for(adapter.metrics(), timeout=self._timeout)
+                    result = _list_of(Metric, found)
                 except TimeoutError:
                     result = ErrorCode.TIMEOUT
                 except AdapterHttpError as exc:
@@ -413,13 +444,12 @@ class Registry:
     async def _check(self, adapter: Adapter) -> Health:
         """Call ``adapter.health()`` with the hub-side timeout, mapping failures."""
         try:
-            return await asyncio.wait_for(adapter.health(), timeout=self._timeout)
+            health = await asyncio.wait_for(adapter.health(), timeout=self._timeout)
+            if not isinstance(health, Health):
+                raise TypeError("the adapter did not return a Health")
+            return health
         except TimeoutError:
-            return Health(
-                status=HealthStatus.DOWN,
-                reason=ErrorCode.TIMEOUT,
-                checked_at=datetime.now(UTC),
-            )
+            return timed_out()
         except Exception as exc:
             return Health(
                 status=HealthStatus.DOWN,
@@ -462,7 +492,9 @@ class Registry:
         owners = [
             None if entity is None else instance_key(*parse_id(entity)[:2]) for entity in entities
         ]
-        healths = await ask_each(self.health, (key for key in owners if key in self._adapters))
+        healths = await ask_each(
+            self.health, (key for key in owners if key in self._adapters), timed_out
+        )
         return [healths.get(key) for key in owners]
 
     def _record_health(self, key: str, health: Health) -> None:

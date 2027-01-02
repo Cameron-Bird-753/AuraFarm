@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime
 from pathlib import Path
+from time import monotonic
 from typing import Any
 
 import aurafarm_hub.registry as registry_module
@@ -180,3 +181,96 @@ def test_at_most_four_instances_are_asked_at_once(
     assert sorted(asked) == list("abcdef")
     assert most[:4] == [1, 2, 3, 4]
     assert max(most) == 4
+
+
+def _hub(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, adapter: type, names: list[str]
+) -> TestClient:
+    manifest = load_manifest(MANIFEST)
+    monkeypatch.setattr(registry_module, "load_adapter", lambda path: (manifest, adapter))
+    for name in ("vlans", "hosts", "services"):
+        (tmp_path / f"{name}.yaml").write_text("[]", encoding="utf-8")
+    (tmp_path / "instances.yaml").write_text(
+        "\n".join(f"- {{adapter: demo, instance: {name}}}" for name in names), encoding="utf-8"
+    )
+    app = create_app(
+        Settings(inventory_dir=tmp_path, data_dir=tmp_path, poll_seconds=0, auth="off")
+    )
+    return TestClient(app, base_url="http://127.0.0.1", raise_server_exceptions=False)
+
+
+def _failures(body: Any, path: str) -> dict[str, str]:
+    """The reason of each instance that failed, whichever route told it."""
+    if path == "instances":
+        rows = [(row["key"], row["health"]["reason"]) for row in body]
+        return {key: reason for key, reason in rows if reason is not None}
+    return {row["instance"]: row["reason"] for row in body["errors"]}
+
+
+@pytest.mark.parametrize("path", ["instances", "resources", "discovery"])
+def test_an_adapter_that_answers_nothing_fails_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, path: str
+) -> None:
+    class Silent:
+        def __init__(self, instance: str, config: Any, secrets: object) -> None:
+            self.bad = instance == "b"
+
+        async def health(self) -> Health | None:
+            return None if self.bad else Health(status="up", checked_at=datetime.now(UTC))
+
+        async def discover(self) -> list[Entity] | None:
+            return None if self.bad else []
+
+        async def metrics(self) -> list[Metric] | None:
+            return None if self.bad else []
+
+    response = _hub(tmp_path, monkeypatch, Silent, ["a", "b", "c"]).get(f"/api/{path}")
+
+    assert response.status_code == 200
+    failures = _failures(response.json(), path)
+    assert list(failures) == ["demo:b"]
+    assert failures["demo:b"].startswith("unreachable")
+
+
+@pytest.mark.parametrize("path", ["instances", "resources", "discovery"])
+def test_many_hanging_instances_do_not_hold_up_the_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, path: str
+) -> None:
+    """Three rounds of 5 s each, but the request is given 0.3 s."""
+    stopped: list[str] = []
+
+    class Hanging:
+        def __init__(self, instance: str, config: Any, secrets: object) -> None:
+            self.instance = instance
+
+        async def health(self) -> Health:
+            if self.instance != "a":
+                try:
+                    await asyncio.sleep(60)
+                finally:
+                    stopped.append(self.instance)
+            return Health(status="up", checked_at=datetime.now(UTC))
+
+        async def discover(self) -> list[Entity]:
+            await self.health()
+            return []
+
+        async def metrics(self) -> list[Metric]:
+            await self.health()
+            return []
+
+    monkeypatch.setattr(registry_module, "ASK_SECONDS", 0.3)
+    names = list("abcdefghij")
+    client = _hub(tmp_path, monkeypatch, Hanging, names)
+    began = monotonic()
+
+    response = client.get(f"/api/{path}")
+
+    assert monotonic() - began < 3
+    assert response.status_code == 200
+    assert _failures(response.json(), path) == {f"demo:{name}": "timeout" for name in names[1:]}
+    assert sorted(stopped) == ["b", "c", "d", "e"]
+
+
+def test_a_request_is_answered_before_the_page_gives_up() -> None:
+    assert registry_module.ASK_SECONDS < 30
