@@ -116,6 +116,15 @@ function Result({ result }: { result: ChangeResult }) {
   )
 }
 
+/** A guest that still exists links to its own changes. */
+function GuestName({ guest }: { guest: GuestRef }) {
+  return guest.id === null ? (
+    guest.name
+  ) : (
+    <a href={`#/changes/${encodeURIComponent(guest.id)}`}>{guest.name}</a>
+  )
+}
+
 function Line({ row }: { row: Row }) {
   return (
     <li className="changes-line">
@@ -128,11 +137,7 @@ function Line({ row }: { row: Row }) {
           {row.guest !== null && (
             <>
               {' '}
-              {row.guest.id === null ? (
-                row.guest.name
-              ) : (
-                <a href={`#/changes/${encodeURIComponent(row.guest.id)}`}>{row.guest.name}</a>
-              )}
+              <GuestName guest={row.guest} />
             </>
           )}{' '}
           <Result result={row.result} /> <ServiceLinks services={row.services} />
@@ -146,7 +151,8 @@ function Line({ row }: { row: Row }) {
           <ul className="changes-runs">
             {row.runs.map((run, index) => (
               <li key={index}>
-                {run.guest.name} <Result result={run.result} />
+                <GuestName guest={run.guest} /> <Result result={run.result} />{' '}
+                <ServiceLinks services={run.services} />
                 {run.detail !== null && ` ${run.detail}`}
               </li>
             ))}

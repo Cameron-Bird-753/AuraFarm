@@ -39,6 +39,18 @@ function why(reason: string): string {
   return reason === 'too_many' ? 'there are too many to read at once' : reasonText(reason)
 }
 
+/** One gap for all places that have the same one. */
+export function mergeGaps(gaps: Gap[]): Gap[] {
+  const merged = new Map<string, Gap>()
+  for (const gap of gaps) {
+    const key = [gap.instance, gap.area, gap.reason].join(' ')
+    const seen = merged.get(key)
+    const where = [seen?.where, gap.where].filter((name) => name != null)
+    merged.set(key, { ...gap, where: where.length === 0 ? null : where.join(', ') })
+  }
+  return [...merged.values()]
+}
+
 /** What a gap means for the reader, in one or two sentences. */
 export function gapText(gap: Gap): string {
   const on = gap.where === null ? '' : ` on ${gap.where}`
@@ -50,7 +62,7 @@ export function gapText(gap: Gap): string {
     case 'jobs':
       return `Backup jobs could not be read: ${why(gap.reason)}. Whether a guest has a job may not be known.`
     case 'tasks':
-      return `The task history${on} is incomplete: ${gap.reason === 'not_allowed' ? 'the token sees only its own tasks' : why(gap.reason)}. Missing tasks do not mean that nothing happened.`
+      return `The task history${on} is incomplete: ${gap.reason === 'not_allowed' ? 'the token sees only its own tasks. It needs the role PVEAuditor on /, for the user and for the token' : why(gap.reason)}. Missing tasks do not mean that nothing happened.`
     case 'logs':
       return gap.reason === 'too_many'
         ? `Not all backup logs${on} were read: ${why(gap.reason)}. Load the page again in a minute to read more.`

@@ -1,5 +1,5 @@
 import { reasonText } from '../services/reasons'
-import { gapText } from './format'
+import { gapText, mergeGaps } from './format'
 import type { Gap, ReadError, ServiceRef } from './types'
 
 /** Links to the services a guest carries. */
@@ -29,7 +29,7 @@ export function NotRead({ errors, gaps }: { errors: ReadError[]; gaps: Gap[] }) 
             <strong>{error.instance}</strong>: nothing could be read. {reasonText(error.reason)}
           </li>
         ))}
-        {gaps.map((gap) => (
+        {mergeGaps(gaps).map((gap) => (
           <li key={`${gap.instance} ${gap.area} ${gap.where} ${gap.reason}`}>
             <strong>{gap.instance}</strong>: {gapText(gap)}
           </li>

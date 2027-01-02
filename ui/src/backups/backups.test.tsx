@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../app/App'
 import { failing, goTo, liveHub } from '../test/hub'
 import { answer, VIEWER } from '../test/session'
-import { ageText, durationText, gapText } from './format'
+import { ageText, durationText, gapText, mergeGaps } from './format'
 import type { Backups, Change, Changes, GuestBackup } from './types'
 
 const NOW = '2027-01-01T12:00:00Z'
@@ -235,6 +235,12 @@ describe('texts', () => {
     ['2026-12-30T12:00:00Z', '2 days ago'],
   ])('age of %s', (at, text) => {
     expect(ageText(at, NOW)).toBe(text)
+  })
+
+  it('says the same gap once, with every place', () => {
+    const gap = { instance: 'i', area: 'files', reason: 'not_allowed' } as const
+    const merged = mergeGaps([{ ...gap, where: 'nas' }, { ...gap, where: 'usb' }])
+    expect(merged).toEqual([{ ...gap, where: 'nas, usb' }])
   })
 
   it('durations', () => {

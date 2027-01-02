@@ -81,13 +81,19 @@ python -m aurafarm_mocklab fault --port 8801 ok
 
 Setting a fault on port 8802 affects Home Assistant, on 8803 the Frigate services. `GET http://127.0.0.1:<port>/_mocklab/fault` shows the current mode.
 
+## Backups and changes
+
+The Proxmox sample has one guest in each state: Web is fine, DNS failed last night, Media server is old and its job is turned off, and the template has no backup. Times are moved to now when mocklab starts.
+
+To see what a token without rights looks like, serve the second folder with `--serve proxmox:restricted:8804`, add an instance `restricted` with `base_url: http://127.0.0.1:8804` to a copy of `inventory/mocklab/instances.yaml`, and set `AURAFARM_SECRET_PROXMOX__RESTRICTED__API_TOKEN` like the one for `SAMPLE`. Its guest is "Not known", not "None found".
+
 ## Checks and cases
 
 The inventory's addresses and URLs are loopback, so port, HTTP and TLS checks reach only this machine. A DNS lookup of a service without a URL asks the system resolver for the made-up host name (`pve-sample`, `nvr-sample`), and fails. With everything healthy: HTTP and port on Web, Home automation and Frigate pass; TLS on Frigate warns (the certificate is self-signed). TLS on Web and Home automation fails, as expected: those mocks speak plain http. After `fault --port 8801 down`, the HTTP check on Web fails with `HTTP 503`. DNS and Media server list ports that nothing answers, so their checks fail. Front door camera has no port or URL, so only DNS lookup is enabled for it. Cases are stored in `data/mocklab/aurafarm.db`.
 
 ## Fixtures
 
-One JSON file per request (`docs/architecture/hub-live-spec.md` section 3). An unmatched request gets 404 `{"error": "no fixture"}`. A `POST /api/login` fixture also sets the cookie `frigate_token=mocklab`.
+One JSON file per request (`docs/architecture/hub-live-spec.md` section 3). An unmatched request gets 404 `{"error": "no fixture"}`. A `clock` in a fixture is the time it was made: times in its body move with it (`docs/architecture/backups-spec.md` section 8). A `POST /api/login` fixture also sets the cookie `frigate_token=mocklab`.
 
 ## Tests
 

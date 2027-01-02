@@ -21,6 +21,13 @@ Health uses `GET /api2/json/version` (needs 8 or later) and
 `GET /api2/json/nodes` (every node must be `online`). Other item types
 (`sdn`, `pool`, ...) are ignored.
 
+The Backups and Changes pages also read the task list and the backup logs of each
+node, the backup jobs, and the token's own rights. `PVEAuditor` is enough for all
+of them. It is not enough to list backup files: Proxmox then answers with an empty
+list. The adapter knows that from the rights, goes by the backup tasks instead, and
+the page says so. Do not widen the token for it. Details:
+`docs/architecture/backups-spec.md`.
+
 ## Proxmox setup (read-only)
 
 1. Create the user `aurafarm@pve` (Datacenter -> Permissions -> Users).
@@ -93,6 +100,9 @@ Remove-Item Env:AF_AUTH
 ```
 
 Add `--ca-bundle <pem file>` for a host with a private certificate.
+
+The paths file needs your node's name for the task list, and one line per backup log
+(see the comments in it). Without them the contract test of the recording fails.
 
 **Review every recording before you commit it:** it can hold lab names and
 addresses. Edit or replace them with fictional values. The tests run the

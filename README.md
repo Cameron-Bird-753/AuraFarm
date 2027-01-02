@@ -100,6 +100,10 @@ farm.example {
 Demo mode probes nothing. Live mode runs
 DNS, port, HTTP and TLS checks against targets from the inventory only.
 
+The Backups page calls a backup old after 8 days. Set
+`AURAFARM_BACKUP_MAX_AGE_DAYS` to change that, for example to `2` with daily
+backups (`docs/architecture/backups-spec.md`).
+
 To try live mode without a lab, see `mocklab/README.md`.
 
 Run the tests from the repo root:
