@@ -295,14 +295,21 @@ export function CasesPage() {
       }
     }
   }, [panel])
+  // A list that was read while a save was on its way came after the save began.
+  const latest = useRef(result)
+  useEffect(() => {
+    latest.current = result
+  }, [result])
   const filtered = query.text.trim() !== '' || query.status !== ''
 
   /** Show the saved case, unless the user has moved on to another one meanwhile. */
   function saved(item: CaseRecord, from: number | null) {
-    // The list on screen is from before the save. So may be one on its way: `retry` drops it.
+    // The list on screen may be from before the save, also one that came during it. So may
+    // be one on its way: `retry` drops it.
+    const list = latest.current
     setPanel((current) => {
       const showing = current.kind === 'view' || current.kind === 'edit' ? current.item.id : null
-      return showing === from ? { kind: 'view', item, list: result, saved: true } : current
+      return showing === from ? { kind: 'view', item, list, saved: true } : current
     })
     retry()
   }

@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getJson } from '../api/client'
 import type { SessionUser } from '../api/types'
 import { App } from '../app/App'
+import { TOP_BAR_MS } from '../api/refresh'
+import { VERIFY_MS } from './useSession'
 import { goTo, liveHub, never } from '../test/hub'
 import { ADMIN, answer, VIEWER } from '../test/session'
 
@@ -22,6 +24,7 @@ function show(user: SessionUser | null = ADMIN) {
     hangs: false,
     wait: null as Promise<void> | null,
     asked: 0,
+    automatic: [] as boolean[],
     signals: [] as (AbortSignal | null | undefined)[],
     login: (): Response | Promise<Response> => answer({ detail: 'wrong name or password' }, 401),
   }
@@ -40,6 +43,7 @@ function show(user: SessionUser | null = ADMIN) {
       if (String(input) === '/api/auth/session') {
         hub.asked += 1
         hub.signals.push(init?.signal)
+        hub.automatic.push('X-AuraFarm-Automatic' in (init?.headers ?? {}))
         if (hub.hangs) {
           return never()
         }
@@ -75,6 +79,25 @@ describe('Somebody else signed in from another tab', () => {
     hub.user = VIEWER
     await act(() => getJson('/api/users').catch(() => undefined))
     expect(await screen.findByText('kim')).toBeDefined()
+  })
+
+  it('notices it without a focus within about a minute, but not in a hidden tab', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    goTo('#/settings')
+    const hub = show()
+    await screen.findByText('robin')
+    hub.user = VIEWER
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    await act(() => vi.advanceTimersByTimeAsync(2 * VERIFY_MS))
+    expect(hub.asked).toBe(1)
+    hidden.mockRestore()
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
+    expect(await screen.findByText('kim')).toBeDefined()
+    hub.user = ADMIN
+    await act(() => vi.advanceTimersByTimeAsync(VERIFY_MS + TOP_BAR_MS))
+    expect(screen.getByText('robin')).toBeDefined()
+    expect(screen.queryByText('kim')).toBeNull()
+    expect(hub.automatic).toEqual([false, true, true])
   })
 
   it('goes to the login page after a sign-out in another tab', async () => {

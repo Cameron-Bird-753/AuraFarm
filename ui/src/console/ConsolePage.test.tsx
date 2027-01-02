@@ -260,7 +260,8 @@ describe('checks helpers', () => {
     ['plain http on a port that often has TLS', 'http://docs.lab', [443], false],
     ['https', 'HTTPS://pve.lab:8006', [], true],
     ['no address, a TLS port', null, [80, 8443], true],
-    ['no address, another port', null, [53], false],
+    ['no address, an unusual port', null, [80, 9443], true],
+    ['no address, only the port of plain http', null, [80], false],
     ['nothing', null, [], false],
   ])('offers the TLS check for %s: %s %s', (_what, url, ports, offered) => {
     expect(canRun('tls', { url, ports })).toBe(offered)

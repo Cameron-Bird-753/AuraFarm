@@ -36,6 +36,8 @@ SLOW_SECONDS = 1.0
 #: A certificate with fewer days left is a warning.
 EXPIRY_WARN_DAYS = 14
 _HTTPS_PORTS = frozenset({443, 8006, 8443, 8971})
+#: The port of plain http: never a guess for a certificate.
+_HTTP_PORT = 80
 #: Lookups cannot be cancelled, so a hung resolver may only ever hold these threads.
 _LOOKUPS = ThreadPoolExecutor(max_workers=MAX_CHECKS, thread_name_prefix="aurafarm-dns")
 
@@ -136,7 +138,8 @@ def resolve_target(inventory: Inventory, service: Service, kind: Kind, port: int
         raise TargetError("this service uses plain http, so there is no certificate to check")
     chosen = port
     if chosen is None:
-        chosen = next((item for item in service.ports if item in _HTTPS_PORTS), first)
+        likely = [item for item in service.ports if item != _HTTP_PORT]
+        chosen = next((item for item in likely if item in _HTTPS_PORTS), next(iter(likely), first))
     if chosen is None or not address:
         raise TargetError("the inventory has no HTTPS URL or port for this service")
     return Target(kind, port=chosen, address=address, server_name=server_name or address)

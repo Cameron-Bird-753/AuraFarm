@@ -12,7 +12,7 @@ One row per configured adapter instance, sorted by `key`.
   "version": "0.1.0", "category": ["hypervisor"], "capabilities": ["health", "discover", "state", "metrics"],
   "health": {"status": "up", "reason": null, "checked_at": "2026-12-25T10:00:00Z"}}]
 ```
-`health` is the registry's cached result (no `detail`). This endpoint and `GET /api/resources` ask at most 4 instances at the same time.
+`health` is the registry's cached result (no `detail`). This endpoint and `GET /api/resources` ask at most 4 instances at the same time. An instance without an answer after 20 s is reported as `timeout`, here and in every route that asks several instances; one that answers something else than the contract says counts as failed, alone.
 
 ## 2. `GET /api/resources`
 Built from `metrics()` of every instance whose manifest declares `metrics`.
@@ -63,7 +63,7 @@ Then it needs a signed-in admin: 401 without a session, 403 `{"detail": "admin o
 - `dns`: resolve the URL's host name, else the host's name. `warn` when the answer has none of the host's inventory addresses.
 - `port`: TCP connect. `warn` when slower than 1 s.
 - `http`: one `GET`, redirects not followed, body never read, credentials in the URL not sent, certificate not verified (that is the `tls` check). The URL is the service's `url`, or `http(s)://<address>:<port>` when it has none or a `port` is given (`https` for 443, 8006, 8443, 8971). 2xx `pass`, 3xx and 4xx `warn`, 5xx `fail`.
-- `tls`: expiry date, issuer and whether the certificate verifies. The target is an `https` `url`, else the first listed port that usually has TLS (443, 8006, 8443, 8971), else the first one. A service whose `url` is plain `http` has no certificate: 422, and the Console does not offer the check. Expired or no handshake is `fail`; unverified or under 14 days left is `warn`. A certificate that does not name the host of the service's https address is `fail`, with "It is for another name".
+- `tls`: expiry date, issuer and whether the certificate verifies. The target is an `https` `url`, else the first listed port that usually has TLS (443, 8006, 8443, 8971), else the first one that is not 80. A service whose `url` is plain `http` has no certificate: 422, and the Console does not offer the check. Expired or no handshake is `fail`; unverified or under 14 days left is `warn`. A certificate that does not name the host of the service's https address is `fail`, with "It is for another name".
 - Each check has 5 seconds in total; at most 4 run at once.
 - In demo mode nothing leaves the machine: the result is a fixed function of kind, service and port.
 

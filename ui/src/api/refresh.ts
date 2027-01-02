@@ -1,3 +1,5 @@
+import { markAutomatic } from './client'
+
 // The one timer behind everything on screen that updates itself. It is plain
 // code without React, so that the top bar and the pages share the same rules:
 // one request at a time, none in a hidden tab, fewer while nothing answers.
@@ -85,7 +87,8 @@ export function startRefresh<T>(options: RefreshOptions<T>): Refresher {
     onError(error instanceof Error ? error : new Error(String(error)))
   }
 
-  function ask() {
+  /** `byItself`: no user asked for it, see `markAutomatic`. */
+  function ask(byItself: boolean) {
     drop()
     window.clearTimeout(timer)
     missed = false
@@ -94,6 +97,9 @@ export function startRefresh<T>(options: RefreshOptions<T>): Refresher {
     }
     const controller = new AbortController()
     running = controller
+    if (byItself) {
+      markAutomatic(controller.signal)
+    }
     limitTimer = window.setTimeout(() => {
       fail(new Error(`the hub did not answer in ${limit / 1000} s`))
       controller.abort()
@@ -118,7 +124,7 @@ export function startRefresh<T>(options: RefreshOptions<T>): Refresher {
 
   function askUnlessRunning() {
     if (running === null) {
-      ask()
+      ask(true)
     }
   }
 
@@ -126,7 +132,7 @@ export function startRefresh<T>(options: RefreshOptions<T>): Refresher {
   function soon() {
     if (running === null) {
       failures = 0
-      ask()
+      ask(true)
     }
   }
 
@@ -149,10 +155,10 @@ export function startRefresh<T>(options: RefreshOptions<T>): Refresher {
   document.addEventListener('visibilitychange', onLook)
   window.addEventListener('focus', onLook)
   window.addEventListener('online', onLook)
-  ask()
+  ask(false)
 
   return {
-    now: ask,
+    now: () => ask(false),
     soon,
     hold(on) {
       if (held === on) {

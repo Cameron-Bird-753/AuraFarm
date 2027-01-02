@@ -347,4 +347,18 @@ describe('Logs page', () => {
     expect(screen.queryByRole('link', { name: 'Logs' })).toBeNull()
     expect(stub.mock.calls.some(([input]) => String(input).startsWith('/api/logs'))).toBe(false)
   })
+
+  it('marks what it reads by itself, so that an open tab does not keep the login alive', async () => {
+    vi.useFakeTimers()
+    const { stub } = logHub(() => page([line(1)]))
+    render(<App />)
+    await act(() => vi.advanceTimersByTimeAsync(10))
+    await act(() => vi.advanceTimersByTimeAsync(REFRESH_MS))
+    const marks = (path: string) =>
+      stub.mock.calls
+        .filter(([input]) => String(input).split('?')[0] === path)
+        .map(([, init]) => 'X-AuraFarm-Automatic' in (init?.headers ?? {}))
+    expect(marks('/api/logs')).toEqual([false, true])
+    expect(marks('/api/logs/status')).toEqual([false, true])
+  })
 })

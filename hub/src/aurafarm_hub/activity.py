@@ -21,7 +21,8 @@ from aurafarm_hub.secrets import SecretMissingError, SecretUnreadableError
 #: Seconds an answer, or a failure, is reused.
 MAX_AGE = 60.0
 #: Seconds one reading may take. Longer than a health check: it reads logs too.
-TIMEOUT = 20.0
+#: Below ``registry.ASK_SECONDS``, so that the failure is kept like every other answer.
+TIMEOUT = 18.0
 
 
 class ActivityReader:
@@ -38,6 +39,7 @@ class ActivityReader:
         return await ask_each(
             self._read,
             sorted(k for k in registry.instances if registry.supports(k, Capability.ACTIVITY)),
+            lambda: ErrorCode.TIMEOUT,
         )
 
     async def _read(self, key: str) -> Activity | ErrorCode:

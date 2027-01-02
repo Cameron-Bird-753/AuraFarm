@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from aurafarm_hub.api.guard import PUBLIC_ROUTES
@@ -161,3 +162,25 @@ def test_the_docs_routes_exist_on_this_machine_only(settings: dict, status: int)
 
     for path in ("/docs", "/redoc", "/openapi.json"):
         assert client.get(path).status_code == status, path
+
+
+@pytest.mark.parametrize(("headers", "used"), [({}, True), ({"X-AuraFarm-Automatic": "1"}, False)])
+@pytest.mark.parametrize("path", ["/api/services", "/api/auth/session"])
+def test_an_automatic_read_is_no_use_of_the_session(
+    login_client, sign_in, path: str, headers: dict[str, str], used: bool
+) -> None:
+    client = sign_in(login_client())
+    database = client.app.state.store._connection
+    before = (datetime.now(UTC) - timedelta(days=6)).isoformat(timespec="microseconds")
+    database.execute("UPDATE sessions SET last_seen_at = ?", (before,))
+
+    assert client.get(path, headers=headers).status_code == 200
+
+    (after,) = database.execute("SELECT last_seen_at FROM sessions").fetchone()
+    assert (after != before) is used
+
+
+def test_the_automatic_header_lets_nobody_in(login_client) -> None:
+    response = login_client().get("/api/services", headers={"X-AuraFarm-Automatic": "1"})
+
+    assert response.status_code == 401

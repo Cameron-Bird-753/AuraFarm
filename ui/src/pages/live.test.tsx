@@ -310,18 +310,47 @@ describe('A session that ends while the page updates itself', () => {
   })
 })
 
+describe('A page that is left open', () => {
+  it.each(['', 'services', 'topology', 'discovery', 'backups', 'changes', 'logs', 'cases', 'settings', 'users'])(
+    '#/%s asks by itself only with the mark that does not extend the login',
+    async (page) => {
+      const inner = liveHub({
+        '/api/backups': { max_age_days: 8, checked_at: '2027-01-01T00:00:00Z', guests: [], jobs: [], job_failures: [], storages: [], gaps: [], errors: [] },
+        '/api/changes': { changes: [], total: 0, history: [], gaps: [], errors: [] },
+        '/api/users': [],
+      })
+      const unmarked: string[] = []
+      let left = false
+      vi.stubGlobal('fetch', (input: unknown, init?: RequestInit) => {
+        const open = ['/api/health', '/api/status'].includes(String(input))
+        if (left && !open && !('X-AuraFarm-Automatic' in (init?.headers ?? {}))) {
+          unmarked.push(String(input))
+        }
+        return inner(input, init)
+      })
+      goTo(`#/${page}`)
+      render(<App />)
+      await wait(0)
+      left = true
+      await wait(3 * PAGE_MS)
+      expect(unmarked).toEqual([])
+    },
+  )
+})
+
 describe('A case that somebody else changes', () => {
   function caseHub() {
-    const hub = { item: { ...CASE }, sent: [] as unknown[], hold: null as null | Promise<void> }
+    const hub = { item: { ...CASE }, sent: [] as unknown[], hold: null as null | Promise<void>, save: null as null | Promise<void> }
     stoppable({
       '/api/cases?limit=200': async () => {
         const body = [hub.item]
         await hub.hold
         return answer(body)
       },
-      '/api/cases/3': (init?: RequestInit) => {
+      '/api/cases/3': async (init?: RequestInit) => {
         const changes = JSON.parse(String(init?.body)) as object
         hub.sent.push(changes)
+        await hub.save
         hub.item = { ...hub.item, ...changes }
         return answer(hub.item)
       },
@@ -376,6 +405,22 @@ describe('A case that somebody else changes', () => {
     await wait(0)
     expect(screen.getByRole('button', { name: 'Reopen' })).toBeDefined()
     expect(screen.getByRole('button', { name: /Docs are gone/ }).textContent).toContain('resolved')
+  })
+
+  it('shows the saved case when an older list came during the save', async () => {
+    const hub = caseHub()
+    await wait(0)
+    click(/Docs are gone/)
+    let release: () => void = () => undefined
+    hub.save = new Promise((resolve) => (release = resolve))
+    click('Resolve')
+    await wait(PAGE_MS)
+    // The list that is read after the save is slow: what is on screen must be right without it.
+    hub.hold = new Promise(() => undefined)
+    hub.save = null
+    release()
+    await wait(0)
+    expect(screen.getByRole('button', { name: 'Reopen' })).toBeDefined()
   })
 
   it('says when the open case is not in the list, which is what keeps it up to date', async () => {

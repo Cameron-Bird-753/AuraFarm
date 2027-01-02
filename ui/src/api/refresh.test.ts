@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { getJson } from './client'
 import { startRefresh, type Refresher, type RefreshOptions } from './refresh'
 
 const EVERY = 30_000
@@ -172,5 +173,29 @@ describe('startRefresh', () => {
     await wait(10 * EVERY)
     expect(asked).toHaveLength(1)
     expect(out).toEqual([])
+  })
+})
+
+describe('What the page asks by itself', () => {
+  const headers: unknown[] = []
+  const isAutomatic = () =>
+    headers.map((sent) => 'X-AuraFarm-Automatic' in (sent as Record<string, string>))
+
+  it('is marked for the hub; what the user asked for is not', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: unknown, init?: RequestInit) => {
+        headers.push(init?.headers)
+        return new Response('"one"')
+      }),
+    )
+    const { refresh } = start({ load: (signal) => getJson<string>('/api/services', signal) })
+    await wait(EVERY)
+    refresh.now()
+    await wait(0)
+    refresh.soon()
+    await wait(0)
+    vi.unstubAllGlobals()
+    expect(isAutomatic()).toEqual([false, true, false, true])
   })
 })

@@ -1,5 +1,6 @@
 # The services on the public status page, for everybody without login: only the name
-# written here and up or down. Without this file the page shows nothing.
+# written here and up or down. A degraded service shows as up. Without this file the
+# page shows nothing. Live mode ignores this file of the demo folder.
 - service: dns
   name: Name lookups
 - service: media

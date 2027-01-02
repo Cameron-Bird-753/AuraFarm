@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { markAutomatic } from '../api/client'
 import {
   getLogGroups,
   getLogs,
@@ -76,9 +77,13 @@ export function useLogFeed(filters: LogFilters) {
     [],
   )
 
+  /** `byItself`: the page reads again without being asked, see `markAutomatic`. */
   const load = useCallback(
-    () =>
+    (byItself = false) =>
       run('new', async (signal) => {
+        if (byItself) {
+          markAutomatic(signal)
+        }
         const query = queryFromFilters(filters, Date.now())
         const read = async (): Promise<Answer> => {
           if (filters.view === 'groups') {
@@ -150,7 +155,7 @@ export function useLogFeed(filters: LogFilters) {
     }
     const again = () => {
       if (!document.hidden) {
-        void load()
+        void load(true)
       }
     }
     const timer = window.setInterval(again, REFRESH_MS)

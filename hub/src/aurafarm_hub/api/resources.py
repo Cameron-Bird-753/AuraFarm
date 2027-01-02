@@ -10,7 +10,7 @@ from typing import Any
 
 from aurafarm_sdk.ids import parse_id
 from aurafarm_sdk.manifest import Capability
-from aurafarm_sdk.models import Metric
+from aurafarm_sdk.models import ErrorCode, Metric
 from fastapi import APIRouter, Request
 
 from aurafarm_hub.inventory import Inventory
@@ -108,7 +108,9 @@ async def get_resources(request: Request) -> dict[str, Any]:
     hosts: list[dict[str, Any]] = []
     storage: list[dict[str, Any]] = []
     errors: list[dict[str, str]] = []
-    answers = await ask_each(lambda key: _collect(registry, key), keys)
+    answers = await ask_each(
+        lambda key: _collect(registry, key), keys, lambda: ([], ErrorCode.TIMEOUT.value)
+    )
     for key, (metrics, reason) in answers.items():
         if reason is not None:
             errors.append({"instance": key, "reason": reason})

@@ -41,7 +41,7 @@ Models: `aurafarm_sdk/activity.py`. One reading returns guests with their newest
 Requests per reading and instance: 5, plus 2 per node, plus new logs, plus 1 per storage whose files may be seen. At most 4 at the same time.
 
 ## 4. Cache
-`aurafarm_hub/activity.py` keeps each instance's answer, failures included, for 60 seconds. Callers that overlap wait for the same reading, and both pages share it, so more tabs do not mean more requests. Nothing is read while no page asks; the health poller does not use it. A reading may take 20 seconds.
+`aurafarm_hub/activity.py` keeps each instance's answer, failures included, for 60 seconds. Callers that overlap wait for the same reading, and both pages share it, so more tabs do not mean more requests. Nothing is read while no page asks; the health poller does not use it. A reading may take 18 seconds.
 
 ## 5. `GET /api/backups`
 `{max_age_days, checked_at, guests, jobs, job_failures, storages, gaps, errors}`. A guest:
