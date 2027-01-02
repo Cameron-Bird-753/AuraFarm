@@ -23,6 +23,7 @@ from aurafarm_hub.api import (
     discovery,
     health,
     instances,
+    logs,
     resources,
     services,
     topology,
@@ -34,6 +35,7 @@ from aurafarm_hub.auth.throttle import HashSlots, Throttle
 from aurafarm_hub.checks import MAX_CHECKS
 from aurafarm_hub.config import LOOPBACK_NAMES, Settings, load_settings
 from aurafarm_hub.inventory import Inventory, load_inventory
+from aurafarm_hub.logs.feed import LogFeed
 from aurafarm_hub.poller import Poller
 from aurafarm_hub.registry import INSTANCES_FILE, Registry, instance_key
 from aurafarm_hub.store import Store, StoreError
@@ -48,10 +50,14 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     registry: Registry = app.state.registry
     store: Store | None = None
     poller: Poller | None = None
+    feed: LogFeed | None = None
     try:
         store = Store.open(settings.db_path)
         app.state.store = store
-        registry.attach_store(store)
+        feed = LogFeed(settings, app.state.inventory, registry.redact, store)
+        app.state.logs = feed
+        feed.start()
+        registry.attach_store(store, feed.events)
         if settings.poll_seconds > 0:
             poller = Poller(registry, float(settings.poll_seconds))
             app.state.poller = poller
@@ -64,8 +70,14 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             registry.detach_store()
             await registry.aclose()
         finally:
-            if store is not None:
-                store.close()
+            try:
+                if feed is not None:
+                    # It waits for its threads, which must not hold up the event loop.
+                    await asyncio.to_thread(feed.stop)
+            finally:
+                if store is not None:
+                    store.close()
+            app.state.logs = None
             app.state.store = None
             app.state.poller = None
 
@@ -105,9 +117,9 @@ async def _store_failed(request: Request, exc: Exception) -> JSONResponse:
 
 
 class _NoStore:
-    """Mark every answer about users and sessions, errors included, as not to be cached."""
+    """Mark every answer about users, sessions and logs, errors included, as not to be cached."""
 
-    PATHS = ("/api/auth", "/api/users")
+    PATHS = ("/api/auth", "/api/users", "/api/logs")
 
     def __init__(self, app: ASGIApp) -> None:
         self._app = app
@@ -156,6 +168,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_exception_handler(StoreError, _store_failed)
     app.add_middleware(_NoStore)
     app.state.store = None
+    app.state.logs = None
     app.state.poller = None
     app.state.check_slots = asyncio.Semaphore(MAX_CHECKS)
     app.state.throttle = Throttle()
@@ -173,4 +186,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(cases.router)
     app.include_router(checks.router)
     app.include_router(users.router)
+    app.include_router(logs.router)
     return app

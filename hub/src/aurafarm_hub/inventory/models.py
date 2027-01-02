@@ -72,6 +72,8 @@ class Service(_InventoryModel):
     ports: list[Port] = Field(default_factory=list)
     entity: str | None = None
     depends_on: list[str] = Field(default_factory=list)
+    #: Program names the service logs under, when they are not its id or name.
+    log_names: list[str] = Field(default_factory=list)
 
     @field_validator("entity")
     @classmethod

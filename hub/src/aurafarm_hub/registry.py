@@ -24,7 +24,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
 from types import MappingProxyType
-from typing import Any
+from typing import Any, Protocol
 
 import yaml
 from aurafarm_sdk.adapter import Adapter
@@ -92,6 +92,16 @@ class MetricsError(RuntimeError):
     def __init__(self, reason: ErrorCode) -> None:
         super().__init__(reason.value)
         self.reason = reason
+
+
+class EventSink(Protocol):
+    """Hears what changes; it must not raise and must not wait."""
+
+    def health_changed(self, key: str, health: Health) -> None:
+        """The status or reason of ``key`` is another one than before."""
+
+    def adapter_result(self, key: str, task: str, reason: ErrorCode | None) -> None:
+        """``task`` of ``key`` began to fail, fails differently, or works again (``None``)."""
 
 
 class Instance(BaseModel):
@@ -204,6 +214,8 @@ class Registry:
         self._metrics_locks: dict[str, asyncio.Lock] = {}
         self._cpu_history: dict[str, deque[float]] = {}
         self._store: Store | None = None
+        self._events: EventSink | None = None
+        self._last_results: dict[tuple[str, str], ErrorCode | None] = {}
         self._secret_values = _TrackingProvider(
             ChainProvider([EnvProvider(), FileProvider(settings.secrets_dir)])
         )
@@ -216,15 +228,25 @@ class Registry:
 
     def redact(self, text: str) -> str:
         """Hide every secret value the hub has read from ``text``."""
-        return redact(text, self._secret_values.values)
+        # A copy, because the log thread calls this while an adapter may read a new secret.
+        return redact(text, tuple(self._secret_values.values))
 
-    def attach_store(self, store: Store) -> None:
-        """Record every fresh health check in ``store`` from now on."""
+    def attach_store(self, store: Store, events: EventSink | None = None) -> None:
+        """Record every fresh health check in ``store`` and tell ``events`` what changed."""
         self._store = store
+        self._events = events
 
     def detach_store(self) -> None:
         """Stop recording health checks (the lifespan calls this before ``close``)."""
         self._store = None
+        self._events = None
+
+    def _note_result(self, key: str, task: str, reason: ErrorCode | None) -> None:
+        """Tell the log when ``task`` starts to fail, fails differently, or works again."""
+        before = self._last_results.get((key, task))
+        self._last_results[key, task] = reason
+        if reason != before and self._events is not None:
+            self._events.adapter_result(key, task, reason)
 
     async def aclose(self) -> None:
         """Close every adapter that has ``aclose()``, all within :data:`CLOSE_SECONDS`.
@@ -313,6 +335,16 @@ class Registry:
             return []
         adapter = self._adapter(key)
         try:
+            entities = await self._discover(adapter)
+        except DiscoveryError as exc:
+            self._note_result(key, "discovery", exc.reason)
+            raise
+        self._note_result(key, "discovery", None)
+        return entities
+
+    async def _discover(self, adapter: Adapter) -> list[Entity]:
+        """Call ``adapter.discover()`` with the hub-side timeout, mapping failures."""
+        try:
             return await asyncio.wait_for(adapter.discover(), timeout=self._timeout)
         except TimeoutError as exc:
             raise DiscoveryError(ErrorCode.TIMEOUT) from exc
@@ -349,6 +381,7 @@ class Registry:
                     result = ErrorCode.UNREACHABLE
                 cached = (monotonic(), result)
                 self._metrics_cache[key] = cached
+                self._note_result(key, "metrics", result if isinstance(result, ErrorCode) else None)
         if isinstance(cached[1], ErrorCode):
             raise MetricsError(cached[1])
         return cached[1]
@@ -432,4 +465,5 @@ class Registry:
             return
         if health.detail is not None:
             health = health.model_copy(update={"detail": self.redact(health.detail)})
-        store.record_health(key, health)
+        if store.record_health(key, health) and self._events is not None:
+            self._events.health_changed(key, health)

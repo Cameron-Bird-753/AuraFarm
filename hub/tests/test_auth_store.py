@@ -71,7 +71,7 @@ def test_migration_from_0002_keeps_the_cases(tmp_path: Path, path: Path) -> None
     before.close()
 
     with closing(Store.open(path)) as store:
-        assert store.schema_version() == 3
+        assert store.schema_version() == 4
         assert store.list_cases("", None, 10) == [case]
         assert store.list_users() == []
         assert not store.has_enabled_admin()
