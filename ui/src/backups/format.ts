@@ -64,6 +64,9 @@ export function gapText(gap: Gap): string {
     case 'tasks':
       return `The task history${on} is incomplete: ${gap.reason === 'not_allowed' ? 'the token sees only its own tasks. It needs the role PVEAuditor on /, for the user and for the token' : why(gap.reason)}. Missing tasks do not mean that nothing happened.`
     case 'logs':
+      if (gap.reason === 'unexpected_format') {
+        return `A backup log${on} has an unexpected format or is incomplete. Guests it may be about are "Not known" unless something else shows their backup.`
+      }
       return gap.reason === 'too_many'
         ? `Not all backup logs${on} were read: ${why(gap.reason)}. Load the page again in a minute to read more.`
         : `Some backup logs${on} could not be read: ${why(gap.reason)}.`

@@ -11,7 +11,7 @@
     "data": [
       {
         "n": 1,
-        "t": "INFO: starting new backup job: vzdump --all 1 --storage local --mode snapshot"
+        "t": "INFO: starting new backup job: vzdump 100 101 --storage local --mode snapshot"
       },
       {
         "n": 2,

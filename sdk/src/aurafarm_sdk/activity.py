@@ -37,8 +37,8 @@ class _Model(BaseModel):
 
 
 class Gap(_Model):
-    """Something that could not be read. ``reason`` is ``not_allowed``, ``too_many`` or an
-    error code."""
+    """Something that could not be read. ``reason`` is ``not_allowed``, ``too_many``,
+    ``unexpected_format`` or an error code."""
 
     area: Literal["guests", "jobs", "tasks", "logs", "files", "rights"]
     where: str | None = None

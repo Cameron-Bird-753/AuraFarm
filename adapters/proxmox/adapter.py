@@ -421,6 +421,12 @@ _LOG_TIME = re.compile(r"INFO: Backup started at (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d
 _LOG_SIZE = re.compile(r"INFO: archive file size: (\d+(?:\.\d+)?)([KMGT]B)")
 _LOG_DONE = re.compile(r"INFO: Finished Backup of VM (\d+) \((\d+):(\d\d):(\d\d)\)")
 _LOG_FAILED = re.compile(r"ERROR: Backup of VM (\d+) failed - (.*)", re.DOTALL)
+_LOG_HEAD = re.compile(
+    r"INFO: starting new backup job: vzdump((?: \d+)+(?= |$)|(?= .*--(?:all|pool) )).*"
+)
+_LOG_END = re.compile(r"TASK (?:OK|ERROR|WARNINGS).*|INFO: Backup job finished .*")
+#: Any mention of a guest, also in a line that is not understood.
+_LOG_GUEST = re.compile(r"\b(?:VM|CT|guest|container)\s+(\d+)\b", re.IGNORECASE)
 _SIZES = {"KB": 1024, "MB": 1024**2, "GB": 1024**3, "TB": 1024**4}
 
 
@@ -439,6 +445,8 @@ class _Part:
 @dataclass
 class _Log:
     parts: list[_Part]
+    #: Guests the log should tell about but does not; ``None``: it could be any guest.
+    unclear: set[int] | None
 
 
 @dataclass
@@ -495,13 +503,25 @@ def _task(raw: Any, node: str) -> _Task | None:
 
 
 def _parse_log(lines: list[Any]) -> _Log:
-    """Read what happened to each guest from the lines vzdump itself writes."""
+    """Read what happened to each guest from the lines vzdump itself writes.
+
+    A log that is empty, cut off or worded differently must not look like "no backup":
+    ``unclear`` holds the guests it leaves open.
+    """
     parts: list[_Part] = []
+    named: set[int] | None = None
+    mentioned: set[int] = set()
+    last = ""
     for line in lines:
         text = line.get("t") if isinstance(line, dict) else None
         if not isinstance(text, str):
             continue
         text = text.rstrip()
+        last = text or last
+        mentioned.update(int(vmid) for vmid in _LOG_GUEST.findall(text))
+        if named is None and (match := _LOG_HEAD.fullmatch(text)):
+            named = {int(vmid) for vmid in match[1].split()}
+            continue
         if match := _LOG_START.fullmatch(text):
             parts.append(_Part(int(match[1])))
             continue
@@ -525,7 +545,22 @@ def _parse_log(lines: list[Any]) -> _Log:
         elif (match := _LOG_DONE.fullmatch(text)) and int(match[1]) == part.vmid:
             part.ok = True
             part.seconds = int(match[2]) * 3600 + int(match[3]) * 60 + int(match[4])
-    return _Log(parts)
+    unclear: set[int] | None = ((named or set()) | mentioned) - {part.vmid for part in parts}
+    # A job for all guests or a pool does not name them, so only a whole log is clear.
+    if not named and (named is None or unclear or not parts or not _LOG_END.fullmatch(last)):
+        unclear = None
+    return _Log(parts, unclear)
+
+
+def _leaves_open(task: _Task, vmid: int) -> bool:
+    """Whether a finished backup task may have dealt with a guest without this being known."""
+    if any(of == vmid for of, _ in task.runs):
+        return False
+    if task.vmid is not None:
+        return task.vmid == vmid
+    if task.log is None or task.log.unclear is None:
+        return True
+    return vmid in task.log.unclear or any(part.vmid == vmid for part in task.log.parts)
 
 
 def _runs(task: _Task) -> list[tuple[int, BackupRun]]:
@@ -543,6 +578,8 @@ def _runs(task: _Task) -> list[tuple[int, BackupRun]]:
     for part in parts:
         if part.local is not None and first is not None:
             start = min(max(task.start + (part.local - first), task.start), task.end)
+        if part.ok is None and task.detail == "job errors":
+            continue  # some guest failed, and the log does not say whether it was this one
         end = task.end
         if part.seconds is not None:
             end = min(start + timedelta(seconds=part.seconds), task.end)
@@ -661,6 +698,11 @@ class _ActivityReader:
         for task in newest:
             if task.type == "vzdump":
                 task.runs = _runs(task)
+                if task.log is not None and (
+                    task.log.unclear != set()
+                    or any(_leaves_open(task, part.vmid) for part in task.log.parts)
+                ):
+                    self._gap("logs", task.node, "unexpected_format")
         files, listed = await self._files(rights)
 
         reaches = [reach for _, reach, _ in per_node]
@@ -837,8 +879,7 @@ class _ActivityReader:
         unread = any(
             task.type == "vzdump"
             and task.end is not None
-            and task.log is None
-            and (task.vmid is None or (task.vmid == vmid and not task.runs))
+            and _leaves_open(task, vmid)
             and (good is None or task.start > good.started_at)
             for task in newest
         )

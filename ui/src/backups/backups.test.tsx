@@ -237,6 +237,11 @@ describe('texts', () => {
     expect(ageText(at, NOW)).toBe(text)
   })
 
+  it('names a backup log that is not understood', () => {
+    const gap = { instance: 'i', area: 'logs', where: 'pve', reason: 'unexpected_format' } as const
+    expect(gapText(gap)).toContain('A backup log on pve has an unexpected format')
+  })
+
   it('says the same gap once, with every place', () => {
     const gap = { instance: 'i', area: 'files', reason: 'not_allowed' } as const
     const merged = mergeGaps([{ ...gap, where: 'nas' }, { ...gap, where: 'usb' }])

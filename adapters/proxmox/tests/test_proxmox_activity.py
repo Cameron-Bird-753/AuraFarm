@@ -206,6 +206,89 @@ async def test_log_times_need_no_time_zone(make_adapter) -> None:
     assert run.size_bytes == 300 * 1024**2
 
 
+HEAD = "INFO: starting new backup job: vzdump 7 100 --storage nas --mode snapshot"
+HEAD_ALL = "INFO: starting new backup job: vzdump --all 1 --storage nas"
+
+
+def good(vmid: int) -> list[str]:
+    return [
+        f"INFO: Starting Backup of VM {vmid} (qemu)",
+        "INFO: Backup started at 2026-01-01 05:30:02",
+        f"INFO: Finished Backup of VM {vmid} (00:01:00)",
+    ]
+
+
+@pytest.mark.parametrize("head", [HEAD, HEAD_ALL])
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["INFO: Saving guest 7", "INFO: Saving guest 100", "TASK OK"],  # unknown wording
+        [*good(7), "INFO: Saved VM 100 in 60 s", "TASK OK"],  # partly recognised
+        good(7),  # cut off
+        None,  # empty
+    ],
+)
+async def test_an_unclear_log_is_a_gap_and_proves_nothing(make_adapter, head, lines) -> None:
+    job = task("vzdump", "")
+    pve = Pve()
+    pve.tasks.append(job)
+    pve.logs[job["upid"]] = [] if lines is None else [head, *lines]
+
+    activity = await read(make_adapter, pve)
+
+    assert activity.guests[0].last_good is None
+    assert activity.guests[0].complete is False
+    assert ("logs", NODE, "unexpected_format") in {
+        (gap.area, gap.where, gap.reason) for gap in activity.gaps
+    }
+
+
+async def test_a_job_line_without_guests_leaves_everyone_open(make_adapter) -> None:
+    job = task("vzdump", "")
+    pve = Pve()
+    pve.tasks.append(job)
+    head = "INFO: starting new backup job: vzdump --storage nas 7 100"
+    pve.logs[job["upid"]] = [head, *good(7), "TASK OK"]
+
+    assert (await read(make_adapter, pve)).guests[0].complete is False
+
+
+async def test_a_clear_log_without_the_guest_does_prove_it(make_adapter) -> None:
+    job = task("vzdump", "")
+    pve = Pve()
+    pve.tasks.append(job)
+    pve.logs[job["upid"]] = [HEAD_ALL, *good(7), "TASK OK"]
+
+    activity = await read(make_adapter, pve)
+
+    assert activity.guests[0].complete is True
+    assert "logs" not in {gap.area for gap in activity.gaps}
+
+
+async def test_a_single_guest_counts_by_its_task_when_the_log_is_unclear(make_adapter) -> None:
+    job = task("vzdump", "100")
+    pve = Pve()
+    pve.tasks.append(job)
+    pve.logs[job["upid"]] = ["INFO: something new"]
+
+    activity = await read(make_adapter, pve)
+
+    assert activity.guests[0].last_good.ended_at == at(600)
+    assert activity.guests[0].complete is True
+    assert "unexpected_format" in {gap.reason for gap in activity.gaps}
+
+
+async def test_job_errors_do_not_blame_a_guest_without_an_end(make_adapter) -> None:
+    job = task("vzdump", "", status="job errors")
+    pve = Pve()
+    pve.tasks.append(job)
+    pve.logs[job["upid"]] = [HEAD, *good(7), "INFO: Starting Backup of VM 100 (qemu)"]
+
+    guest = (await read(make_adapter, pve)).guests[0]
+
+    assert (guest.last_good, guest.last_failed, guest.complete) == (None, None, False)
+
+
 async def test_an_interrupted_backup_failed(make_adapter) -> None:
     job = task("vzdump", "", status="interrupted by signal")
     pve = Pve()
@@ -241,6 +324,7 @@ async def test_a_log_is_read_once_and_an_unread_one_is_a_gap(make_adapter) -> No
     assert "logs" in {gap.area for gap in activity.gaps}
 
     del pve.answers[log]
+    pve.logs[job["upid"]] = [HEAD_ALL, *good(7), "TASK OK"]
     pve.calls.clear()
     for _ in range(3):
         assert (await adapter.activity()).guests[0].complete is True

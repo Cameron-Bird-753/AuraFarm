@@ -33,6 +33,7 @@ So:
 Models: `aurafarm_sdk/activity.py`. One reading returns guests with their newest good and newest failed backup, jobs, storages that take backups, changes and gaps. Only a failing `cluster/resources` fails the whole reading.
 - Tasks: the newest 300 per node, and the newest 200 of type `vzdump`, so that other tasks do not push backups out.
 - A `vzdump` task can cover many guests and ends with `job errors` when one of them fails. Its log says what happened to each one, with the reason and the archive size. Log times are the node's local time without a zone, so only the differences between them are used, added to the start of the task.
+- A log that is empty, cut off, worded differently, or silent about a guest it names is the gap `unexpected_format`. The guests it leaves open are "Not known" unless something newer shows a good backup; when the log does not say which guests the job covers, that is every guest. A task for a single guest still counts by its own result.
 - A finished log never changes: it is read once and kept in memory. At most 40 logs are read per reading, newest first; the rest follow in the next one and are a gap until then.
 - Job cover: computed from the jobs, because Proxmox's own `not-backed-up` list counts jobs that are turned off. `yes`, `none`, `disabled` or `unknown`.
 - Screens being opened (`vncproxy`, ...) are left out of the changes.
@@ -64,7 +65,7 @@ Requests per reading and instance: 5, plus 2 per node, plus new logs, plus 1 per
 - The limit is `AURAFARM_BACKUP_MAX_AGE_DAYS` (default 8: a weekly job plus a day; 0.5 to 366). With daily jobs 2 fits better.
 - `services`: the services whose `entity` is the guest, and those on an inventory host whose `entity` is the guest.
 - `job_failures`: a backup job that is the newest on its node, failed and named no guest, for example because the storage was offline.
-- `gaps`: `{instance, area, where, reason}`; `area` is `guests`, `jobs`, `tasks`, `logs`, `files` or `rights`, `reason` is `not_allowed`, `too_many` or an error code.
+- `gaps`: `{instance, area, where, reason}`; `area` is `guests`, `jobs`, `tasks`, `logs`, `files` or `rights`, `reason` is `not_allowed`, `too_many`, `unexpected_format` or an error code.
 - `errors`: instances that gave nothing, with an error code.
 
 ## 6. `GET /api/changes`
