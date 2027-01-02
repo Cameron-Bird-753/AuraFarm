@@ -370,6 +370,7 @@ def test_time_filters_take_any_offset(tmp_path: Path) -> None:
         "since=yesterday",
         "since=2027-01-01T00:00:00",
         "q=" + "x" * 201,
+        "q=a%00",
         "service=" + "x" * 201,
     ],
 )

@@ -57,7 +57,8 @@ def _filter(
     service: str | None = Query(None, max_length=200),
     host: str | None = Query(None, max_length=200),
     severity: Severity | None = None,
-    q: str = Query("", max_length=200),
+    # SQLite ends a LIKE pattern at a NUL, so it would match everything.
+    q: str = Query("", max_length=200, pattern=r"^[^\x00]*$"),
 ) -> LogFilter:
     return LogFilter(
         since_ms=None if since is None else to_ms(since),
