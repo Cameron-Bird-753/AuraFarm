@@ -1,0 +1,50 @@
+title: The browser warns about a certificate
+summary: Checks the certificate that proves a service is the right one, and what to do about the warning.
+finish: The hub found nothing wrong in what it could check. Compare the address in your browser with the one on the service's page.
+steps:
+  - id: name
+    title: Name lookup
+    about: A name that leads to the wrong machine also brings the wrong certificate.
+    check: dns
+    target: service
+    pass:
+      text: The name leads to an address.
+    warn:
+      text: >-
+        The name lookup works, with a remark. If it leads to the wrong machine, you get that
+        machine's certificate. Behind a reverse proxy another address is normal.
+    fail:
+      text: The name cannot be looked up. Check its record on your DNS server first.
+  - id: certificate
+    title: The certificate
+    about: Reads how long the certificate is valid and whether it can be trusted.
+    check: tls
+    target: service
+    pass:
+      text: The certificate is valid and trusted.
+      next: clock
+    warn:
+      text: >-
+        The certificate runs out soon, or the hub cannot confirm who issued it. That is normal for
+        one you made yourself: the browser warns until your device trusts it.
+      next: renew
+    fail:
+      text: The certificate has run out, or the service offers none.
+      next: renew
+  - id: clock
+    title: The clock of your device
+    about: With a wrong date, a good certificate looks too old or too new.
+    manual: Compare the date and time of your device with another clock.
+    pass:
+      text: The clock is right, so it is not the cause.
+      next: stop
+    fail:
+      text: Set the clock, best to automatic, and open the page again.
+  - id: renew
+    title: The renewal
+    about: Most certificates are renewed by a job on the service or on the reverse proxy.
+    manual: Look at the renewal job. Did it run, and did the service load the new certificate?
+    pass:
+      text: The renewal works. Restart the service or the proxy, so that it loads the new certificate.
+    fail:
+      text: The renewal failed. Its log says why, often a wrong DNS record or a password that ran out.

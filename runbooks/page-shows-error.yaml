@@ -1,0 +1,55 @@
+title: The page opens with an error
+summary: The service answers, but with an error page. Finds out whether the program or something behind it is broken.
+finish: Everything the hub could check gives a good answer. The error may come and go, so try again when you see it.
+steps:
+  - id: page
+    title: The web page
+    about: Asks for the web page as a browser would, without signing in.
+    check: http
+    target: service
+    pass:
+      text: The hub gets the page without an error, so the cause is probably your browser.
+      next: browser
+    warn:
+      text: The page answers without a server error. It may want you to sign in or use another address.
+      next: browser
+    fail:
+      text: The hub gets an error too. The next steps look for the cause.
+      next: program
+  - id: program
+    title: The program
+    about: Tries to connect to the service's port.
+    check: port
+    target: service
+    pass:
+      text: The program is running. So it has a problem of its own, or with something it needs.
+    fail:
+      text: >-
+        Nothing answers on the service's port. The program has stopped, and the error page comes
+        from something in front of it. Start the program again.
+  - id: needs
+    title: What it depends on
+    about: A program often shows an error when its database or storage is gone.
+    check: port
+    target: dependencies
+    pass:
+      text: Everything it depends on answers.
+    fail:
+      text: Something it depends on does not answer. Repair the first broken one in this list.
+  - id: log
+    title: The service's log
+    about: The last lines before the error usually name the cause.
+    manual: Open the log of the service and read the lines from the time of the error.
+    pass:
+      text: Nothing unusual in the log. Restart the service and watch the log while it starts.
+      next: stop
+    fail:
+      text: The log names a problem. Write it in the case, so that you find it next time.
+  - id: browser
+    title: Another browser
+    about: Old data in a browser can keep showing an error that is long gone.
+    manual: Open the page in a private window or another browser.
+    pass:
+      text: It works there. Clear the page's stored data in your usual browser.
+    fail:
+      text: It fails there too. Note the exact address and message. The hub may be asking for another page.

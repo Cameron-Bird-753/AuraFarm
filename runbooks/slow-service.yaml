@@ -1,0 +1,44 @@
+title: A service is slow
+summary: Finds out whether your device, the service or something it depends on is slow.
+finish: Everything the hub could check answers. Run this again while the service is slow.
+steps:
+  - id: client
+    title: Your own device
+    about: One slow device points to its network. Several point to the service.
+    manual: Open the service on a second device, best one with a cable.
+    pass:
+      text: It is fast there. Look at the Wi-Fi of the slow device.
+      next: stop
+    fail:
+      text: It is slow there too. The next steps look at the service.
+      next: service
+  - id: service
+    title: The service itself
+    about: Measures how long a connection takes. More than one second is slow.
+    check: port
+    target: service
+    pass:
+      text: Connecting is fast. The slow part is inside the program or behind it.
+    warn:
+      text: Even connecting is slow. The machine or the network to it is busy.
+    fail:
+      text: The service does not answer at all. Use the runbook "I can't reach a service".
+  - id: needs
+    title: What it depends on
+    about: A slow database or storage makes everything in front of it slow.
+    check: port
+    target: dependencies
+    pass:
+      text: Everything it depends on answers quickly.
+    warn:
+      text: Something it depends on is slow to answer. Look at that one first.
+    fail:
+      text: Something it depends on does not answer. The service may be waiting for it.
+  - id: load
+    title: The load of the machine
+    about: The Dashboard shows the processor, memory and storage of each Proxmox machine.
+    manual: Look at the service's machine on the Dashboard. Is there room left in all three?
+    pass:
+      text: The machine has room left. Read the service's log for slow or repeated work.
+    fail:
+      text: The machine is full or busy. Find out what uses it, or move a service to another machine.

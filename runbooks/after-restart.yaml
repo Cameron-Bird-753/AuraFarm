@@ -1,0 +1,52 @@
+title: Is everything back after a restart?
+summary: After a restart or an update, checks the service and everything that depends on it.
+finish: Everything the hub could check answers again.
+steps:
+  - id: host
+    title: The machine it runs on
+    about: Asks whether anything on the machine answers. Even a refusal shows that it is up.
+    check: port
+    target: host
+    pass:
+      text: The machine is up.
+    fail:
+      text: Nothing on the machine answers yet. Give it a few minutes, then look at its console.
+  - id: service
+    title: The service itself
+    about: Tries to connect to the service's port.
+    check: port
+    target: service
+    pass:
+      text: The service accepts connections again.
+    warn:
+      text: The service is back but slow. It may still be starting.
+    fail:
+      text: The service is not back. Check that it is set to start with its machine, then start it.
+  - id: web
+    title: Its web page
+    about: A program can accept connections before its page is ready.
+    check: http
+    target: service
+    pass:
+      text: The web page is back.
+    warn:
+      text: The web page answers. It may want you to sign in or use another address.
+    fail:
+      text: The program runs, but its page is not ready. Wait a minute and run this step again.
+  - id: dependents
+    title: What depends on it
+    about: Services that lost their connection do not always find it again by themselves.
+    check: port
+    target: dependents
+    pass:
+      text: Everything that depends on it answers.
+    fail:
+      text: Something that depends on it did not come back. Restart the first broken one in this list.
+  - id: try
+    title: Try it yourself
+    about: The hub only sees that the services answer, not that they do their work.
+    manual: Open one service that depends on this one and use it for a moment.
+    pass:
+      text: It works. You are done.
+    fail:
+      text: It answers but does not work. Restart it, and look at its log if that does not help.

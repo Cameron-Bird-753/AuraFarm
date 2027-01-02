@@ -1,0 +1,105 @@
+# The main runbook: the way from your device to the service, one link at a time.
+title: I can't reach a service
+summary: Follows the way from your device to the service and stops at the first broken link.
+finish: >-
+  What the hub could check works from where the hub is. So look at what lies between your device
+  and the service: the wrong Wi-Fi or VLAN, a VPN, or a firewall rule that lets the hub in but not
+  you.
+steps:
+  - id: client
+    title: Your own device
+    about: If nothing else opens either, the problem is your device or its network, not the service.
+    manual: On the device with the problem, open another service or a website.
+    pass:
+      text: Your device is online. The problem is further on.
+    fail:
+      text: >-
+        Your device has no working network. Check its Wi-Fi or cable, and whether a VPN is on.
+  - id: dns-server
+    title: DNS server
+    about: The DNS server turns names into addresses. Without it, names stop working everywhere.
+    check: port
+    target: dns
+    pass:
+      text: The DNS server answers.
+    fail:
+      text: >-
+        The DNS server does not answer, so names cannot be looked up. Start it again first. Many
+        other services will look broken until it is back.
+  - id: name
+    title: Name lookup
+    about: Looks up the name in the service's web address, or the name of its machine.
+    check: dns
+    target: service
+    pass:
+      text: The name leads to an address.
+    warn:
+      text: >-
+        The name lookup works, with a remark. An address that differs from the machine's is normal
+        behind a reverse proxy. Otherwise the DNS record may be old.
+    fail:
+      text: >-
+        The name cannot be looked up. Check its record on your DNS server. If you open this
+        service by its number and not by a name, this is not the cause: go on past this step.
+  - id: proxy
+    title: Reverse proxy
+    about: A reverse proxy takes requests for several services and passes each one on.
+    check: port
+    target: proxy
+    pass:
+      text: The reverse proxy answers.
+    fail:
+      text: >-
+        The reverse proxy does not answer, so nothing behind it can be reached by name. Look at
+        it first. Everything behind it is affected, not only this service.
+  - id: host
+    title: The machine it runs on
+    about: Asks whether anything on the machine answers. Even a refusal shows that it is up.
+    check: port
+    target: host
+    pass:
+      text: The machine is up.
+    fail:
+      text: >-
+        Nothing on the machine answers. It may be off, have lost its network, or a firewall may
+        block the hub. Look at it in Proxmox or go to the machine.
+  - id: service
+    title: The service itself
+    about: Tries to connect to the service's port.
+    check: port
+    target: service
+    pass:
+      text: The service accepts connections.
+    warn:
+      text: The service accepts connections, but slowly. The machine may be busy.
+    fail:
+      text: >-
+        The service does not accept connections. It has probably stopped, or is still starting. Go
+        on past this step to see whether something it depends on is broken. A service that only
+        uses UDP always looks broken here, because the check uses TCP.
+  - id: web
+    title: Its web page
+    about: Asks for the web page as a browser would, without signing in.
+    check: http
+    target: service
+    pass:
+      text: The web page answers.
+    warn:
+      text: >-
+        The web page answers, but not with the page itself. That is normal when it sends you to
+        another address or asks you to sign in.
+    fail:
+      text: >-
+        The program is there, but its web page fails. Go on past this step to check what it
+        depends on, then read its log.
+  - id: needs
+    title: What it depends on
+    about: Checks the other services this one depends on. The deepest one comes first.
+    check: port
+    target: dependencies
+    pass:
+      text: Everything it depends on answers.
+    fail:
+      text: >-
+        Something it depends on does not answer. Repair the first broken one in this list. The
+        others may be broken only because of it.
