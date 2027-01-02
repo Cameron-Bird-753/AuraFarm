@@ -11,14 +11,15 @@ import json
 from pathlib import Path
 from typing import Any
 
-from aurafarm_sdk.fixtures import REDACTED, is_sensitive_key
+import pytest
+from aurafarm_sdk.fixtures import REDACTED, is_sensitive_key, redact_text
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ADAPTERS_DIR = REPO_ROOT / "adapters"
 
 
 def scan_fixtures(root: Path) -> list[str]:
-    """Return one problem per sensitive key whose value is not ``"<redacted>"``."""
+    """Return one problem per sensitive key that is not ``"<redacted>"`` or string with a secret."""
     problems: list[str] = []
     for http_dir in sorted(root.glob("*/fixtures/http")):
         for path in sorted(http_dir.rglob("*.json")):
@@ -41,6 +42,8 @@ def _scan_value(value: Any, path: Path, where: str, problems: list[str]) -> None
     elif isinstance(value, list):
         for index, item in enumerate(value):
             _scan_value(item, path, f"{where}[{index}]", problems)
+    elif isinstance(value, str) and redact_text(value) != value:
+        problems.append(f"{path}: {where!r} holds a URL with a secret or a token")
 
 
 def write_fixture(path: Path, data: Any) -> None:
@@ -94,3 +97,25 @@ def test_scan_flags_a_sensitive_query_key(tmp_path: Path) -> None:
 
     assert len(problems) == 1
     assert "query.token" in problems[0]
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "rtsp://viewer:fake-pass@192.0.2.10:554/stream",
+        "/api/image_proxy/image.door?authSig=fake-signature",
+    ],
+)
+def test_scan_flags_a_secret_inside_a_value_without_repeating_it(
+    tmp_path: Path, value: str
+) -> None:
+    write_fixture(
+        tmp_path / "demo" / "fixtures" / "http" / "lab" / "get_state.json",
+        {"method": "GET", "path": "/api/states", "query": {}, "body": [{"state": value}]},
+    )
+
+    problems = scan_fixtures(tmp_path)
+
+    assert len(problems) == 1
+    assert "body[0].state" in problems[0]
+    assert "fake" not in problems[0]

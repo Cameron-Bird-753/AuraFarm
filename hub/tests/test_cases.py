@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 
 @pytest.fixture
 def client(tmp_path: Path) -> Iterator[TestClient]:
-    env = {"AURAFARM_DATA": str(tmp_path), "AURAFARM_POLL_SECONDS": "0"}
+    env = {"AURAFARM_DATA": str(tmp_path), "AURAFARM_POLL_SECONDS": "0", "AURAFARM_AUTH": "off"}
     with TestClient(
         create_app(load_settings(env=env)), base_url="http://127.0.0.1", client=("127.0.0.1", 50000)
     ) as client:
@@ -129,7 +129,7 @@ def test_migrates_an_existing_version_one_database(tmp_path: Path) -> None:
 
     store = Store.open(path)
     try:
-        assert store.schema_version() == 2
+        assert store.schema_version() == 3
         assert store.list_cases("", None, 10) == []
         assert store.latest_health("demo:a") is not None
     finally:

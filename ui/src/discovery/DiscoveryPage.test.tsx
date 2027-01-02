@@ -10,7 +10,7 @@ const DISCOVERY = JSON.parse(discoveryFixtureText) as Discovery
 
 const NEW_TITLE = 'Found by adapters, not in the inventory'
 const MISSING_TITLE = 'In the inventory, not found'
-const ERRORS_TITLE = 'Adapters that did not answer'
+const ERRORS_TITLE = 'Adapters that could not be read'
 const PROPOSALS_TEXT = 'Proposals only: the inventory YAML is never changed by the hub.'
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -77,7 +77,7 @@ describe('DiscoveryPage', () => {
     const errorsSection = sectionByTitle(ERRORS_TITLE)
     for (const entry of DISCOVERY.errors) {
       expect(within(errorsSection).getByText(entry.instance)).toBeDefined()
-      expect(within(errorsSection).getByText(`reason: ${entry.reason}`)).toBeDefined()
+      expect(within(errorsSection).getByText(new RegExp(`^reason: ${entry.reason}`))).toBeDefined()
     }
   })
 
@@ -153,9 +153,9 @@ describe('DiscoveryPage', () => {
 
     render(<DiscoveryPage />)
 
-    expect(await screen.findByText('Could not load discovery: Failed to fetch')).toBeDefined()
+    expect(await screen.findByText('Could not load discovery: the hub cannot be reached; check that it is running')).toBeDefined()
 
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Retry' }))
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Retry: discovery' }))
 
     expect(await screen.findByRole('heading', { name: NEW_TITLE })).toBeDefined()
     expect(screen.getByText(`Matched: ${DISCOVERY.matched}`)).toBeDefined()

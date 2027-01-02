@@ -7,6 +7,7 @@ Providers never log values and never create files or directories.
 
 from __future__ import annotations
 
+import codecs
 import os
 import re
 from collections.abc import Iterable, Mapping
@@ -47,6 +48,10 @@ class EnvProvider:
         return self._env.get(env_name(name))
 
 
+class SecretUnreadableError(LookupError):
+    """A secret file exists but does not hold UTF-8 or UTF-16 text."""
+
+
 class FileProvider:
     """Read secrets from files named after the secret inside ``directory``."""
 
@@ -54,16 +59,26 @@ class FileProvider:
         self._directory = Path(directory)
 
     def get(self, name: str) -> str | None:
-        """Return the content of ``<directory>/<name>`` without one trailing newline."""
+        """Return the content of ``<directory>/<name>`` without one trailing newline.
+
+        A byte order mark selects the encoding and is not part of the value:
+        Windows PowerShell 5.1 writes UTF-16 with ``>`` and a marked UTF-8 file
+        with ``-Encoding utf8``.
+        """
         if not _SECRET_NAME_RE.fullmatch(name):
             raise ValueError(f"invalid secret name {name!r}: must match {SECRET_NAME_PATTERN}")
         try:
-            text = (self._directory / name).read_text(encoding="utf-8")
+            data = (self._directory / name).read_bytes()
         except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
             return None
-        if text.endswith("\r\n"):
-            return text[:-2]
-        return text.removesuffix("\n")
+        utf16 = data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE))
+        try:
+            text = data.decode("utf-16" if utf16 else "utf-8-sig")
+        except UnicodeDecodeError:
+            raise SecretUnreadableError(
+                f"secret file {name!r} is not UTF-8 or UTF-16 text"
+            ) from None
+        return text.replace("\r\n", "\n").removesuffix("\n")
 
 
 class ChainProvider:

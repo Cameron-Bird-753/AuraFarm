@@ -209,7 +209,9 @@ def test_secret_marker_never_appears_in_api_responses(
 ) -> None:
     marker = "s3cr3t-marker-value"
     monkeypatch.setenv("AURAFARM_SECRET_API_KEY", marker)
-    app = create_app(load_settings(env={"AURAFARM_DATA": str(tmp_path / "data")}))
+    app = create_app(
+        load_settings(env={"AURAFARM_DATA": str(tmp_path / "data"), "AURAFARM_AUTH": "off"})
+    )
     registry = app.state.registry
     adapter = registry.instances[instance_key("demo", "truenas")]
     # The adapter reads its secret, so the hub now knows the value to hide.
@@ -236,3 +238,23 @@ def test_secret_marker_never_appears_in_api_responses(
         assert response.status_code == 200, path
         assert marker not in response.text, path
     assert "[redacted]" in responses["/api/services"].text
+
+
+# --- files written by Windows tools ---------------------------------------
+
+
+@pytest.mark.parametrize("encoding", ["utf-8-sig", "utf-16"])
+def test_file_provider_reads_files_with_a_byte_order_mark(tmp_path: Path, encoding: str) -> None:
+    (tmp_path / "token").write_bytes("fake-value\r\n".encode(encoding))
+
+    assert FileProvider(tmp_path).get("token") == "fake-value"
+
+
+def test_undecodable_secret_file_is_a_lookup_error_without_content(tmp_path: Path) -> None:
+    (tmp_path / "token").write_bytes(b"fake-value\xff")
+
+    with pytest.raises(LookupError) as error:
+        FileProvider(tmp_path).get("token")
+
+    assert "token" in str(error.value)
+    assert "fake-value" not in str(error.value)

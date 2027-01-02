@@ -111,7 +111,7 @@ describe('ServiceHistory', () => {
 
     render(<ServiceHistory serviceId="media" />)
 
-    expect(await screen.findByText('History unavailable: Failed to fetch')).toBeDefined()
+    expect(await screen.findByText('History unavailable: the hub cannot be reached; check that it is running')).toBeDefined()
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Retry' }))
 
@@ -119,7 +119,21 @@ describe('ServiceHistory', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
-  it('says history is not being recorded when the hub answers 503', async () => {
+  it('does not say so for the 503 of a proxy', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 503 })))
+    render(<ServiceHistory serviceId="media" />)
+    expect(await screen.findByText(/^History unavailable: the hub is not running/)).toBeDefined()
+    expect(screen.queryByText(HISTORY_NOT_RECORDING_TEXT)).toBeNull()
+  })
+
+  it('explains the reason code of an event', async () => {
+    const event = { status: 'down', reason: 'auth_failed', detail: null, checked_at: '2026-12-25T10:00:00Z' }
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ ...HISTORY, events: [event] })))
+    render(<ServiceHistory serviceId="media" />)
+    expect((await screen.findByText(/^auth_failed/)).textContent).toContain('token or password')
+  })
+
+  it('says history is not being recorded when the hub has no store', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => jsonResponse({ detail: 'store not open' }, 503)),

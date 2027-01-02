@@ -14,10 +14,12 @@ call is bounded by a hub-side timeout. See
 from __future__ import annotations
 
 import asyncio
+import inspect
+import logging
 import math
 import re
 from collections import deque
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
@@ -39,7 +41,9 @@ from aurafarm_hub.secrets import (
     EnvProvider,
     FileProvider,
     ScopedSecrets,
+    SecretMissingError,
     SecretProvider,
+    SecretUnreadableError,
     redact,
 )
 from aurafarm_hub.store import Store
@@ -49,8 +53,17 @@ INSTANCES_FILE = "instances.yaml"
 
 _SLUG_RE = re.compile(SLUG_PATTERN)
 
+_logger = logging.getLogger(__name__)
+
+#: A secret that cannot be read. Not ``LookupError``: that is also an adapter's own bug.
+_SECRET_ERRORS = (SecretMissingError, SecretUnreadableError, PermissionError)
+
 #: Seconds a ``metrics()`` result, or failure, is reused.
 METRICS_MAX_AGE = 15.0
+#: Seconds all adapters together get to close their clients at shutdown.
+CLOSE_SECONDS = 2.0
+#: Instances one API request asks at the same time.
+MAX_ASKED = 4
 #: CPU samples kept per host, in memory only.
 CPU_HISTORY = 24
 
@@ -62,8 +75,9 @@ class RegistryError(ValueError):
 class DiscoveryError(RuntimeError):
     """``Registry.discover`` failed for one instance.
 
-    ``reason`` is ``timeout`` or ``unreachable``; ``detail`` carries the
-    exception class name only (never the message, which may contain secrets).
+    ``reason`` is the contract error code; ``detail`` is the short safe detail of
+    an ``AdapterHttpError``, else the exception class name only (never the
+    message, which may contain secrets).
     """
 
     def __init__(self, reason: ErrorCode, detail: str | None = None) -> None:
@@ -109,6 +123,26 @@ class _TrackingProvider:
         if value is not None:
             self.values.add(value)
         return value
+
+
+async def ask_each[T](ask: Callable[[str], Awaitable[T]], keys: Iterable[str]) -> dict[str, T]:
+    """Return ``ask(key)`` for each distinct key, :data:`MAX_ASKED` at the same time."""
+    slots = asyncio.Semaphore(MAX_ASKED)
+
+    async def limited(key: str) -> T:
+        async with slots:
+            return await ask(key)
+
+    distinct = list(dict.fromkeys(keys))
+    answers = await asyncio.gather(*(limited(key) for key in distinct))
+    return dict(zip(distinct, answers, strict=True))
+
+
+async def _close(close: Callable[[], Any]) -> None:
+    """Call an adapter's ``aclose``, also a plain function, inside the caller's task."""
+    result = close()
+    if inspect.isawaitable(result):
+        await result
 
 
 def instance_key(adapter: str, instance: str) -> str:
@@ -164,6 +198,8 @@ class Registry:
         self._adapters: dict[str, Adapter] = {}
         self._manifests: dict[str, Manifest] = {}
         self._health_cache: dict[str, tuple[float, Health]] = {}
+        self._health_locks: dict[str, asyncio.Lock] = {}
+        self._health_checks: dict[str, int] = {}
         self._metrics_cache: dict[str, tuple[float, list[Metric] | ErrorCode]] = {}
         self._metrics_locks: dict[str, asyncio.Lock] = {}
         self._cpu_history: dict[str, deque[float]] = {}
@@ -190,6 +226,28 @@ class Registry:
         """Stop recording health checks (the lifespan calls this before ``close``)."""
         self._store = None
 
+    async def aclose(self) -> None:
+        """Close every adapter that has ``aclose()``, all within :data:`CLOSE_SECONDS`.
+
+        An adapter that raises or hangs is logged by key and never keeps the
+        others open.
+        """
+        tasks = {
+            asyncio.create_task(_close(close)): key
+            for key, adapter in self._adapters.items()
+            if (close := getattr(adapter, "aclose", None)) is not None
+        }
+        if not tasks:
+            return
+        done, hanging = await asyncio.wait(tasks, timeout=CLOSE_SECONDS)
+        for task in hanging:
+            task.cancel()
+            _logger.warning("%s did not close in time", tasks[task])
+        for task in done:
+            error = None if task.cancelled() else task.exception()
+            if error is not None:
+                _logger.warning("%s failed to close: %s", tasks[task], type(error).__name__)
+
     def _load(self, settings: Settings) -> None:
         """Load every adapter folder once, then create one object per instance."""
         instances = load_instances(settings.inventory_dir / INSTANCES_FILE)
@@ -209,6 +267,23 @@ class Registry:
             )
             self._adapters[key] = adapter_class(item.instance, item.config, secrets)
             self._manifests[key] = manifest
+            self._warn_about_timeout(key, item.config)
+
+    def _warn_about_timeout(self, key: str, config: Mapping[str, Any]) -> None:
+        """Log a configured ``http.timeout`` that the hub's own limit cuts short."""
+        block = config.get("http")
+        value = block.get("timeout") if isinstance(block, Mapping) else None
+        try:
+            seconds = float(value)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            return
+        if seconds > self._timeout:
+            _logger.warning(
+                "%s: http.timeout of %g s has no effect, the hub stops every call after %g s",
+                key,
+                seconds,
+                self._timeout,
+            )
 
     def _adapter(self, key: str) -> Adapter:
         try:
@@ -232,8 +307,7 @@ class Registry:
 
         Instances whose manifest does not list the ``discover`` capability are
         never asked and yield an empty list. A timeout or any other failure is
-        raised as :class:`DiscoveryError` carrying the exception class name
-        only.
+        raised as :class:`DiscoveryError` with the same codes as :meth:`metrics`.
         """
         if not self.supports(key, Capability.DISCOVER):
             return []
@@ -242,6 +316,10 @@ class Registry:
             return await asyncio.wait_for(adapter.discover(), timeout=self._timeout)
         except TimeoutError as exc:
             raise DiscoveryError(ErrorCode.TIMEOUT) from exc
+        except AdapterHttpError as exc:
+            raise DiscoveryError(exc.code, exc.detail) from exc
+        except _SECRET_ERRORS as exc:
+            raise DiscoveryError(ErrorCode.AUTH_FAILED, type(exc).__name__) from exc
         except Exception as exc:
             raise DiscoveryError(ErrorCode.UNREACHABLE, type(exc).__name__) from exc
 
@@ -265,7 +343,7 @@ class Registry:
                     result = ErrorCode.TIMEOUT
                 except AdapterHttpError as exc:
                     result = exc.code
-                except (LookupError, PermissionError):
+                except _SECRET_ERRORS:
                     result = ErrorCode.AUTH_FAILED
                 except Exception:
                     result = ErrorCode.UNREACHABLE
@@ -314,17 +392,38 @@ class Registry:
         """Return the health of ``key``, reusing a cached result within ``max_age``.
 
         ``refresh=True`` skips the cache, so the poller still checks instances
-        even when ``max_age`` is longer than the poll interval.
+        even when ``max_age`` is longer than the poll interval. Calls that overlap
+        share one check, so a page load never logs in to a service several times
+        at once and an older answer never replaces a newer one.
         """
+        adapter = self._adapter(key)
+        asked = monotonic()
+        # The count, not the clock, tells whether a check ended while this call waited.
+        seen = self._health_checks.get(key, 0)
         if not refresh:
-            now = monotonic()
             cached = self._health_cache.get(key)
-            if cached is not None and now - cached[0] < self._max_age:
+            if cached is not None and asked - cached[0] < self._max_age:
                 return cached[1]
-        health = await self._check(self._adapter(key))
-        self._health_cache[key] = (monotonic(), health)
-        self._record_health(key, health)
-        return health
+        async with self._health_locks.setdefault(key, asyncio.Lock()):
+            if self._health_checks.get(key, 0) != seen:
+                return self._health_cache[key][1]
+            health = await self._check(adapter)
+            self._health_cache[key] = (monotonic(), health)
+            self._health_checks[key] = seen + 1
+            self._record_health(key, health)
+            return health
+
+    async def entity_healths(self, entities: Iterable[str | None]) -> list[Health | None]:
+        """Return the health of the instance owning each entity, in order.
+
+        Each instance is asked once, however many entities it owns. The answer is
+        ``None`` for no entity and for an instance that is not configured.
+        """
+        owners = [
+            None if entity is None else instance_key(*parse_id(entity)[:2]) for entity in entities
+        ]
+        healths = await ask_each(self.health, (key for key in owners if key in self._adapters))
+        return [healths.get(key) for key in owners]
 
     def _record_health(self, key: str, health: Health) -> None:
         """Store a fresh check, redacting ``detail`` the same way the API does."""

@@ -6,6 +6,7 @@ import { App } from '../app/App'
 import discovery from '../test/fixtures/discovery.json'
 import services from '../test/fixtures/services.json'
 import topology from '../test/fixtures/topology.json'
+import { withSession } from '../test/session'
 import { PINS_KEY } from './pins'
 import { Sparkline } from './Sparkline'
 
@@ -23,7 +24,7 @@ function stubApi(mode: 'demo' | 'live', overrides: Record<string, unknown> = {})
   }
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: unknown) => {
+    withSession(async (input: unknown) => {
       const path = String(input)
       if (path in answers) {
         return jsonResponse(answers[path])
@@ -63,7 +64,7 @@ describe('Dashboard summary', () => {
   it('shows an error when services cannot be loaded', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (input: unknown) => {
+      withSession(async (input: unknown) => {
         if (String(input) === '/api/health') {
           return jsonResponse({ status: 'ok', version: '0.1.0', mode: 'demo', contract: 1 })
         }
@@ -71,7 +72,7 @@ describe('Dashboard summary', () => {
       }),
     )
     render(<App />)
-    expect(await screen.findByRole('alert')).toBeDefined()
+    expect(await screen.findByText(/^Could not load services:/)).toBeDefined()
   })
 })
 
@@ -160,7 +161,7 @@ describe('Dashboard resource panels', () => {
       expect(await screen.findByText('RAM 9 GiB of 16 GiB')).toBeDefined()
       expect(screen.getByText('1 TiB of 4 TiB on truenas')).toBeDefined()
       // Above the panels, not inside one: storage is missing too.
-      expect(screen.getByText('Not answering: demo:pve2 (timeout)').closest('section.dash-panel')).toBeNull()
+      expect(screen.getByText(/^Could not be read: demo:pve2: timeout/).closest('section.dash-panel')).toBeNull()
       expect(screen.getByRole('img', { name: 'pve1 CPU, recent samples' })).toBeDefined()
       expect(screen.getByText('TODO: needs OPNsense adapter')).toBeDefined()
       expect(screen.queryByText('sample data')).toBeNull()
@@ -194,7 +195,8 @@ describe('Dashboard resource panels', () => {
     stubApi('live')
     render(<App />)
 
-    expect(await screen.findAllByText(/^Could not load resources:/)).toHaveLength(2)
+    expect(await screen.findByText(/^Could not load resources:/)).toBeDefined()
+    expect(screen.getAllByText('Not loaded.')).toHaveLength(2)
   })
 
   it('says when there is no data', async () => {

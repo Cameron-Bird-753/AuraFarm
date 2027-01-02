@@ -1,3 +1,7 @@
+import { useEffect, useRef } from 'react'
+
+import { CheckingSession, LoginPage, LoginUnavailable } from '../auth/LoginPage'
+import { SessionProvider, useSession } from '../auth/useSession'
 import { CasesPage } from '../cases/CasesPage'
 import { ConsolePage } from '../console/ConsolePage'
 import { DashboardPage } from '../dashboard/DashboardPage'
@@ -98,15 +102,53 @@ function Page({ route }: { route: HashRoute }) {
   }
 }
 
-export function App() {
+/** The app, or what stands in front of it. The status page is open to everyone. */
+function SignedInApp() {
   const route = useHashRoute()
+  const { session } = useSession()
+  const main = useRef<HTMLElement>(null)
+  const before = useRef(session.state)
+
+  // The login form is gone after a sign-in: go on at the page that replaced it.
+  useEffect(() => {
+    if (before.current === 'signed-out' && session.state === 'signed-in') {
+      main.current?.focus()
+    }
+    before.current = session.state
+  }, [session.state])
+
+  if (session.state === 'checking') {
+    return <CheckingSession />
+  }
+  if (session.state === 'unavailable') {
+    return <LoginUnavailable />
+  }
+  if (session.state === 'signed-out' && route.page !== 'status') {
+    return <LoginPage setupNeeded={session.setupNeeded} ended={session.ended} />
+  }
   return (
-    <HubModeProvider>
-      <SampleDataProvider>
-        <Shell route={route}>
-          <Page route={route} />
-        </Shell>
-      </SampleDataProvider>
+    <SampleDataProvider>
+      <Shell route={route} mainRef={main}>
+        <Page route={route} />
+      </Shell>
+    </SampleDataProvider>
+  )
+}
+
+/** Starts afresh when the hub is back: everything on the page was read, or not, before that. */
+function FreshApp() {
+  const { recoveries } = useSession()
+  return (
+    <HubModeProvider key={recoveries}>
+      <SignedInApp />
     </HubModeProvider>
+  )
+}
+
+export function App() {
+  return (
+    <SessionProvider>
+      <FreshApp />
+    </SessionProvider>
   )
 }

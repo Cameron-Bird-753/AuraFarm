@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { ApiError, getJson } from '../api/client'
 import type { ServiceDependency, ServiceDetail } from '../api/types'
-import { HealthBadge, healthKey } from './HealthBadge'
+import { HealthBadge } from './HealthBadge'
 import { ServiceHistory } from './ServiceHistory'
 import { isOpenable } from './ServiceCard'
+import { reasonText } from './reasons'
 import './services.css'
 
-/** Text on the first dependency whose health is not `up` (spec section 3). */
+/** Text on the first dependency that is degraded or down (spec section 3). */
 export const FIRST_PROBLEM_TEXT = 'first problem in the chain'
 
 /** Shown when the hub answers 404 for the selected service. */
@@ -25,9 +26,11 @@ interface ServiceDetailPanelProps {
   onClose: () => void
 }
 
-/** Index of the first dependency that is not `up`, or -1 when all are up. */
+/** Index of the first dependency that is degraded or down, or -1. Unknown health is no problem found. */
 export function firstProblemIndex(dependencies: ServiceDependency[]): number {
-  return dependencies.findIndex((dependency) => healthKey(dependency.health_status) !== 'up')
+  return dependencies.findIndex(
+    ({ health_status: status }) => status === 'degraded' || status === 'down',
+  )
 }
 
 /**
@@ -39,6 +42,13 @@ export function firstProblemIndex(dependencies: ServiceDependency[]): number {
 export function ServiceDetailPanel({ serviceId, onClose }: ServiceDetailPanelProps) {
   const [reloadKey, setReloadKey] = useState(0)
   const [load, setLoad] = useState<LoadState>({ state: 'loading' })
+  const panel = useRef<HTMLElement>(null)
+
+  // The panel can be far from the card that opened it: below the whole list on
+  // a phone. The focus scrolls it into view and lets the keyboard go on there.
+  useEffect(() => {
+    panel.current?.focus()
+  }, [serviceId, reloadKey])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -85,7 +95,7 @@ export function ServiceDetailPanel({ serviceId, onClose }: ServiceDetailPanelPro
 
   if (load.state === 'loading') {
     return (
-      <aside className="service-detail" aria-label="Service details">
+      <aside ref={panel} tabIndex={-1} className="service-detail" aria-label="Service details">
         <div className="service-detail-bar">{closeButton}</div>
         <p className="service-detail-state">Loading service…</p>
       </aside>
@@ -94,7 +104,7 @@ export function ServiceDetailPanel({ serviceId, onClose }: ServiceDetailPanelPro
 
   if (load.state === 'not-found') {
     return (
-      <aside className="service-detail" aria-label="Service details">
+      <aside ref={panel} tabIndex={-1} className="service-detail" aria-label="Service details">
         <div className="service-detail-bar">{closeButton}</div>
         <p className="service-detail-state">{NOT_IN_INVENTORY_TEXT}</p>
       </aside>
@@ -103,9 +113,16 @@ export function ServiceDetailPanel({ serviceId, onClose }: ServiceDetailPanelPro
 
   if (load.state === 'error') {
     return (
-      <aside className="service-detail service-detail-error" aria-label="Service details" role="alert">
+      <aside
+        ref={panel}
+        tabIndex={-1}
+        className="service-detail service-detail-error"
+        aria-label="Service details"
+      >
         <div className="service-detail-bar">{closeButton}</div>
-        <p className="service-detail-state">Could not load service: {load.message}</p>
+        <p className="service-detail-state" role="alert">
+          Could not load service: {load.message}
+        </p>
         <button
           type="button"
           className="service-detail-retry"
@@ -122,7 +139,7 @@ export function ServiceDetailPanel({ serviceId, onClose }: ServiceDetailPanelPro
   const problemIndex = firstProblemIndex(service.dependencies)
 
   return (
-    <aside className="service-detail" aria-label="Service details">
+    <aside ref={panel} tabIndex={-1} className="service-detail" aria-label="Service details">
       <header className="service-detail-header">
         <h3 className="service-detail-title">{service.name}</h3>
         <div className="service-detail-actions">
@@ -146,7 +163,7 @@ export function ServiceDetailPanel({ serviceId, onClose }: ServiceDetailPanelPro
           </div>
         )}
       </dl>
-      {health?.reason != null && <p className="service-detail-reason">Reason: {health.reason}</p>}
+      {health?.reason != null && <p className="service-detail-reason">Reason: {reasonText(health.reason)}</p>}
       {health?.detail != null && <p className="service-detail-detail">{health.detail}</p>}
       {isOpenable(service.url) && (
         <a

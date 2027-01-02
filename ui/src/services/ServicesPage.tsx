@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { getJson } from '../api/client'
 import type { ServiceSummary } from '../api/types'
+import { LoadError } from '../app/LoadError'
 import { serviceIdFromHash } from '../app/useHashRoute'
 import { healthKey, type HealthKey } from './HealthBadge'
 import { ServiceCard } from './ServiceCard'
@@ -140,12 +141,11 @@ export function ServicesPage() {
 
   if (load.state === 'error') {
     return (
-      <div className="services-state services-error" role="alert">
-        <p className="services-error-message">Could not load services: {load.message}</p>
-        <button type="button" onClick={() => setReloadKey((key) => key + 1)}>
-          Retry
-        </button>
-      </div>
+      <LoadError
+        what="services"
+        message={load.message}
+        onRetry={() => setReloadKey((key) => key + 1)}
+      />
     )
   }
 

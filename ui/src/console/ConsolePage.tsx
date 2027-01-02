@@ -2,7 +2,9 @@ import { useRef, useState } from 'react'
 
 import type { ServiceSummary } from '../api/types'
 import { useApi } from '../api/useApi'
+import { LoadError } from '../app/LoadError'
 import { TodoBadge } from '../app/TodoBadge'
+import { useWriteLimit, WriteLimit } from '../auth/limits'
 import { createCase, runCheck } from '../data'
 import type { CheckKind } from '../data/types'
 import { useHubMode } from '../data/useHubMode'
@@ -39,6 +41,7 @@ export function ConsolePage() {
 }
 
 function ConsoleBody() {
+  const canWrite = useWriteLimit() === null
   const services = useApi<ServiceSummary[]>('/api/services')
   const [selected, setSelected] = useState('')
   const [portText, setPortText] = useState('')
@@ -47,6 +50,7 @@ function ConsoleBody() {
   const [save, setSave] = useState<SaveState>({ state: 'idle' })
   const [savedEntries, setSavedEntries] = useState<ReadonlySet<number>>(new Set())
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set())
+  const [copied, setCopied] = useState<{ id: number; text: string } | null>(null)
   const nextId = useRef(1)
 
   const targets = services.state === 'ready' ? services.data : []
@@ -131,7 +135,17 @@ function ConsoleBody() {
   }
 
   function copy(entry: TimelineEntry) {
-    navigator.clipboard?.writeText(copyLine(entry)).catch(() => undefined)
+    const say = (text: string) =>
+      setCopied((current) => (current?.id === entry.id ? { id: entry.id, text } : current))
+    // Empty first, so that a second Copy is announced too.
+    setCopied({ id: entry.id, text: '' })
+    // Without https or localhost a browser has no clipboard.
+    const written =
+      navigator.clipboard?.writeText(copyLine(entry)) ?? Promise.reject(new Error('no clipboard'))
+    written.then(
+      () => say('Copied'),
+      () => say('Could not copy'),
+    )
   }
 
   return (
@@ -139,9 +153,7 @@ function ConsoleBody() {
       <section className="console-col" aria-labelledby="console-checks-title">
         <h3 id="console-checks-title">Manual checks</h3>
         {services.state === 'error' && (
-          <p className="console-note" role="alert">
-            Could not load targets: {services.message}
-          </p>
+          <LoadError what="services" message={services.message} onRetry={services.retry} />
         )}
         <label htmlFor="console-target">Target</label>
         <select
@@ -173,12 +185,13 @@ function ConsoleBody() {
             </option>
           ))}
         </select>
+        <WriteLimit />
         <div className="console-buttons">
           {CHECK_BUTTONS.map((button) => (
             <button
               key={button.kind}
               type="button"
-              disabled={target === undefined || !canRun(button.kind, target)}
+              disabled={!canWrite || target === undefined || !canRun(button.kind, target)}
               onClick={() => onCheck(button.kind)}
             >
               {button.label}
@@ -202,7 +215,9 @@ function ConsoleBody() {
           <button
             type="button"
             disabled={
-              save.state === 'saving' || saveable.every((entry) => savedEntries.has(entry.id))
+              !canWrite ||
+              save.state === 'saving' ||
+              saveable.every((entry) => savedEntries.has(entry.id))
             }
             onClick={saveAsCase}
           >
@@ -235,15 +250,18 @@ function ConsoleBody() {
                   </span>
                 )}
               </p>
-              <p className="console-note">
-                {entry.result !== null && `${entry.result.durationMs} ms · `}
-                {new Date(entry.startedAt).toLocaleTimeString()}
-              </p>
+              <div className="console-note console-card-meta">
+                <span>
+                  {entry.result !== null && `${entry.result.durationMs} ms · `}
+                  {new Date(entry.startedAt).toLocaleTimeString()}
+                </span>
+                <span role="status">{copied?.id === entry.id && copied.text}</span>
+              </div>
               <p>{entry.result?.detail}</p>
               <div className="console-buttons">
                 <button
                   type="button"
-                  disabled={entry.result === null}
+                  disabled={!canWrite || entry.result === null}
                   onClick={() => start(entry.kind, entry.service, entry.target, entry.port)}
                 >
                   Re-run

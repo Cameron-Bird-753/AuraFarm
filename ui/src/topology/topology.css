@@ -29,7 +29,7 @@
 }
 
 .topology-edge-runs_on {
-  stroke: var(--border);
+  stroke: #6e7681;
 }
 
 .topology-node rect {
@@ -81,28 +81,6 @@
 .topology-state {
   margin: 0;
   color: var(--text-muted);
-}
-
-.topology-error {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.5rem;
-  color: var(--health-down);
-}
-
-.topology-error-message {
-  margin: 0;
-}
-
-.topology-error button {
-  padding: 0.3rem 0.8rem;
-  border: 1px solid currentColor;
-  border-radius: 0.35rem;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
 }
 
 .topology-attention h3 {

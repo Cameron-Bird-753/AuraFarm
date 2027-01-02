@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 
 import { getJson } from '../api/client'
 import type { Discovery, DiscoveryEntity } from '../api/types'
+import { LoadError } from '../app/LoadError'
+import { reasonText } from '../services/reasons'
 import './discovery.css'
 
 type LoadState =
@@ -80,14 +82,7 @@ export function DiscoveryPage() {
   }
 
   if (load.state === 'error') {
-    return (
-      <div className="discovery-state discovery-error" role="alert">
-        <p className="discovery-error-message">Could not load discovery: {load.message}</p>
-        <button type="button" onClick={reload}>
-          Retry
-        </button>
-      </div>
-    )
+    return <LoadError what="discovery" message={load.message} onRetry={reload} />
   }
 
   const discovery = load.discovery
@@ -101,7 +96,8 @@ export function DiscoveryPage() {
           <time dateTime={discovery.checked_at}>{formatTime(discovery.checked_at)}</time>
           <span className="discovery-matched">Matched: {discovery.matched}</span>
         </p>
-        <button type="button" onClick={reload}>
+        {/* Pressing it replaces the page with a loading text: take the focus back after that. */}
+        <button type="button" autoFocus={reloadKey > 0} onClick={reload}>
           Run again
         </button>
       </div>
@@ -148,7 +144,7 @@ export function DiscoveryPage() {
       </section>
 
       <section className="discovery-section" aria-labelledby="discovery-errors-title">
-        <h3 id="discovery-errors-title">Adapters that did not answer</h3>
+        <h3 id="discovery-errors-title">Adapters that could not be read</h3>
         {discovery.errors.length === 0 ? (
           <p className="discovery-none">None</p>
         ) : (
@@ -156,7 +152,7 @@ export function DiscoveryPage() {
             {discovery.errors.map((entry) => (
               <li className="discovery-row" key={entry.instance}>
                 <span className="discovery-name">{entry.instance}</span>
-                <span className="discovery-field">reason: {entry.reason}</span>
+                <span className="discovery-field">reason: {reasonText(entry.reason)}</span>
               </li>
             ))}
           </ul>

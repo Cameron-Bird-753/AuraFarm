@@ -31,13 +31,13 @@ Order: c1, c2, c6, c3, c4, c5 (mocklab before the big pages). If time runs short
 - `docs/architecture/ui-todo.md`: the same list as a table (id, page, what, needs, roadmap section), with a line that `ui/src/app/todos.ts` is the source.
 
 ## 2. Sample data layer (task c2-sample-data)
-- `ui/src/sample/` holds typed sample data for features the hub does not serve: log lines, runbooks, users and roles, public status tiles and the example chat. Names use the demo inventory (hosts and services in `inventory/demo/`), so they line up with real demo data. Never real hostnames or IPs from the owner's lab.
+- `ui/src/sample/` holds typed sample data for features the hub does not serve: log lines, runbooks, public status tiles and the example chat. Names use the demo inventory (hosts and services in `inventory/demo/`), so they line up with real demo data. Never real hostnames or IPs from the owner's lab.
 - Features with a hub endpoint (`docs/architecture/hub-api-spec.md`) call it in both modes and return `source: 'hub'`; the sample rules below apply to the rest.
-- `ui/src/data/` is the only place pages get sample or feature data from (plain hub reads such as `/api/services` also use `useApi` and `getJson` directly). A feature without a hub endpoint has one function (`getLogs`, `getRunbooks`, `getUsers`, `getStatusTiles`, `getChatExample`) returning `{ source: 'hub' | 'sample' | 'none', data }`.
+- `ui/src/data/` is the only place pages get sample or feature data from (plain hub reads such as `/api/services` also use `useApi` and `getJson` directly). A feature without a hub endpoint has one function (`getLogs`, `getRunbooks`, `getStatusTiles`, `getChatExample`) returning `{ source: 'hub' | 'sample' | 'none', data }`.
   - In demo mode they return sample data with `source: 'sample'`.
   - In live mode they return `source: 'none'` and empty data; the page shows an empty state with its TodoBadge. Sample data is never shown in live mode (test this for each function).
   - When a hub endpoint exists later, only the function body changes. The function's doc comment names the endpoint it will call (`/api/logs`, `/api/runbooks`, ...); the same names appear in `todos.ts` `needs`.
-- A hook `useHubMode()` reads `/api/health` once and shares the mode (context); while unknown, pages treat it as live (show no sample data).
+- A hook `useHubMode()` reads `/api/health` once (every 5 s until the hub answers) and shares the mode (context); while unknown, pages treat it as live (show no sample data).
 - Built-in constants are not sample data: the "Can't reach a service" runbook steps (section 4) and the role matrix (section 5) appear in both modes.
 
 ## 3. Dashboard (task c3-dashboard)
@@ -56,7 +56,7 @@ Order: c1, c2, c6, c3, c4, c5 (mocklab before the big pages). If time runs short
 ## 5. Logs, cases, users, settings, status page (task c5-pages)
 - Logs `#/logs`: table of sample log lines (time, severity, service, host, source, message), filters for service, severity and text, newest first, 200 rows max. TodoBadge `needs /api/logs (roadmap Phase 3)`.
 - Cases `#/cases`: list, search, open, create, edit and resolve cases (`/api/cases`, hub-api-spec section 4).
-- Users and roles `#/users`: the role matrix from `docs/architecture/roadmap.md` "Users, roles and privileges" (read the section; render roles and what each may do) and sample users with their role. All edit controls disabled, TodoBadge `needs: auth and RBAC`.
+- Users and roles `#/users`: the role matrix from `docs/architecture/roadmap.md` "Users, roles and privileges" (read the section; render roles and what each may do) under the heading "Planned roles", with TodoBadge `needs: a tier on each hub route`. Above it, for admins, the hub's users from `/api/users`: list, add, change role, disable and enable, set a password (`auth-spec.md` section 6). No sample users.
 - Settings `#/settings`: hub version, mode, contract (real, `/api/health`); adapter instances from `/api/instances`; the "Not built yet" table (section 1).
 - Status page `#/status`: guest view without sidebar: big overall state, tiles for public services (demo: sample list of which services are public, up/down from real `/api/services` health when the service exists; live: empty state, since which services are public is not stored yet), no hostnames, IPs, URLs or camera items. TodoBadge `needs: public tiles setting`.
 

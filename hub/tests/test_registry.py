@@ -11,9 +11,21 @@ from typing import Any
 import aurafarm_hub.registry as registry_module
 import pytest
 from aurafarm_hub.config import Settings, load_settings
-from aurafarm_hub.registry import DiscoveryError, Registry, instance_key, load_instances
-from aurafarm_hub.secrets import ScopedSecrets, SecretAccessError
+from aurafarm_hub.registry import (
+    DiscoveryError,
+    MetricsError,
+    Registry,
+    instance_key,
+    load_instances,
+)
+from aurafarm_hub.secrets import (
+    ScopedSecrets,
+    SecretAccessError,
+    SecretMissingError,
+    SecretUnreadableError,
+)
 from aurafarm_hub.store import Store
+from aurafarm_sdk.http import AdapterHttpError
 from aurafarm_sdk.loader import load_manifest
 from aurafarm_sdk.manifest import Capability, Manifest
 from aurafarm_sdk.models import ErrorCode, Health, HealthStatus
@@ -421,3 +433,141 @@ async def test_instance_without_the_discover_capability_is_not_asked(
     assert registry.supports(key, Capability.DISCOVER) is False
     assert await registry.discover(key) == []
     assert adapter.discover_calls == 0
+
+
+@pytest.mark.parametrize(
+    ("error", "reason", "detail"),
+    [
+        (AdapterHttpError(ErrorCode.AUTH_FAILED, "HTTP 401"), ErrorCode.AUTH_FAILED, "HTTP 401"),
+        (AdapterHttpError(ErrorCode.DEGRADED, "HTTP 502"), ErrorCode.DEGRADED, "HTTP 502"),
+        (SecretMissingError("hunter2"), ErrorCode.AUTH_FAILED, "SecretMissingError"),
+        (SecretUnreadableError("hunter2"), ErrorCode.AUTH_FAILED, "SecretUnreadableError"),
+        (PermissionError("hunter2"), ErrorCode.AUTH_FAILED, "PermissionError"),
+        (KeyError("hunter2"), ErrorCode.UNREACHABLE, "KeyError"),
+    ],
+)
+async def test_failing_discover_and_metrics_keep_the_error_code(
+    monkeypatch: pytest.MonkeyPatch, error: Exception, reason: ErrorCode, detail: str
+) -> None:
+    async def fail(self: object) -> list[object]:
+        raise error
+
+    _use_stub(monkeypatch, _RaisingDiscoveryAdapter)
+    monkeypatch.setattr(_RaisingDiscoveryAdapter, "discover", fail)
+    monkeypatch.setattr(_RaisingDiscoveryAdapter, "metrics", fail, raising=False)
+    registry = Registry(_settings())
+    key = instance_key("demo", "pve1")
+
+    with pytest.raises(DiscoveryError) as info:
+        await registry.discover(key)
+    with pytest.raises(MetricsError) as metrics_info:
+        await registry.metrics(key)
+
+    assert (info.value.reason, info.value.detail) == (reason, detail)
+    assert metrics_info.value.reason is reason
+
+
+# --- overlapping checks ---------------------------------------------------
+
+
+@pytest.mark.parametrize("refresh", [False, True])
+async def test_overlapping_health_calls_share_one_check(
+    monkeypatch: pytest.MonkeyPatch, refresh: bool
+) -> None:
+    async def slow_health(self: _CountingAdapter) -> Health:
+        self.calls += 1
+        await asyncio.sleep(0.01)
+        return Health(status=HealthStatus.UP, checked_at=datetime.now(UTC))
+
+    _use_stub(monkeypatch, _CountingAdapter)
+    monkeypatch.setattr(_CountingAdapter, "health", slow_health)
+    registry = Registry(_settings(), max_age=0)
+    key = instance_key("demo", "pve1")
+
+    results = await asyncio.gather(*(registry.health(key, refresh=refresh) for _ in range(3)))
+
+    assert registry.instances[key].calls == 1
+    assert results[0] is results[1] is results[2]
+    await registry.health(key, refresh=refresh)
+    assert registry.instances[key].calls == 2
+
+
+# --- closing --------------------------------------------------------------
+
+
+async def test_aclose_closes_every_adapter_despite_bad_ones(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    closed: list[str] = []
+
+    class Closing(_CountingAdapter):
+        async def aclose(self) -> None:
+            if self.instance == "pve1":
+                raise RuntimeError("secret: hunter2")
+            if self.instance == "pve2":
+                await asyncio.sleep(60)
+            closed.append(self.instance)
+
+    _use_stub(monkeypatch, Closing)
+    monkeypatch.setattr(registry_module, "CLOSE_SECONDS", 0.05)
+    registry = Registry(_settings())
+    registry._adapters["demo:plain"] = _CountingAdapter("plain", {}, None)
+
+    await asyncio.wait_for(registry.aclose(), timeout=5)
+
+    assert closed == ["opnsense", "truenas", "homeassistant"]
+    assert "demo:pve1 failed to close: RuntimeError" in caplog.text
+    assert "demo:pve2 did not close in time" in caplog.text
+    assert "hunter2" not in caplog.text
+
+
+async def test_aclose_without_closable_adapters_does_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _use_stub(monkeypatch, _CountingAdapter)
+
+    await Registry(_settings()).aclose()
+
+
+# --- timeouts the hub cuts short ------------------------------------------
+
+
+def test_timeout_above_the_hub_limit_is_logged_at_start(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, tmp_path: Path
+) -> None:
+    (tmp_path / "instances.yaml").write_text(
+        "- {adapter: demo, instance: high, config: {http: {timeout: 30}}}\n"
+        "- {adapter: demo, instance: same, config: {http: {timeout: 5}}}\n"
+        "- {adapter: demo, instance: unset, config: {http: {}}}\n"
+        "- {adapter: demo, instance: none}\n",
+        encoding="utf-8",
+    )
+    _use_stub(monkeypatch, _CountingAdapter)
+
+    Registry(Settings(inventory_dir=tmp_path))
+
+    assert [record.getMessage() for record in caplog.records] == [
+        "demo:high: http.timeout of 30 s has no effect, the hub stops every call after 5 s"
+    ]
+
+
+async def test_aclose_survives_adapters_whose_aclose_is_not_a_coroutine(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    closed: list[str] = []
+
+    class Plain(_CountingAdapter):
+        def aclose(self) -> None:
+            if self.instance == "pve1":
+                raise RuntimeError("hunter2")
+            closed.append(self.instance)
+
+    _use_stub(monkeypatch, Plain)
+    registry = Registry(_settings())
+    registry.instances["demo:pve2"].aclose = "not callable"
+
+    await registry.aclose()
+
+    assert closed == ["opnsense", "truenas", "homeassistant"]
+    assert "demo:pve1 failed to close: RuntimeError" in caplog.text
+    assert "demo:pve2 failed to close: TypeError" in caplog.text

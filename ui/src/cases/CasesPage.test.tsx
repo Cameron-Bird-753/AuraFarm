@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../app/App'
 import type { CaseRecord } from '../data/types'
 import services from '../test/fixtures/services.json'
+import { withSession } from '../test/session'
 
 const STORED: CaseRecord = {
   id: 1,
@@ -33,7 +34,7 @@ function stubApi(
   const calls: Call[] = []
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: unknown, init?: RequestInit) => {
+    withSession(async (input: unknown, init?: RequestInit) => {
       const path = String(input)
       const method = init?.method ?? 'GET'
       const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : null
@@ -157,7 +158,7 @@ describe('Cases page', () => {
     const calls = stubApi('live')
     render(<App />)
 
-    await user.selectOptions(screen.getByLabelText('Show'), 'open')
+    await user.selectOptions(await screen.findByLabelText('Show'), 'open')
     await user.type(screen.getByLabelText('Search'), 'nothing')
 
     expect(await screen.findByText('No cases match.')).toBeDefined()

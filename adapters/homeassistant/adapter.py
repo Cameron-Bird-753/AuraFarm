@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import httpx
-from aurafarm_sdk.fixtures import is_sensitive_key
+from aurafarm_sdk.fixtures import redact_text
 from aurafarm_sdk.http import AdapterHttpError, HttpConfig, get_json, health_from_error, make_client
 from aurafarm_sdk.ids import format_id, parse_id
 from aurafarm_sdk.models import Entity, ErrorCode, Health, HealthStatus, Metric, State
@@ -45,12 +45,15 @@ _DOMAIN_RE = re.compile(r"^[a-z0-9_]+$")
 _ENTITY_RE = re.compile(ENTITY_ID_PATTERN)
 _STATE_RE = re.compile(r"^[A-Z_]+$")
 
-#: Attribute keys that never leave the adapter (camera URLs with tokens, home coordinates).
-DROPPED_ATTRIBUTES = frozenset(
-    {"entity_picture", "latitude", "longitude", "gps_accuracy", "elevation"}
-)
+#: The only attributes that leave the adapter. Any other may hold a signed URL, a
+#: password or a position, under a name that the integration chose.
+ALLOWED_ATTRIBUTES = ("friendly_name", "device_class", "unit_of_measurement", "state_class")
+
+#: Access tokens of entities (``secrets.token_hex(32)``) and other long hex values.
+_HEX_RE = re.compile(r"[0-9a-f]{32,}", re.IGNORECASE)
 
 _SECRET_UNAVAILABLE = "secret 'token' not available"
+_SECRET_MALFORMED = "secret 'token' is not one line of plain ASCII without spaces"
 
 
 class HaConfig(BaseModel):
@@ -84,17 +87,15 @@ class HaConfig(BaseModel):
 
 
 def safe_attributes(attrs: Any) -> dict[str, str | int | float | bool | None]:
-    """Keep only scalar attributes that are not sensitive or dropped; cut strings to 256."""
+    """Keep the allowed attributes that are scalars and hold no URL or token."""
     if not isinstance(attrs, Mapping):
         return {}
     kept: dict[str, str | int | float | bool | None] = {}
-    for key, value in attrs.items():
-        if not isinstance(key, str) or key in DROPPED_ATTRIBUTES or is_sensitive_key(key):
-            continue
-        if value is None or isinstance(value, bool | int | float):
-            kept[key] = value
-        elif isinstance(value, str):
-            kept[key] = value[:256]
+    for key in ALLOWED_ATTRIBUTES:
+        if key in attrs:
+            value = _scalar(attrs[key])
+            if value is not None or attrs[key] is None:
+                kept[key] = value
     return kept
 
 
@@ -134,6 +135,9 @@ class HomeAssistantAdapter:
         token = token.strip() if isinstance(token, str) else ""
         if not token:
             raise AdapterHttpError(ErrorCode.AUTH_FAILED, _SECRET_UNAVAILABLE)
+        # Anything else cannot be sent as a header and would look like a dead server.
+        if not token.isascii() or not token.isprintable() or " " in token:
+            raise AdapterHttpError(ErrorCode.AUTH_FAILED, _SECRET_MALFORMED)
         return {"Authorization": f"Bearer {token}"}
 
     def _client(self) -> httpx.AsyncClient:
@@ -209,12 +213,13 @@ class HomeAssistantAdapter:
             domain = entity_id.split(".", 1)[0]
             raw = item.get("attributes")
             attrs = raw if isinstance(raw, dict) else {}
-            friendly = attrs.get("friendly_name")
+            safe = safe_attributes(attrs)
+            friendly = safe.get("friendly_name")
             attributes: dict[str, str | int | float | bool | None] = {"domain": domain}
-            if isinstance(attrs.get("device_class"), str):
-                attributes["device_class"] = attrs["device_class"][:256]
-            if isinstance(attrs.get("unit_of_measurement"), str):
-                attributes["unit"] = attrs["unit_of_measurement"][:256]
+            if isinstance(safe.get("device_class"), str):
+                attributes["device_class"] = safe["device_class"]
+            if isinstance(safe.get("unit_of_measurement"), str):
+                attributes["unit"] = safe["unit_of_measurement"]
             entities[global_id] = Entity(
                 id=global_id,
                 kind=domain,
@@ -276,8 +281,7 @@ class HomeAssistantAdapter:
         sensors: list[Metric] = []
         for item in states:
             entity_id = item["entity_id"]
-            raw = item.get("attributes")
-            unit = raw.get("unit_of_measurement") if isinstance(raw, dict) else None
+            unit = safe_attributes(item.get("attributes")).get("unit_of_measurement")
             if not entity_id.startswith("sensor.") or not isinstance(unit, str):
                 continue
             value = _number(item.get("state"))
@@ -288,8 +292,10 @@ class HomeAssistantAdapter:
 
 
 def _scalar(value: Any) -> str | int | float | bool | None:
-    """Return ``value`` when it is a scalar (strings cut to 256), else ``None``."""
+    """Return a scalar (strings cut to 256), else ``None``; also for a URL or a token."""
     if isinstance(value, str):
+        if "://" in value or redact_text(value) != value or _HEX_RE.search(value):
+            return None
         return value[:256]
     return value if value is None or isinstance(value, bool | int | float) else None
 

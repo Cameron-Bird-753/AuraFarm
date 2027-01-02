@@ -60,4 +60,30 @@ describe('getJson', () => {
     expect(error).toBeInstanceOf(ApiError)
     expect(error).toMatchObject({ status: 502 })
   })
+
+  it('carries the seconds of a Retry-After header on 429', async () => {
+    const limited = (headers: Record<string, string>) =>
+      new Response(JSON.stringify({ detail: 'too many tries' }), { status: 429, headers })
+    vi.stubGlobal('fetch', vi.fn(async () => limited({ 'Retry-After': '90' })))
+    await expect(getJson('/api/services')).rejects.toMatchObject({ status: 429, retryAfter: 90 })
+
+    vi.stubGlobal('fetch', vi.fn(async () => limited({})))
+    await expect(getJson('/api/services')).rejects.toMatchObject({ status: 429, retryAfter: null })
+  })
+
+  it.each([
+    [
+      [
+        { loc: ['body', 'password'], msg: 'String should have at least 12 characters', type: 'x' },
+        { loc: ['body', 'role'], msg: "Input should be 'admin' or 'viewer'", type: 'y' },
+      ],
+      "password: String should have at least 12 characters; role: Input should be 'admin' or 'viewer'",
+    ],
+    [[{ loc: ['body'], msg: 'Field required', type: 'x' }], 'Field required'],
+    [[null, { msg: 3 }], 'Request failed (422)'],
+    [[], 'Request failed (422)'],
+  ])('makes a readable line of a 422', async (detail, message) => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ detail }, 422)))
+    await expect(getJson('/api/services')).rejects.toMatchObject({ status: 422, message })
+  })
 })

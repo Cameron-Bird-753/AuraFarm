@@ -39,14 +39,6 @@ def _event_payload(event: HealthEvent, redact: Callable[[str], str]) -> dict[str
     return payload
 
 
-async def _health_for(registry: Registry, entity: str | None) -> Health | None:
-    """Return the health of the instance owning ``entity``, or ``None``."""
-    if entity is None:
-        return None
-    adapter, instance, _ = parse_id(entity)
-    return await registry.health(instance_key(adapter, instance))
-
-
 def _service_payload(
     service: Service, health: Health | None, redact: Callable[[str], str]
 ) -> dict[str, Any]:
@@ -63,22 +55,13 @@ def _service_payload(
     }
 
 
-async def _dependency_payloads(
-    inventory: Inventory, registry: Registry, service_id: str
-) -> list[dict[str, Any]]:
-    """Build dependency entries in ``dependencies()`` order, with their health status."""
-    entries: list[dict[str, Any]] = []
-    for dependency_id in dependencies(inventory, service_id):
-        dependency = inventory.service(dependency_id)
-        health = await _health_for(registry, dependency.entity)
-        entries.append(
-            {
-                "id": dependency.id,
-                "name": dependency.name,
-                "health_status": health.status.value if health is not None else None,
-            }
-        )
-    return entries
+def _dependency_payload(dependency: Service, health: Health | None) -> dict[str, Any]:
+    """Build one dependency entry with its health status."""
+    return {
+        "id": dependency.id,
+        "name": dependency.name,
+        "health_status": health.status.value if health is not None else None,
+    }
 
 
 @router.get("/api/services")
@@ -86,11 +69,12 @@ async def list_services(request: Request) -> list[dict[str, Any]]:
     """Return every inventory service with its health, sorted by id."""
     inventory: Inventory = request.app.state.inventory
     registry: Registry = request.app.state.registry
-    payloads = [
-        _service_payload(service, await _health_for(registry, service.entity), registry.redact)
-        for service in sorted(inventory.services, key=lambda item: item.id)
+    items = sorted(inventory.services, key=lambda item: item.id)
+    healths = await registry.entity_healths(item.entity for item in items)
+    return [
+        _service_payload(service, health, registry.redact)
+        for service, health in zip(items, healths, strict=True)
     ]
-    return payloads
 
 
 @router.get("/api/services/{service_id}")
@@ -102,10 +86,15 @@ async def get_service(service_id: str, request: Request) -> dict[str, Any]:
         service = inventory.service(service_id)
     except KeyError:
         raise HTTPException(status_code=404, detail=registry.redact("unknown service")) from None
-    payload = _service_payload(
-        service, await _health_for(registry, service.entity), registry.redact
+    needed = [inventory.service(item) for item in dependencies(inventory, service_id)]
+    health, *needed_health = await registry.entity_healths(
+        item.entity for item in (service, *needed)
     )
-    payload["dependencies"] = await _dependency_payloads(inventory, registry, service_id)
+    payload = _service_payload(service, health, registry.redact)
+    payload["dependencies"] = [
+        _dependency_payload(item, item_health)
+        for item, item_health in zip(needed, needed_health, strict=True)
+    ]
     return payload
 
 

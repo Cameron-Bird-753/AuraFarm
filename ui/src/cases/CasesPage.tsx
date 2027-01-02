@@ -1,9 +1,11 @@
-import { useCallback, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 
 import type { ServiceSummary } from '../api/types'
 import { useApi } from '../api/useApi'
+import { LoadError } from '../app/LoadError'
+import { useWriteLimit, WriteLimit } from '../auth/limits'
 import { createCase, getCases, updateCase } from '../data'
-import type { CaseFields, CaseQuery, CaseRecord } from '../data/types'
+import type { CaseFields, CaseQuery, CaseRecord, HubMode } from '../data/types'
 import { useFeatureData } from '../data/useFeatureData'
 import './cases.css'
 
@@ -149,7 +151,7 @@ function CaseForm({
         onChange={(event) => setChecksText(event.target.value)}
       />
       {services.state === 'error' && (
-        <p role="alert">Could not load services: {services.message}</p>
+        <LoadError what="services" message={services.message} onRetry={services.retry} />
       )}
       {error !== null && <p role="alert">Could not save the case: {error}</p>}
       <div className="cases-toolbar">
@@ -174,6 +176,7 @@ function CaseDetail({
   onEdit: () => void
   onSaved: (saved: CaseRecord) => void
 }) {
+  const canWrite = useWriteLimit() === null
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -223,10 +226,10 @@ function CaseDetail({
       </dl>
       {error !== null && <p role="alert">Could not save the case: {error}</p>}
       <div className="cases-toolbar">
-        <button type="button" disabled={busy} onClick={onEdit}>
+        <button type="button" disabled={busy || !canWrite} onClick={onEdit}>
           Edit
         </button>
-        <button type="button" disabled={busy} onClick={toggle}>
+        <button type="button" disabled={busy || !canWrite} onClick={toggle}>
           {item.status === 'open' ? 'Resolve' : 'Reopen'}
         </button>
       </div>
@@ -237,24 +240,40 @@ function CaseDetail({
 type Panel =
   | { kind: 'none' }
   | { kind: 'new' }
-  | { kind: 'view'; item: CaseRecord }
+  /** `saved`: shown because the hub answered a save, not because of a click. */
+  | { kind: 'view'; item: CaseRecord; saved?: boolean }
   | { kind: 'edit'; item: CaseRecord }
 
 /** Case history from `/api/cases`: search, open, edit and resolve. */
 export function CasesPage() {
+  const canWrite = useWriteLimit() === null
   const [query, setQuery] = useState<CaseQuery>({ text: '', status: '' })
   const [panel, setPanel] = useState<Panel>({ kind: 'none' })
-  const load = useCallback(() => getCases(query), [query])
-  const { result, error } = useFeatureData(load)
+  const load = useCallback((_mode: HubMode, signal: AbortSignal) => getCases(query, signal), [query])
+  const { result, error, retry } = useFeatureData(load)
   const cases = result?.data ?? []
   const openId = panel.kind === 'view' || panel.kind === 'edit' ? panel.item.id : null
+  // The detail is below the whole list on a phone: go where the new content is.
+  const detail = useRef<HTMLElement>(null)
+  const shown = useRef(panel)
+  useEffect(() => {
+    if (shown.current !== panel) {
+      shown.current = panel
+      // A save can be answered late: only take the focus if nothing else has it.
+      const focused = document.activeElement
+      const elsewhere = focused !== document.body && detail.current?.contains(focused) !== true
+      if (panel.kind !== 'view' || panel.saved !== true || !elsewhere) {
+        detail.current?.focus()
+      }
+    }
+  }, [panel])
   const filtered = query.text.trim() !== '' || query.status !== ''
 
   /** Show the saved case, unless the user has moved on to another one meanwhile. */
   function saved(item: CaseRecord, from: number | null) {
     setPanel((current) => {
       const showing = current.kind === 'view' || current.kind === 'edit' ? current.item.id : null
-      return showing === from ? { kind: 'view', item } : current
+      return showing === from ? { kind: 'view', item, saved: true } : current
     })
     // A new query object makes a new loader, so the list is read again.
     setQuery((current) => ({ ...current }))
@@ -262,8 +281,9 @@ export function CasesPage() {
 
   return (
     <div className="cases">
+      <WriteLimit />
       <div className="cases-toolbar">
-        <button type="button" onClick={() => setPanel({ kind: 'new' })}>
+        <button type="button" disabled={!canWrite} onClick={() => setPanel({ kind: 'new' })}>
           New case
         </button>
         <label htmlFor="cases-search">Search</label>
@@ -287,7 +307,7 @@ export function CasesPage() {
           <option value="resolved">resolved</option>
         </select>
       </div>
-      {error !== null && <p role="alert">Could not load cases: {error}</p>}
+      {error !== null && <LoadError what="cases" message={error} onRetry={retry} />}
       {result === null && error === null && <p className="cases-note">Loading cases…</p>}
       {result !== null && cases.length === 0 && (
         <p className="cases-note">{filtered ? 'No cases match.' : 'No cases yet.'}</p>
@@ -313,7 +333,7 @@ export function CasesPage() {
             </li>
           ))}
         </ul>
-        <section className="cases-detail" aria-label="Case detail">
+        <section ref={detail} tabIndex={-1} className="cases-detail" aria-label="Case detail">
           {panel.kind === 'none' && (
             <p className="cases-note">Select a case to see its details.</p>
           )}

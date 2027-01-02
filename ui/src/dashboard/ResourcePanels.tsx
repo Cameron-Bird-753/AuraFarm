@@ -1,6 +1,8 @@
+import { LoadError } from '../app/LoadError'
 import { TodoBadge } from '../app/TodoBadge'
 import { getResources } from '../data'
 import { useFeatureData } from '../data/useFeatureData'
+import { reasonText } from '../services/reasons'
 import { formatBytes } from './bytes'
 import { Sparkline } from './Sparkline'
 
@@ -22,21 +24,25 @@ function Bar({ value, max, label }: { value: number; max: number; label: string 
 
 /** Host CPU and RAM, storage and WAN (not built yet), from `/api/resources`. */
 export function ResourcePanels() {
-  const { result, error } = useFeatureData(getResources)
+  const { result, error, retry } = useFeatureData(getResources)
   const resources = result?.data
-  const failure = error !== null ? `Could not load resources: ${error}` : null
-  const note = (count: number | undefined) =>
-    failure ?? (count === 0 ? 'No data yet.' : null)
+  const note = (count: number | undefined) => {
+    if (count === undefined) {
+      return error === null ? 'Loading…' : 'Not loaded.'
+    }
+    return count === 0 ? 'No data yet.' : null
+  }
   const hostsNote = note(resources?.hosts.length)
   const poolsNote = note(resources?.pools.length)
 
   return (
     <div className="dash-panels">
+      {error !== null && <LoadError what="resources" message={error} onRetry={retry} />}
       {/* Above all panels: a failed instance is missing from hosts and storage alike. */}
       {resources !== undefined && resources.errors.length > 0 && (
         <p className="dash-empty dash-failed" role="alert">
-          Not answering:{' '}
-          {resources.errors.map((item) => `${item.instance} (${item.reason})`).join(', ')}
+          Could not be read:{' '}
+          {resources.errors.map((item) => `${item.instance}: ${reasonText(item.reason)}`).join('; ')}
         </p>
       )}
       <section className="dash-panel" aria-labelledby="panel-hosts">
@@ -52,7 +58,7 @@ export function ResourcePanels() {
               </p>
               <p className="dash-row-meta">CPU {host.cpuPct}%</p>
               <Bar value={host.cpuPct} max={100} label={`${host.name} CPU`} />
-              {host.ramUsedBytes !== null && host.ramTotalBytes !== null && (
+              {host.ramUsedBytes !== null && host.ramTotalBytes !== null && host.ramTotalBytes > 0 && (
                 <>
                   <p className="dash-row-meta">
                     RAM {formatBytes(host.ramUsedBytes)} of {formatBytes(host.ramTotalBytes)}
@@ -76,14 +82,21 @@ export function ResourcePanels() {
           {resources?.pools.map((pool) => (
             <li key={pool.id}>
               <p className="dash-row-title">{pool.name}</p>
-              <p className="dash-row-meta">
-                {formatBytes(pool.usedBytes)} of {formatBytes(pool.totalBytes)} on {pool.host}
-              </p>
-              <Bar
-                value={pool.usedBytes}
-                max={pool.totalBytes}
-                label={`${pool.name} on ${pool.host} capacity used`}
-              />
+              {/* Storage that is switched off or offline reports a total of 0. */}
+              {pool.totalBytes > 0 ? (
+                <>
+                  <p className="dash-row-meta">
+                    {formatBytes(pool.usedBytes)} of {formatBytes(pool.totalBytes)} on {pool.host}
+                  </p>
+                  <Bar
+                    value={pool.usedBytes}
+                    max={pool.totalBytes}
+                    label={`${pool.name} on ${pool.host} capacity used`}
+                  />
+                </>
+              ) : (
+                <p className="dash-row-meta">Size not reported, on {pool.host}</p>
+              )}
             </li>
           ))}
         </ul>

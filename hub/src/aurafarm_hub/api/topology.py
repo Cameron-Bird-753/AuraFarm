@@ -8,27 +8,14 @@ no entity. Edges point from the dependent item to the item it needs.
 
 from __future__ import annotations
 
-from aurafarm_sdk.ids import parse_id
 from fastapi import APIRouter, Request
 
 from aurafarm_hub.inventory import Inventory
-from aurafarm_hub.registry import Registry, instance_key
+from aurafarm_hub.registry import Registry
 
 router = APIRouter()
 
 Edge = tuple[str, str, str]
-
-
-async def _node_status(registry: Registry, entity: str | None) -> str:
-    """Return the health status behind ``entity``, or ``"unknown"``."""
-    if entity is None:
-        return "unknown"
-    adapter, instance, _ = parse_id(entity)
-    try:
-        health = await registry.health(instance_key(adapter, instance))
-    except KeyError:
-        return "unknown"
-    return health.status.value
 
 
 def _add_edge(
@@ -43,6 +30,9 @@ def _add_edge(
 
 
 async def _nodes(inventory: Inventory, registry: Registry) -> list[dict[str, str]]:
+    entities = [item.entity for item in (*inventory.hosts, *inventory.services)]
+    healths = await registry.entity_healths(entities)
+    statuses = iter("unknown" if item is None else item.status.value for item in healths)
     nodes: list[dict[str, str]] = []
     for vlan in inventory.vlans:
         nodes.append(
@@ -54,7 +44,7 @@ async def _nodes(inventory: Inventory, registry: Registry) -> list[dict[str, str
                 "id": f"host:{host.id}",
                 "kind": "host",
                 "label": host.name,
-                "status": await _node_status(registry, host.entity),
+                "status": next(statuses),
             }
         )
     for service in inventory.services:
@@ -63,7 +53,7 @@ async def _nodes(inventory: Inventory, registry: Registry) -> list[dict[str, str
                 "id": f"service:{service.id}",
                 "kind": "service",
                 "label": service.name,
-                "status": await _node_status(registry, service.entity),
+                "status": next(statuses),
             }
         )
     return nodes

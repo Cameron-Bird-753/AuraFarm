@@ -15,7 +15,7 @@ DEMO_INVENTORY = REPO_ROOT / "inventory" / "demo"
 
 
 def _topology() -> dict[str, Any]:
-    client = TestClient(create_app(load_settings(env={})))
+    client = TestClient(create_app(load_settings(env={"AURAFARM_AUTH": "off"})))
     response = client.get("/api/topology")
     assert response.status_code == 200
     return response.json()

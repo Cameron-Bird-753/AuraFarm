@@ -7,6 +7,7 @@ and returns the differences with the inventory. It never writes the YAML files.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -16,7 +17,7 @@ from aurafarm_sdk.models import Entity
 from fastapi import APIRouter, Request
 
 from aurafarm_hub.inventory import Inventory
-from aurafarm_hub.registry import DiscoveryError, Registry, instance_key
+from aurafarm_hub.registry import DiscoveryError, Registry, ask_each, instance_key
 from aurafarm_hub.store import Store
 
 router = APIRouter()
@@ -34,11 +35,11 @@ def _inventory_entities(inventory: Inventory) -> list[tuple[str, str]]:
     return items
 
 
-def _error_reason(error: DiscoveryError) -> str:
-    """Render a failure as ``timeout`` or ``unreachable: <ExceptionClass>``."""
+def _error_reason(error: DiscoveryError, redact: Callable[[str], str]) -> str:
+    """Render a failure as ``timeout`` or ``<code>: <short detail>``, without secrets."""
     if error.detail is None:
         return error.reason.value
-    return f"{error.reason.value}: {error.detail}"
+    return f"{error.reason.value}: {redact(error.detail)}"
 
 
 def _new_proposals(
@@ -77,6 +78,14 @@ def _missing_items(
     return missing
 
 
+async def _discover(registry: Registry, key: str) -> list[Entity] | DiscoveryError:
+    """Return what ``key`` reports, or why it failed, so one failure stays one failure."""
+    try:
+        return await registry.discover(key)
+    except DiscoveryError as exc:
+        return exc
+
+
 @router.get("/api/discovery")
 async def discovery(request: Request) -> dict[str, Any]:
     """Ask discover-capable instances and propose inventory changes."""
@@ -91,11 +100,10 @@ async def discovery(request: Request) -> dict[str, Any]:
     instances: dict[str, str] = {}
     entities: list[Entity] = []
     errors: list[dict[str, str]] = []
-    for key in keys:
-        try:
-            found = await registry.discover(key)
-        except DiscoveryError as exc:
-            errors.append({"instance": key, "reason": _error_reason(exc)})
+    answers = await ask_each(lambda key: _discover(registry, key), keys)
+    for key, found in answers.items():
+        if isinstance(found, DiscoveryError):
+            errors.append({"instance": key, "reason": _error_reason(found, registry.redact)})
             continue
         answered.add(key)
         if store is not None:

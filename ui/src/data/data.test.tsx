@@ -7,7 +7,6 @@ import {
   getLogs,
   getRunbooks,
   getStatusTiles,
-  getUsers,
 } from './index'
 import type { DataResult } from './types'
 import { useFeatureData } from './useFeatureData'
@@ -20,7 +19,6 @@ afterEach(() => {
 const LOADERS: [string, (mode: 'demo' | 'live') => Promise<DataResult<unknown>>][] = [
   ['getLogs', getLogs],
   ['getRunbooks', getRunbooks],
-  ['getUsers', getUsers],
   ['getStatusTiles', getStatusTiles],
   ['getChatExample', getChatExample],
 ]
@@ -65,9 +63,8 @@ describe('sample content', () => {
     for (const tile of (await getStatusTiles('demo')).data) expect(services).toContain(tile.serviceId)
   })
 
-  it('has runbooks, users and a chat example', async () => {
+  it('has runbooks and a chat example', async () => {
     expect((await getRunbooks('demo')).data.length).toBeGreaterThan(0)
-    expect((await getUsers('demo')).data.length).toBeGreaterThan(0)
     expect((await getChatExample('demo')).data.length).toBeGreaterThan(1)
   })
 
@@ -79,7 +76,7 @@ describe('sample content', () => {
 })
 
 function Probe() {
-  const { result, error } = useFeatureData(getUsers)
+  const { result, error } = useFeatureData(getRunbooks)
   const flagged = useShowsSampleData()
   return <p>{`${error !== null ? 'error' : result === null ? 'loading' : result.source}:${flagged ? 'flag' : 'noflag'}`}</p>
 }

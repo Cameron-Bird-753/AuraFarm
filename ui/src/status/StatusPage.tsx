@@ -5,6 +5,7 @@ import type { HealthKey } from '../services/HealthBadge'
 import { healthKey } from '../services/HealthBadge'
 import type { ServiceSummary } from '../api/types'
 import { TodoBadge } from '../app/TodoBadge'
+import { useSession } from '../auth/useSession'
 import { getStatusTiles } from '../data'
 import { useFeatureData } from '../data/useFeatureData'
 import { useHubState } from '../data/useHubMode'
@@ -37,6 +38,9 @@ export function overallState(states: readonly HealthKey[]): { label: string; key
 /** How often a wall display asks for fresh health. */
 export const REFRESH_MS = 60_000
 
+/** How long one answer may take; the hub itself needs about 10 s at most. */
+const LIMIT_MS = 30_000
+
 interface StatusServices {
   list: ServiceSummary[] | null
   failed: boolean
@@ -45,7 +49,7 @@ interface StatusServices {
 /**
  * Service health for the tiles, fetched again every `REFRESH_MS`. Nothing is
  * requested while there is no tile to show, so a visitor does not get the
- * inventory for an empty page.
+ * inventory for an empty page, in a hidden tab, or before the last answer is there.
  */
 function useStatusServices(wanted: boolean): StatusServices {
   const [state, setState] = useState<StatusServices>({ list: null, failed: false })
@@ -54,25 +58,42 @@ function useStatusServices(wanted: boolean): StatusServices {
     if (!wanted) {
       return undefined
     }
-    const controller = new AbortController()
+    // The request that is running, if any. Each has its own limit, so one that
+    // hangs cannot leave old health on the wall.
+    let running: AbortController | null = null
+    let limit: number | undefined
+
     const load = () => {
+      if (running !== null || document.hidden) {
+        return
+      }
+      const controller = new AbortController()
+      running = controller
+      const settle = (next: StatusServices) => {
+        if (running === controller) {
+          running = null
+          window.clearTimeout(limit)
+          setState(next)
+        }
+      }
+      limit = window.setTimeout(() => {
+        settle({ list: null, failed: true })
+        controller.abort()
+      }, LIMIT_MS)
       getJson<ServiceSummary[]>('/api/services', controller.signal)
-        .then((list) => {
-          if (!controller.signal.aborted) {
-            setState({ list, failed: false })
-          }
-        })
-        .catch(() => {
-          if (!controller.signal.aborted) {
-            setState({ list: null, failed: true })
-          }
-        })
+        .then((list) => settle({ list, failed: false }))
+        .catch(() => settle({ list: null, failed: true }))
     }
     load()
     const timer = window.setInterval(load, REFRESH_MS)
+    document.addEventListener('visibilitychange', load)
     return () => {
-      controller.abort()
+      const last = running
+      running = null
+      last?.abort()
+      window.clearTimeout(limit)
       window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', load)
     }
   }, [wanted])
 
@@ -85,7 +106,7 @@ function useStatusServices(wanted: boolean): StatusServices {
  * cameras. Which services are public is not stored yet, so live mode shows
  * an empty state.
  */
-export function StatusPage() {
+function PublishedStatus() {
   const hub = useHubState()
   const tiles = useFeatureData(getStatusTiles)
   const tileList = tiles.result?.data ?? []
@@ -125,6 +146,22 @@ export function StatusPage() {
           </li>
         ))}
       </ul>
+    </div>
+  )
+}
+
+/** The status page. Service health needs a session, so a signed-out visitor only gets a way in. */
+export function StatusPage() {
+  const { session } = useSession()
+  if (session.state !== 'signed-out') {
+    return <PublishedStatus />
+  }
+  return (
+    <div className="status">
+      <p className="status-overall" role="status">
+        Sign in to see service status
+      </p>
+      <a href="#/">Go to sign in</a>
     </div>
   )
 }

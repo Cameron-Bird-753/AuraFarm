@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../app/App'
 import services from '../test/fixtures/services.json'
 import topology from '../test/fixtures/topology.json'
+import { withSession } from '../test/session'
 import { copyLine } from './checks'
 
 function jsonResponse(body: unknown): Response {
@@ -25,7 +26,7 @@ function stubApi(mode: 'demo' | 'live', refuse = false): Posted[] {
   const posted: Posted[] = []
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: unknown, init?: RequestInit) => {
+    withSession(async (input: unknown, init?: RequestInit) => {
       const path = String(input)
       if (init?.method === 'POST') {
         const body = JSON.parse(String(init.body)) as Record<string, unknown>
@@ -211,7 +212,7 @@ describe('Console page', () => {
     const hostile = [{ ...services[0], id: 'x', name: '<img src=x onerror=alert(1)>' }]
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (input: unknown) => {
+      withSession(async (input: unknown) => {
         const path = String(input)
         if (path === '/api/health') return jsonResponse({ status: 'ok', version: '0', mode: 'demo', contract: 1 })
         if (path === '/api/services') return jsonResponse(hostile)
@@ -222,6 +223,34 @@ describe('Console page', () => {
     const { container } = render(<App />)
     await screen.findByRole('option', { name: '<img src=x onerror=alert(1)>' })
     expect(container.querySelector('img')).toBeNull()
+  })
+})
+
+describe('Copy', () => {
+  async function copyWith(clipboard: unknown) {
+    const user = userEvent.setup()
+    stubApi('live')
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboard })
+    render(<App />)
+    await screen.findByRole('option', { name: 'DNS' })
+    await user.click(screen.getByRole('button', { name: 'DNS lookup' }))
+    await screen.findByText('all good')
+    await user.click(screen.getByRole('button', { name: 'Copy' }))
+  }
+
+  it('says that the line was copied', async () => {
+    const writeText = vi.fn(async () => undefined)
+    await copyWith({ writeText })
+    expect((await screen.findByText('Copied')).getAttribute('role')).toBe('status')
+    expect(writeText).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['the browser refuses', { writeText: () => Promise.reject(new Error('no')) }],
+    ['there is no clipboard', undefined],
+  ])('says that it could not when %s', async (_why, clipboard) => {
+    await copyWith(clipboard)
+    expect((await screen.findByText('Could not copy')).getAttribute('role')).toBe('status')
   })
 })
 

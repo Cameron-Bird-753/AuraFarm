@@ -52,12 +52,15 @@ $env:AURAFARM_MODE = "live"
 $env:AURAFARM_INVENTORY = "inventory/mocklab"
 $env:AURAFARM_DATA = "data/mocklab"
 $env:AURAFARM_POLL_SECONDS = "5"
+python -m aurafarm_hub user add admin --role admin
 python -m aurafarm_hub
 ```
 
+Live mode always needs a login. The `user add` line makes the first admin in mocklab's own database and asks for a password of at least 12 characters; run it once, with the same variables as the hub (`AURAFARM_DATA` decides which database it uses).
+
 Bash: the same with `export NAME=value` and `PYTHONPATH="hub/src;sdk/src"`. `AURAFARM_DATA` gives mocklab its own data folder, so demo and mocklab history do not mix. Run the hub from the repo root: `ca_bundle` in the inventory is a relative path.
 
-Then the UI: `npm --prefix ui run dev` and open http://127.0.0.1:5173 (the dev server proxies `/api` to the hub on 8470).
+Then the UI: `npm --prefix ui run dev` and open http://127.0.0.1:5173 and sign in (the dev server proxies `/api` to the hub on 8470).
 
 ## 4. Flip a fault and watch
 

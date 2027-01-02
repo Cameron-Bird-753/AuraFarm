@@ -181,3 +181,14 @@ async def test_secret_access_denied_is_down_auth_failed(make_adapter) -> None:
     assert health.status is HealthStatus.DOWN
     assert health.reason is ErrorCode.AUTH_FAILED
     assert health.detail == "api_token secret is not configured"
+
+
+@pytest.mark.parametrize("extra", ["\u2026", "\x00"])
+async def test_token_no_header_can_carry_is_auth_failed(
+    make_adapter, make_secrets, fake_token, extra
+) -> None:
+    health = await make_adapter(mock(), secrets=make_secrets(fake_token + extra)).health()
+
+    assert health.status is HealthStatus.DOWN
+    assert health.reason is ErrorCode.AUTH_FAILED
+    assert health.detail == "api_token must have the form USER@REALM!TOKENID=SECRET"

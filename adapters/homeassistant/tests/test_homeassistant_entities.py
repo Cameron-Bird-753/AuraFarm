@@ -10,46 +10,39 @@ from aurafarm_sdk.fixtures import ReplayTransport
 from aurafarm_sdk.http import AdapterHttpError
 
 
-def test_safe_attributes_drops_sensitive_and_dropped_keys(adapter_module) -> None:
-    attrs = {
-        "friendly_name": "Driveway",
+def test_safe_attributes_keeps_only_the_allowed_names(adapter_module) -> None:
+    allowed = {
+        "friendly_name": "Den",
+        "device_class": "tv",
+        "unit_of_measurement": "W",
+        "state_class": "measurement",
+    }
+    others = {
         "access_token": "<redacted>",
-        "entity_picture": "/api/camera_proxy/camera.driveway?x=1",
+        "entity_picture": "/api/media_player_proxy/media_player.den?x=1",
+        "Entity_Picture": "/api/media_player_proxy/media_player.den?token=fake",
+        "entity_picture_local": "/api/media_player_proxy/media_player.den?token=fake",
+        "event_picture": "/api/image/x?token=fake",
+        "media_content_id": "/media/local/a.mp3?authSig=fake",
+        "stream_source": "rtsp://u:fake@192.0.2.1/s",
+        "still_image_url": "/x?token=fake",
         "latitude": 1.0,
-        "longitude": 2.0,
-        "gps_accuracy": 10,
-        "elevation": 3,
         "brightness": 180,
     }
 
-    assert adapter_module.safe_attributes(attrs) == {"friendly_name": "Driveway", "brightness": 180}
+    assert adapter_module.safe_attributes({**others, **allowed}) == allowed
 
 
 def test_safe_attributes_keeps_only_scalars(adapter_module) -> None:
-    attrs = {
-        "s": "x",
-        "i": 1,
-        "f": 1.5,
-        "b": True,
-        "n": None,
-        "list": [1, 2],
-        "dict": {"a": 1},
-        "tuple": (1,),
-    }
+    attrs = {"friendly_name": ["x"], "device_class": None, "unit_of_measurement": {"a": 1}}
 
-    assert adapter_module.safe_attributes(attrs) == {
-        "s": "x",
-        "i": 1,
-        "f": 1.5,
-        "b": True,
-        "n": None,
-    }
+    assert adapter_module.safe_attributes(attrs) == {"device_class": None}
 
 
 def test_safe_attributes_cuts_strings_to_256(adapter_module) -> None:
-    result = adapter_module.safe_attributes({"long": "a" * 300, "exact": "b" * 256})
+    result = adapter_module.safe_attributes({"friendly_name": "x " * 200})
 
-    assert result == {"long": "a" * 256, "exact": "b" * 256}
+    assert result == {"friendly_name": "x " * 128}
 
 
 def test_safe_attributes_handles_non_mappings(adapter_module) -> None:
@@ -57,14 +50,40 @@ def test_safe_attributes_handles_non_mappings(adapter_module) -> None:
     assert adapter_module.safe_attributes([1]) == {}
 
 
-def test_dropped_attributes_constant(adapter_module) -> None:
-    assert adapter_module.DROPPED_ATTRIBUTES == {
-        "entity_picture",
-        "latitude",
-        "longitude",
-        "gps_accuracy",
-        "elevation",
+SECRET_TEXTS = [
+    "https://192.0.2.1/private",
+    "rtsp://u:fake@192.0.2.1/s",
+    "/media/local/a.mp3?authSig=fake",
+    "/api/image/x?Token=fake",
+    "eyJhbGci.eyJpc3Mi.c2ln",
+    "0123456789abcdef" * 4,
+    "a" * 250 + " ?token=fake",
+]
+
+
+@pytest.mark.parametrize("text", SECRET_TEXTS)
+async def test_url_or_token_never_leaves_the_adapter(make_adapter, text) -> None:
+    item = {
+        "entity_id": "sensor.x",
+        "state": text,
+        "attributes": {"friendly_name": text, "device_class": text, "unit_of_measurement": text},
     }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/config":
+            return httpx.Response(200, json={"version": "2026.2.0"})
+        single = request.url.path != "/api/states"
+        return httpx.Response(200, json=item if single else [item, {**item, "state": "5"}])
+
+    adapter = make_adapter(httpx.MockTransport(handler))
+
+    state = await adapter.state(G + "sensor.x")
+    entity = (await adapter.discover())[1]
+
+    assert state.data["state"] is None
+    assert state.data["attributes"] == {}
+    assert (entity.name, entity.attributes) == ("sensor.x", {"domain": "sensor"})
+    assert [metric.entity_id for metric in await adapter.metrics()] == [None, None]
 
 
 # --- discover ----------------------------------------------------------------
@@ -218,8 +237,6 @@ async def test_state_of_a_light(make_adapter, sample_dir) -> None:
         "last_updated": "2025-12-01T10:00:00+00:00",
         "attributes": {
             "friendly_name": "Kitchen Light",
-            "brightness": 180,
-            "supported_features": 0,
         },
     }
 

@@ -21,7 +21,7 @@ HEALTH_KEYS = {"status", "reason", "detail", "checked_at"}
 
 
 def _demo_client() -> TestClient:
-    return TestClient(create_app(load_settings(env={})))
+    return TestClient(create_app(load_settings(env={"AURAFARM_AUTH": "off"})))
 
 
 def _client_with_extra_service(tmp_path: Path) -> TestClient:
@@ -33,7 +33,7 @@ def _client_with_extra_service(tmp_path: Path) -> TestClient:
     )
     services.append({"id": "notes", "name": "Notes", "host": "pve1", "category": "docs"})
     (tmp_path / "services.yaml").write_text(yaml.safe_dump(services), encoding="utf-8")
-    return TestClient(create_app(Settings(inventory_dir=tmp_path)))
+    return TestClient(create_app(Settings(inventory_dir=tmp_path, auth="off")))
 
 
 def test_list_services_is_sorted_with_health() -> None:
@@ -110,6 +110,7 @@ def _history_settings(tmp_path: Path, inventory_dir: Path = DEMO_INVENTORY) -> S
         inventory_dir=inventory_dir,
         data_dir=tmp_path / "data",
         poll_seconds=0,
+        auth="off",
     )
 
 

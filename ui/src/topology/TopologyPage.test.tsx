@@ -171,9 +171,9 @@ describe('TopologyPage', () => {
 
     render(<TopologyPage />)
 
-    expect(await screen.findByText('Could not load topology: Failed to fetch')).toBeDefined()
+    expect(await screen.findByText('Could not load topology: the hub cannot be reached; check that it is running')).toBeDefined()
 
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Retry' }))
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Retry: topology' }))
 
     expect(await screen.findByLabelText('DNS, service, up')).toBeDefined()
     expect(fetchMock).toHaveBeenCalledTimes(2)
