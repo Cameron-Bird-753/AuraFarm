@@ -1,6 +1,6 @@
 title: A service is slow
 summary: Finds out whether your device, the service or something it depends on is slow.
-finish: Everything the hub could check answers. Run this again while the service is slow.
+finish: If a step above has a remark, start there. Otherwise run this again while the service is slow.
 steps:
   - id: client
     title: Your own device

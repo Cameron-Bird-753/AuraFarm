@@ -123,7 +123,7 @@ async def run_runbook(runbook_id: str, body: RunRequest, request: Request) -> di
     return {
         "runbook": runbook.id,
         "service": service.id,
-        "checked_at": checked_at.isoformat(),
+        "checked_at": checked_at.isoformat(timespec="seconds"),
         "duration_ms": round((monotonic() - started) * 1000),
         "timed_out": result.timed_out,
         "steps": [asdict(step) for step in result.steps],

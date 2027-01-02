@@ -1,6 +1,6 @@
 title: The browser warns about a certificate
 summary: Checks the certificate that proves a service is the right one, and what to do about the warning.
-finish: The hub found nothing wrong in what it could check. Compare the address in your browser with the one on the service's page.
+finish: If a step above has a remark, start there. Otherwise compare the address in your browser with the one on the service's page.
 steps:
   - id: name
     title: Name lookup

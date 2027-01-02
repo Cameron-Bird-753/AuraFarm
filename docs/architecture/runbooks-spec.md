@@ -82,7 +82,7 @@ Behind the login like every route. Reading needs a session. **Running needs an a
 - **Run the checks** walks the chain. Each step shows its state in words, each line with its target, and the runbook's explanation. **Run again** repeats one step.
 - A manual step has **This is fine** and **There is a problem**.
 - When the walk stopped at a broken link, **Go on past this** carries on with the next step: the finding may not matter to this person (for example a name nobody uses).
-- The summary on top names the broken link, or says that none was found and how many steps were not checked.
+- The summary on top names the broken link, or says that none was found, how many steps were not checked and where there is a remark.
 - **Save to a case** opens a new case, or adds the lines to an open case of the same service. It uses the cases API and saves what is on the screen, "not checked" included.
 - Files that could not be read are listed under the runbooks.
 
