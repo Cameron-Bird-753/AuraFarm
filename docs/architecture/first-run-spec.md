@@ -76,6 +76,7 @@ another port, `-NoBrowser` opens nothing. A `node_modules` that is a link is nev
 environment as it was.
 
 ## 7. UI
-In live mode Dashboard, Services, Topology and Discovery show a "Your lab" note, read from `GET /api/instances`: services that are not connected yet and how to add
-them, and connected ones that do not answer, with the reason and the next step. It is not shown when all is well, and the "not connected yet"
-part can be hidden (kept in the browser). A viewer is told to ask an admin.
+In live mode Dashboard and Discovery, and Services and Topology when they are empty, show a "Your lab" note (`ui/src/app/LabSetup.tsx`), read from
+`GET /api/instances`: services that are not connected yet, and connected ones that do not answer, with the reason and the next
+step. It is not shown when all is well, and the "not connected yet" part can be hidden (kept in the browser). A viewer is told to
+ask an admin. Demo mode shows nothing of this.

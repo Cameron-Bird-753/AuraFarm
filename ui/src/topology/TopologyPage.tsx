@@ -3,6 +3,7 @@ import type { KeyboardEvent } from 'react'
 
 import { getJson } from '../api/client'
 import type { Topology } from '../api/types'
+import { LabSetup } from '../app/LabSetup'
 import { LoadError } from '../app/LoadError'
 import {
   NODE_HEIGHT,
@@ -101,7 +102,12 @@ export function TopologyPage() {
   }
 
   if (load.topology.nodes.length === 0) {
-    return <p className="topology-state">No topology in the inventory</p>
+    return (
+      <>
+        <p className="topology-state">No topology in the inventory</p>
+        <LabSetup empty />
+      </>
+    )
   }
 
   const layout = layoutTopology(load.topology)

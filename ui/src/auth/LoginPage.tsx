@@ -62,6 +62,9 @@ function FirstAdmin() {
           ))}
         </code>
       </pre>
+      <p>
+        With <code>start-aurafarm.ps1</code>, start it again instead: it asks for the first admin.
+      </p>
       <p>Then sign in here.</p>
     </section>
   )

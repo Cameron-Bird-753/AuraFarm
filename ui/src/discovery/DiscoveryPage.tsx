@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 
 import { getJson } from '../api/client'
 import type { Discovery, DiscoveryEntity } from '../api/types'
+import { LabSetup, SETUP_COMMAND } from '../app/LabSetup'
 import { LoadError } from '../app/LoadError'
+import { useHubMode } from '../data/useHubMode'
 import { reasonText } from '../services/reasons'
 import './discovery.css'
 
@@ -52,6 +54,7 @@ function formatTime(iso: string): string {
 export function DiscoveryPage() {
   const [reloadKey, setReloadKey] = useState(0)
   const [load, setLoad] = useState<LoadState>({ state: 'loading' })
+  const live = useHubMode() === 'live'
 
   useEffect(() => {
     const controller = new AbortController()
@@ -104,6 +107,13 @@ export function DiscoveryPage() {
       <p className="discovery-proposals">
         Proposals only: the inventory YAML is never changed by the hub.
       </p>
+      {live && discovery.new.length > 0 && (
+        <p className="discovery-proposals">
+          To add machines and cameras from this list, run <code>{SETUP_COMMAND}</code> on the
+          hub&apos;s computer.
+        </p>
+      )}
+      <LabSetup />
 
       <section className="discovery-section" aria-labelledby="discovery-new-title">
         <h3 id="discovery-new-title">{NEW_TITLE}</h3>

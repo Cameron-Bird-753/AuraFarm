@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { getJson } from '../api/client'
 import type { ServiceSummary } from '../api/types'
+import { LabSetup } from '../app/LabSetup'
 import { LoadError } from '../app/LoadError'
 import { serviceIdFromHash } from '../app/useHashRoute'
 import { healthKey, type HealthKey } from './HealthBadge'
@@ -150,7 +151,12 @@ export function ServicesPage() {
   }
 
   if (load.services.length === 0) {
-    return <p className="services-state">No services in the inventory</p>
+    return (
+      <>
+        <p className="services-state">No services in the inventory</p>
+        <LabSetup empty />
+      </>
+    )
   }
 
   return (
