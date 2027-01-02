@@ -26,6 +26,10 @@ describe('parseHash', () => {
     })
   })
 
+  it('leaves what follows a question mark to the page', () => {
+    expect(parseHash('#/logs?q=a/b&severity=error')).toEqual({ page: 'logs' })
+  })
+
   it.each([
     'topology',
     'discovery',

@@ -58,3 +58,6 @@
   host: opnsense
   category: network
   entity: demo:opnsense:interface/wan
+  log_names: # programs that write this service's log lines
+    - filterlog
+    - dpinger

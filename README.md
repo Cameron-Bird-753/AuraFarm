@@ -132,6 +132,25 @@ backups (`docs/architecture/backups-spec.md`).
 
 To try live mode without a lab, see `mocklab/README.md`.
 
+### Logs
+
+The Logs page shows the hub's own events, and the log lines that your devices
+send to the hub by syslog. The receiver is off until you give it an address:
+
+```bash
+AURAFARM_SYSLOG=10.0.0.5:5514                  # the hub's own address, UDP and TCP
+AURAFARM_SYSLOG_ALLOW=10.0.0.9,10.0.20.0/24    # senders besides the inventory's hosts
+AURAFARM_LOG_DAYS=14                           # how long lines are kept
+AURAFARM_LOG_ROWS=200000                       # how many lines are kept (about 50 MB)
+```
+
+Restart the hub, then set remote syslog on each device to that address and port.
+Syslog is neither encrypted nor signed, and **anyone who can reach the port can
+forge the sender of a UDP line**: let the firewall open it to your devices only,
+and do not take a line for proof. The hub hides obvious passwords and tokens
+before it stores a line, but not every secret, so only admins can read logs.
+Limits and details: `docs/architecture/logs-spec.md`.
+
 Run the tests from the repo root:
 
 ```bash

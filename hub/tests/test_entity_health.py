@@ -14,6 +14,8 @@ import yaml
 from aurafarm_hub import registry
 from aurafarm_hub.app import create_app
 from aurafarm_hub.config import Settings
+from aurafarm_hub.logs.collector import HubEvent
+from aurafarm_hub.logs.events import HubEvents
 from aurafarm_hub.poller import Poller
 from aurafarm_hub.store import Store
 from aurafarm_mocklab.app import create_app as mocklab
@@ -160,3 +162,18 @@ async def test_an_old_state_is_not_known(lab: Lab, monkeypatch: pytest.MonkeyPat
 
     monkeypatch.setattr(registry, "datetime", Later)
     assert lab.health()["web"] is None
+
+
+async def test_the_log_names_the_service_that_changed_and_not_its_neighbours(lab: Lab) -> None:
+    events: list[HubEvent] = []
+    inventory = lab.app.state.inventory
+    lab.registry.attach_store(
+        lab.app.state.store, HubEvents(inventory, events.append, own_state=lab.registry.own_state())
+    )
+    await lab.poll()
+    text = {event.text for event in events}
+    down = "media is down: switched_off (switched off in Proxmox), checked by proxmox:x:vm/105"
+    assert down in text
+    assert not any(line.startswith(("media is up", "gone is")) for line in text)
+    (event,) = [event for event in events if event.service == "media"]
+    assert (event.host, event.severity) == ("pve", "error")

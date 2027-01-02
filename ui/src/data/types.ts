@@ -66,21 +66,6 @@ export interface CheckResult {
   durationMs: number
 }
 
-export type LogSeverity = 'debug' | 'info' | 'warning' | 'error'
-
-export interface LogLine {
-  id: string
-  /** ISO timestamp. */
-  time: string
-  severity: LogSeverity
-  /** Inventory service id. */
-  service: string
-  /** Inventory host id. */
-  host: string
-  source: string
-  message: string
-}
-
 /** `GET /api/runbooks`; `errors` are the files that were left out. */
 export interface RunbookList {
   runbooks: { id: string; title: string; summary: string; steps: number }[]

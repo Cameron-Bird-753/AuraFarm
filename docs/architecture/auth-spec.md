@@ -5,7 +5,7 @@ OAuth/SSO and the roadmap's finer roles come later; section 7 says what is prepa
 No new packages: `hashlib.scrypt`, `secrets`, `hmac` and `sqlite3` from the standard library.
 
 ## 1. Roles
-- `viewer`: every read. `admin`: every read, every write, and user management.
+- `viewer`: every read, except users and logs. `admin`: every read, every write, and user management.
 - They are the first two steps of the roadmap's tiers: viewer = View, admin = all tiers. Roles are checked in the hub; the
   UI only hides what would be refused.
 
@@ -58,7 +58,7 @@ reset: whoever can run it already controls the database file.
    `GET /api/auth/session`, `POST /api/auth/login`,
    `POST /api/auth/logout`. Everything else needs a session: 401 `{"detail": "sign in"}`.
 2. **Every method other than GET, HEAD and OPTIONS needs `admin`:** 403 `{"detail": "admin only"}`. Exceptions: login, logout and
-   `POST /api/auth/password`. `GET /api/users` also needs `admin`.
+   `POST /api/auth/password`. `GET /api/users` and `GET /api/logs`, with everything below them, also need `admin`.
 3. **Every write, login included, passes the request checks first** (403): `Content-Type: application/json`, and one of
    - local: today's rules (loopback bind, client and Host, and a loopback Origin when one is sent);
    - public: `public_origin` is set, `Host` is exactly its host and port, and `Origin` is present and exactly `public_origin`.
@@ -151,7 +151,7 @@ values; an unknown field is named `(unknown field)`.
   (`ui/src/api/client.ts`) reports it in one place. Nothing about the session is kept in `localStorage`.
 - Top bar: name, role and **Sign out**. Settings: **Change password** (current, new, repeat). Both hidden with `auth=off`, where a
   pill says `login off`.
-- A viewer sees no Users page link, and the write controls of Cases, Console and Runbooks are disabled with the line
+- A viewer sees no Users and no Logs page link, and the write controls of Cases, Console and Runbooks are disabled with the line
   `Only an admin can do this`. `#/users` typed by hand shows that line.
 - The status page reads only `GET /api/status` (section 8), signed in or not. While nothing is public it says `Sign in to see
   service status` to somebody who is signed out.

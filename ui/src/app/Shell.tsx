@@ -54,6 +54,9 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   },
 ]
 
+/** Pages whose data the hub gives to admins only. */
+const ADMIN_PAGES: readonly HashRoute['page'][] = ['users', 'logs']
+
 /** What the top bar and the Settings page say about the hub. */
 export function hubStatusText(hub: ReturnType<typeof useHubState>): string {
   switch (hub.state) {
@@ -135,7 +138,7 @@ export function Shell({
               <div key={group.title}>
                 <p className="side-group-title">{group.title}</p>
                 <ul className="side-group">
-                  {group.links.filter(({ page }) => !viewer || page !== 'users').map((link) => (
+                  {group.links.filter(({ page }) => !viewer || !ADMIN_PAGES.includes(page)).map((link) => (
                     <li key={link.page}>
                       <a
                         href={link.href}

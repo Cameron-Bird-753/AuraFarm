@@ -73,7 +73,9 @@ export function parseHash(hash: string): HashRoute {
   if (hash === '#/changes' || hash.startsWith(CHANGES_HASH_PREFIX)) {
     return { page: 'changes', guestId: idAfter(CHANGES_HASH_PREFIX, hash) }
   }
-  const match = SIMPLE_PAGES.find((page) => hash === `#/${page}`)
+  // What follows a `?` belongs to the page (the Logs page keeps its filters there).
+  const [path] = hash.split('?')
+  const match = SIMPLE_PAGES.find((page) => path === `#/${page}`)
   if (match !== undefined) {
     return { page: match }
   }

@@ -1,11 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from '../app/App'
-import { MAX_ROWS } from '../logs/LogsPage'
-import { SAMPLE_LOGS } from '../sample/logs'
-import type { LogLine } from '../data/types'
 import services from '../test/fixtures/services.json'
 import { liveHub } from '../test/hub'
 import { withSession } from '../test/session'
@@ -39,86 +35,6 @@ function go(hash: string) {
 
 beforeEach(() => go('#/'))
 afterEach(() => vi.unstubAllGlobals())
-
-describe('Logs page', () => {
-  it('shows sample lines newest first with the TODO and sample pill in demo mode', async () => {
-    stubApi('demo')
-    go('#/logs')
-    render(<App />)
-
-    const table = await screen.findByRole('table')
-    const rows = within(table).getAllByRole('row')
-    expect(rows.length).toBeGreaterThan(50)
-    expect(rows.length).toBeLessThanOrEqual(MAX_ROWS + 1)
-    const times = rows.slice(1).map((row) => within(row).getAllByRole('cell')[0].textContent ?? '')
-    expect(times).toEqual([...times].sort().reverse())
-    expect(screen.getByText('TODO: needs /api/logs (roadmap Phase 3)')).toBeDefined()
-    expect(await screen.findByText('sample data')).toBeDefined()
-  })
-
-  it('shows at most MAX_ROWS rows and says how many there are', async () => {
-    const lines = SAMPLE_LOGS as LogLine[]
-    const original = lines.length
-    for (let index = 0; index < MAX_ROWS; index += 1) {
-      lines.push({ ...lines[0], id: `extra-${index}` })
-    }
-    try {
-      stubApi('demo')
-      go('#/logs')
-      render(<App />)
-
-      const table = await screen.findByRole('table')
-      expect(within(table).getAllByRole('row')).toHaveLength(MAX_ROWS + 1)
-      const total = original + MAX_ROWS
-      expect(screen.getByText(`Showing ${MAX_ROWS} of ${total} lines, newest first.`)).toBeDefined()
-    } finally {
-      lines.length = original
-    }
-  })
-
-  it('filters by service, severity and text', async () => {
-    const user = userEvent.setup()
-    stubApi('demo')
-    go('#/logs')
-    render(<App />)
-
-    const table = await screen.findByRole('table')
-    const count = () => within(table).getAllByRole('row').length - 1
-    const all = count()
-
-    await user.selectOptions(screen.getByLabelText('Severity'), 'error')
-    const errors = count()
-    expect(errors).toBeGreaterThan(0)
-    expect(errors).toBeLessThan(all)
-    for (const cell of within(table).getAllByRole('cell').filter((c) => c.hasAttribute('data-severity'))) {
-      expect(cell.textContent).toBe('error')
-    }
-
-    await user.selectOptions(screen.getByLabelText('Service'), 'media')
-    expect(count()).toBeLessThanOrEqual(errors)
-
-    await user.selectOptions(screen.getByLabelText('Severity'), '')
-    await user.selectOptions(screen.getByLabelText('Service'), '')
-    await user.type(screen.getByLabelText('Text'), 'TRANSCODE')
-    expect(count()).toBeGreaterThan(0)
-    expect(within(table).getAllByText(/Transcode failed/).length).toBe(count())
-
-    await user.clear(screen.getByLabelText('Text'))
-    await user.type(screen.getByLabelText('Text'), 'zzz-nothing')
-    expect(screen.getByText('No lines match.')).toBeDefined()
-  })
-
-  it('shows an empty state and no sample data in live mode', async () => {
-    stubApi('live')
-    go('#/logs')
-    render(<App />)
-
-    expect(await screen.findByText('No log data yet.')).toBeDefined()
-    expect(screen.queryByRole('table')).toBeNull()
-    expect(screen.getByText('TODO: needs /api/logs (roadmap Phase 3)')).toBeDefined()
-    expect(screen.queryByText('sample data')).toBeNull()
-  })
-})
 
 describe('Users page', () => {
   it('renders the role matrix from the roadmap in both modes', async () => {

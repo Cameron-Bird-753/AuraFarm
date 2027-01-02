@@ -258,7 +258,6 @@ body {
 
 /* These scroll sideways instead of breaking words. */
 .table-scroll,
-.logs-scroll,
 .users-scroll {
   overflow-wrap: normal;
 }

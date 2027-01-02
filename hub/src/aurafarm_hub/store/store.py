@@ -44,6 +44,7 @@ from aurafarm_hub.store.auth import (
     user_from_row,
 )
 from aurafarm_hub.store.cases import COLUMNS, SELECT, Case, case_from_row, like_pattern
+from aurafarm_hub.store.logs import LogStore
 
 #: Accepted migration file names: four digits, underscore, lower-case name.
 MIGRATION_NAME_RE = re.compile(r"^(\d{4})_[a-z0-9_]+\.sql$")
@@ -222,6 +223,21 @@ class Store:
             self._connection.close()
             self._closed = True
 
+    def open_logs(self) -> LogStore:
+        """The log lines of this database; the caller closes it before the store.
+
+        A database in memory cannot be opened twice, so there it shares this connection.
+        """
+        if self._path != _MEMORY_PATH:
+            return LogStore.open(self._path)
+        return LogStore(
+            self._connection,
+            self._connection,
+            write_lock=self._lock,
+            read_lock=self._lock,
+            owned=False,
+        )
+
     def schema_version(self) -> int:
         """Return the highest applied migration version (``0`` if none)."""
         with self._lock:
@@ -251,11 +267,12 @@ class Store:
             ).fetchall()
         return [_event_from_row(row) for row in rows]
 
-    def record_health(self, instance_key: str, health: Health) -> None:
+    def record_health(self, instance_key: str, health: Health) -> bool:
         """Upsert the latest health and append an event when status or reason changed.
 
         The first check of an instance always appends an event. After an append
         the instance keeps at most :data:`HISTORY_LIMIT` events (oldest dropped).
+        Returns whether an event was appended.
         """
         status = health.status.value
         reason = health.reason.value if health.reason is not None else None
@@ -272,7 +289,8 @@ class Store:
                     "detail = excluded.detail, checked_at = excluded.checked_at",
                     (instance_key, status, reason, health.detail, checked_at),
                 )
-                if self._event_changed(instance_key, status, reason):
+                changed = self._event_changed(instance_key, status, reason)
+                if changed:
                     self._connection.execute(
                         "INSERT INTO health_events "
                         "(instance, status, reason, detail, checked_at) VALUES (?, ?, ?, ?, ?)",
@@ -283,6 +301,7 @@ class Store:
             except sqlite3.Error as exc:
                 self._connection.execute("ROLLBACK")
                 raise StoreError(f"cannot record health for {instance_key!r}: {exc}") from exc
+        return changed
 
     def save_entities(
         self, instance_key: str, entities: Sequence[Entity], seen_at: datetime

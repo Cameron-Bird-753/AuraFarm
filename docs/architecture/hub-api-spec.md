@@ -75,3 +75,6 @@ Then it needs a signed-in admin: 401 without a session, 403 `{"detail": "admin o
 
 ## 8. Runbooks
 `/api/runbooks`, `/api/runbooks/{id}` and `/api/runbooks/{id}/run`: `runbooks-spec.md` section 5. A run uses the checks of section 5 and their limit.
+
+## 9. Logs
+`/api/logs`, `/api/logs/groups` and `/api/logs/status`, for admins only: `logs-spec.md` section 7.

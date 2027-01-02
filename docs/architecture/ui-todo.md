@@ -8,5 +8,4 @@ Everything the UI shows but the hub cannot do yet. The source is `ui/src/app/tod
 | `dashboard-layout` | Dashboard | Edit and save a dashboard layout | `server-side layouts` | Phase 2: UI (Views, Layouts) |
 | `console-checks` | Console | Ping and traceroute checks | raw sockets or a subprocess | Phase 2: UI (Manual mode) |
 | `console-chat` | Console | Chat assistant with result cards and action buttons | `LLM provider and hub MCP` | Phase 2: UI (Chat panel) |
-| `logs-feed` | Logs | Log search across all sources | `/api/logs (roadmap Phase 3)` | Phase 3: Log intelligence and monitoring |
 | `users-rbac` | Users and roles | MFA, SSO and the planned roles | `a tier on each hub route` | Users, roles and privileges |

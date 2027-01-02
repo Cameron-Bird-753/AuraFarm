@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { SampleDataProvider, useShowsSampleData } from '../app/SampleData'
-import { getChatExample, getLogs } from './index'
+import { getChatExample } from './index'
 import type { DataResult } from './types'
 import { useFeatureData } from './useFeatureData'
 import { HubModeProvider, useHubMode } from './useHubMode'
@@ -12,7 +12,6 @@ afterEach(() => {
 })
 
 const LOADERS: [string, (mode: 'demo' | 'live') => Promise<DataResult<unknown>>][] = [
-  ['getLogs', getLogs],
   ['getChatExample', getChatExample],
 ]
 
@@ -27,42 +26,11 @@ describe('data functions', () => {
     expect(result.source).toBe('none')
     expect(result.data).toHaveLength(0)
   })
-
-  it('returns the sample data non-empty in demo mode', async () => {
-    expect((await getLogs('demo')).data.length).toBeGreaterThan(50)
-  })
-
-  it('sorts logs newest first', async () => {
-    const { data } = await getLogs('demo')
-    for (let index = 1; index < data.length; index += 1) {
-      expect(data[index - 1].time >= data[index].time).toBe(true)
-    }
-  })
-
-  it('uses only demo inventory names', async () => {
-    const { data } = await getLogs('demo')
-    const hosts = new Set(['pve1', 'pve2', 'opnsense', 'truenas', 'homeassistant'])
-    for (const line of data) {
-      expect(hosts.has(line.host)).toBe(true)
-    }
-  })
 })
 
 describe('sample content', () => {
-  const services = ['dns', 'media', 'media-share', 'storage', 'docs', 'home', 'firewall']
-
-  it('names only demo inventory hosts and services', async () => {
-    for (const line of (await getLogs('demo')).data) expect(services).toContain(line.service)
-  })
-
   it('has a chat example', async () => {
     expect((await getChatExample('demo')).data.length).toBeGreaterThan(1)
-  })
-
-  it('has no IP addresses in log messages', async () => {
-    for (const line of (await getLogs('demo')).data) {
-      expect(line.message).not.toMatch(/\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b(?<!9\.9\.9\.9)/)
-    }
   })
 })
 

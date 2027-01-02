@@ -31,7 +31,7 @@ PUBLIC_ROUTES = frozenset(
 #: The only write, besides the public ones, that a viewer may do.
 OWN_PASSWORD = ("POST", "/api/auth/password")
 #: Reads for admins only, with everything below them.
-ADMIN_READS = "/api/users"
+ADMIN_READS = ("/api/users", "/api/logs")
 
 _HOST_RE = re.compile(r"^(?:\[(?P<v6>[^\]]+)\]|(?P<name>[^:\[\]]+))(?::\d{1,5})?$")
 
@@ -94,7 +94,7 @@ def check_write(request: Request) -> None:
 
 def _needs_admin(method: str, path: str) -> bool:
     if method in SAFE_METHODS:
-        return path == ADMIN_READS or path.startswith(ADMIN_READS + "/")
+        return any(path == read or path.startswith(read + "/") for read in ADMIN_READS)
     return (method, path) != OWN_PASSWORD
 
 
