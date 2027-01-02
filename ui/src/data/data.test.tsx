@@ -5,7 +5,6 @@ import { SampleDataProvider, useShowsSampleData } from '../app/SampleData'
 import {
   getChatExample,
   getLogs,
-  getRunbooks,
   getStatusTiles,
 } from './index'
 import type { DataResult } from './types'
@@ -18,7 +17,6 @@ afterEach(() => {
 
 const LOADERS: [string, (mode: 'demo' | 'live') => Promise<DataResult<unknown>>][] = [
   ['getLogs', getLogs],
-  ['getRunbooks', getRunbooks],
   ['getStatusTiles', getStatusTiles],
   ['getChatExample', getChatExample],
 ]
@@ -63,8 +61,7 @@ describe('sample content', () => {
     for (const tile of (await getStatusTiles('demo')).data) expect(services).toContain(tile.serviceId)
   })
 
-  it('has runbooks and a chat example', async () => {
-    expect((await getRunbooks('demo')).data.length).toBeGreaterThan(0)
+  it('has a chat example', async () => {
     expect((await getChatExample('demo')).data.length).toBeGreaterThan(1)
   })
 
@@ -76,7 +73,7 @@ describe('sample content', () => {
 })
 
 function Probe() {
-  const { result, error } = useFeatureData(getRunbooks)
+  const { result, error } = useFeatureData(getStatusTiles)
   const flagged = useShowsSampleData()
   return <p>{`${error !== null ? 'error' : result === null ? 'loading' : result.source}:${flagged ? 'flag' : 'noflag'}`}</p>
 }

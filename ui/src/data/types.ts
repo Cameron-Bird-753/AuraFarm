@@ -81,10 +81,70 @@ export interface LogLine {
   message: string
 }
 
+/** `GET /api/runbooks`; `errors` are the files that were left out. */
+export interface RunbookList {
+  runbooks: { id: string; title: string; summary: string; steps: number }[]
+  errors: { file: string; message: string }[]
+}
+
+/** What a result means, and the step after it; null is the end. */
+export interface RunbookBranch {
+  text: string
+  next: string | null
+}
+
+export interface RunbookStep {
+  id: string
+  title: string
+  about: string
+  /** What the person looks at; null for a step the hub checks. */
+  manual: string | null
+  check: CheckKind | null
+  target: string | null
+  pass: RunbookBranch
+  warn: RunbookBranch | null
+  fail: RunbookBranch
+  /** Where to go on without a clear result. */
+  unknown_next: string | null
+}
+
+/** `GET /api/runbooks/{id}` */
 export interface Runbook {
   id: string
   title: string
   summary: string
+  /** What to think of when nothing broken was found. */
+  finish: string
+  steps: RunbookStep[]
+}
+
+/** One line of a step: what was looked at and what came back. */
+export interface RunbookLink {
+  service: string | null
+  name: string
+  check: CheckKind
+  port: number | null
+  state: CheckOutcome | 'not_checked'
+  detail: string
+  duration_ms: number | null
+}
+
+export interface RunbookStepResult {
+  id: string
+  state: CheckOutcome | 'partial' | 'not_checked' | 'manual'
+  text: string | null
+  next: string | null
+  links: RunbookLink[]
+}
+
+/** The answer of `POST /api/runbooks/{id}/run`. */
+export interface RunbookRun {
+  runbook: string
+  service: string
+  checked_at: string
+  duration_ms: number
+  timed_out: boolean
+  steps: RunbookStepResult[]
 }
 
 /** The fields of a case the user edits (`POST` and `PATCH /api/cases`). */

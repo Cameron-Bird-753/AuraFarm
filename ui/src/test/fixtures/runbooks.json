@@ -1,0 +1,377 @@
+{
+  "list": {
+    "runbooks": [
+      {
+        "id": "cant-reach-service",
+        "title": "I can't reach a service",
+        "summary": "Follows the way from your device to the service and stops at the first broken link.",
+        "steps": 8
+      },
+      {
+        "id": "slow-service",
+        "title": "A service is slow",
+        "summary": "Finds out whether your device, the service or something it depends on is slow.",
+        "steps": 4
+      },
+      {
+        "id": "after-restart",
+        "title": "Is everything back after a restart?",
+        "summary": "After a restart or an update, checks the service and everything that depends on it.",
+        "steps": 5
+      },
+      {
+        "id": "certificate-warning",
+        "title": "The browser warns about a certificate",
+        "summary": "Checks the certificate that proves a service is the right one, and what to do about the warning.",
+        "steps": 4
+      },
+      {
+        "id": "page-shows-error",
+        "title": "The page opens with an error",
+        "summary": "The service answers, but with an error page. Finds out whether the program or something behind it is broken.",
+        "steps": 5
+      }
+    ],
+    "errors": []
+  },
+  "detail": {
+    "id": "cant-reach-service",
+    "title": "I can't reach a service",
+    "summary": "Follows the way from your device to the service and stops at the first broken link.",
+    "finish": "What the hub could check works from where the hub is. So look at what lies between your device and the service: the wrong Wi-Fi or VLAN, a VPN, or a firewall rule that lets the hub in but not you.",
+    "steps": [
+      {
+        "id": "client",
+        "title": "Your own device",
+        "about": "If nothing else opens either, the problem is your device or its network, not the service.",
+        "manual": "On the device with the problem, open another service or a website.",
+        "check": null,
+        "target": null,
+        "pass": {
+          "text": "Your device is online. The problem is further on.",
+          "next": "dns-server"
+        },
+        "warn": null,
+        "fail": {
+          "text": "Your device has no working network. Check its Wi-Fi or cable, and whether a VPN is on.",
+          "next": null
+        },
+        "unknown_next": "dns-server"
+      },
+      {
+        "id": "dns-server",
+        "title": "DNS server",
+        "about": "The DNS server turns names into addresses. Without it, names stop working everywhere.",
+        "manual": null,
+        "check": "port",
+        "target": "dns",
+        "pass": {
+          "text": "The DNS server answers.",
+          "next": "name"
+        },
+        "warn": null,
+        "fail": {
+          "text": "The DNS server does not answer, so names cannot be looked up. Start it again first. Many other services will look broken until it is back.",
+          "next": null
+        },
+        "unknown_next": "name"
+      },
+      {
+        "id": "name",
+        "title": "Name lookup",
+        "about": "Looks up the name in the service's web address, or the name of its machine.",
+        "manual": null,
+        "check": "dns",
+        "target": "service",
+        "pass": {
+          "text": "The name leads to an address.",
+          "next": "proxy"
+        },
+        "warn": {
+          "text": "The name lookup works, with a remark. An address that differs from the machine's is normal behind a reverse proxy. Otherwise the DNS record may be old.",
+          "next": "proxy"
+        },
+        "fail": {
+          "text": "The name cannot be looked up. Check its record on your DNS server. If you open this service by its number and not by a name, this is not the cause: go on past this step.",
+          "next": null
+        },
+        "unknown_next": "proxy"
+      },
+      {
+        "id": "proxy",
+        "title": "Reverse proxy",
+        "about": "A reverse proxy takes requests for several services and passes each one on.",
+        "manual": null,
+        "check": "port",
+        "target": "proxy",
+        "pass": {
+          "text": "The reverse proxy answers.",
+          "next": "host"
+        },
+        "warn": null,
+        "fail": {
+          "text": "The reverse proxy does not answer, so nothing behind it can be reached by name. Look at it first. Everything behind it is affected, not only this service.",
+          "next": null
+        },
+        "unknown_next": "host"
+      },
+      {
+        "id": "host",
+        "title": "The machine it runs on",
+        "about": "Asks whether anything on the machine answers. Even a refusal shows that it is up.",
+        "manual": null,
+        "check": "port",
+        "target": "host",
+        "pass": {
+          "text": "The machine is up.",
+          "next": "service"
+        },
+        "warn": null,
+        "fail": {
+          "text": "Nothing on the machine answers. It may be off, have lost its network, or a firewall may block the hub. Look at it in Proxmox or go to the machine.",
+          "next": null
+        },
+        "unknown_next": "service"
+      },
+      {
+        "id": "service",
+        "title": "The service itself",
+        "about": "Tries to connect to the service's port.",
+        "manual": null,
+        "check": "port",
+        "target": "service",
+        "pass": {
+          "text": "The service accepts connections.",
+          "next": "web"
+        },
+        "warn": {
+          "text": "The service accepts connections, but slowly. The machine may be busy.",
+          "next": "web"
+        },
+        "fail": {
+          "text": "The service does not accept connections. It has probably stopped, or is still starting. Go on past this step to see whether something it depends on is broken. A service that only uses UDP always looks broken here, because the check uses TCP.",
+          "next": null
+        },
+        "unknown_next": "web"
+      },
+      {
+        "id": "web",
+        "title": "Its web page",
+        "about": "Asks for the web page as a browser would, without signing in.",
+        "manual": null,
+        "check": "http",
+        "target": "service",
+        "pass": {
+          "text": "The web page answers.",
+          "next": "needs"
+        },
+        "warn": {
+          "text": "The web page answers, but not with the page itself. That is normal when it sends you to another address or asks you to sign in.",
+          "next": "needs"
+        },
+        "fail": {
+          "text": "The program is there, but its web page fails. Go on past this step to check what it depends on, then read its log.",
+          "next": null
+        },
+        "unknown_next": "needs"
+      },
+      {
+        "id": "needs",
+        "title": "What it depends on",
+        "about": "Checks the other services this one depends on. The deepest one comes first.",
+        "manual": null,
+        "check": "port",
+        "target": "dependencies",
+        "pass": {
+          "text": "Everything it depends on answers.",
+          "next": null
+        },
+        "warn": null,
+        "fail": {
+          "text": "Something it depends on does not answer. Repair the first broken one in this list. The others may be broken only because of it.",
+          "next": null
+        },
+        "unknown_next": null
+      }
+    ]
+  },
+  "stopped": {
+    "runbook": "cant-reach-service",
+    "service": "media",
+    "checked_at": "2027-01-01T10:00:00+00:00",
+    "duration_ms": 0,
+    "timed_out": false,
+    "steps": [
+      {
+        "id": "client",
+        "state": "manual",
+        "text": null,
+        "next": "dns-server",
+        "links": []
+      },
+      {
+        "id": "dns-server",
+        "state": "pass",
+        "text": "The DNS server answers.",
+        "next": "name",
+        "links": [
+          {
+            "service": "dns",
+            "name": "DNS",
+            "check": "port",
+            "port": 53,
+            "state": "pass",
+            "detail": "Port accepts connections",
+            "duration_ms": 0
+          }
+        ]
+      },
+      {
+        "id": "name",
+        "state": "fail",
+        "text": "The name cannot be looked up. Check its record on your DNS server. If you open this service by its number and not by a name, this is not the cause: go on past this step.",
+        "next": null,
+        "links": [
+          {
+            "service": "media",
+            "name": "Media server",
+            "check": "dns",
+            "port": null,
+            "state": "fail",
+            "detail": "No answer",
+            "duration_ms": 0
+          }
+        ]
+      }
+    ]
+  },
+  "past": {
+    "runbook": "cant-reach-service",
+    "service": "media",
+    "checked_at": "2027-01-01T10:00:00+00:00",
+    "duration_ms": 1,
+    "timed_out": false,
+    "steps": [
+      {
+        "id": "proxy",
+        "state": "not_checked",
+        "text": null,
+        "next": "host",
+        "links": [
+          {
+            "service": null,
+            "name": "Media server",
+            "check": "port",
+            "port": null,
+            "state": "not_checked",
+            "detail": "the inventory lists no reverse proxy that it depends on",
+            "duration_ms": null
+          }
+        ]
+      },
+      {
+        "id": "host",
+        "state": "pass",
+        "text": "The machine is up.",
+        "next": "service",
+        "links": [
+          {
+            "service": null,
+            "name": "pve2",
+            "check": "port",
+            "port": 8096,
+            "state": "pass",
+            "detail": "It is up: port 8096 (Media server) accepts connections",
+            "duration_ms": 0
+          }
+        ]
+      },
+      {
+        "id": "service",
+        "state": "warn",
+        "text": "The service accepts connections, but slowly. The machine may be busy.",
+        "next": "web",
+        "links": [
+          {
+            "service": "media",
+            "name": "Media server",
+            "check": "port",
+            "port": 8096,
+            "state": "warn",
+            "detail": "Connected after 1.8 s",
+            "duration_ms": 0
+          }
+        ]
+      },
+      {
+        "id": "web",
+        "state": "pass",
+        "text": "The web page answers.",
+        "next": "needs",
+        "links": [
+          {
+            "service": "media",
+            "name": "Media server",
+            "check": "http",
+            "port": 8096,
+            "state": "pass",
+            "detail": "HTTP 200",
+            "duration_ms": 0
+          }
+        ]
+      },
+      {
+        "id": "needs",
+        "state": "warn",
+        "text": "Everything it depends on answers.",
+        "next": null,
+        "links": [
+          {
+            "service": "storage",
+            "name": "Storage",
+            "check": "port",
+            "port": 445,
+            "state": "warn",
+            "detail": "Connected after 1.8 s",
+            "duration_ms": 0
+          },
+          {
+            "service": "media-share",
+            "name": "Media share",
+            "check": "port",
+            "port": 445,
+            "state": "pass",
+            "detail": "Port accepts connections",
+            "duration_ms": 0
+          }
+        ]
+      }
+    ]
+  },
+  "name": {
+    "runbook": "cant-reach-service",
+    "service": "media",
+    "checked_at": "2027-01-01T10:00:00+00:00",
+    "duration_ms": 0,
+    "timed_out": false,
+    "steps": [
+      {
+        "id": "name",
+        "state": "fail",
+        "text": "The name cannot be looked up. Check its record on your DNS server. If you open this service by its number and not by a name, this is not the cause: go on past this step.",
+        "next": null,
+        "links": [
+          {
+            "service": "media",
+            "name": "Media server",
+            "check": "dns",
+            "port": null,
+            "state": "fail",
+            "detail": "No answer",
+            "duration_ms": 0
+          }
+        ]
+      }
+    ]
+  }
+}
