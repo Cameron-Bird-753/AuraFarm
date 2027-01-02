@@ -10,7 +10,6 @@ import { CASE_LINES } from './progress'
 
 type Save =
   | { state: 'idle' | 'saving' }
-  | { state: 'saved'; id: number; lines: string }
   | { state: 'error'; message: string }
 
 const openCases = (_mode: HubMode, signal: AbortSignal) =>
@@ -44,9 +43,13 @@ export function SaveToCase({
   const { result, error, retry } = useFeatureData(load)
   const [chosen, setChosen] = useState('')
   const [save, setSave] = useState<Save>({ state: 'idle' })
+  /** The case that holds an outcome, by choice and lines, so that none is saved twice. */
+  const [saved, setSaved] = useState<Readonly<Record<string, number>>>({})
   const cases = (result?.data ?? []).filter((item) => item.service === service.id)
   const text = lines.join('\n')
-  const done = save.state === 'saved' && save.lines === text
+  const keyOf = (choice: string) => `${choice}\n${text}`
+  const savedId = saved[keyOf(chosen)]
+  const done = savedId !== undefined
 
   async function write(): Promise<number> {
     if (chosen === '') {
@@ -73,7 +76,8 @@ export function SaveToCase({
     setSave({ state: 'saving' })
     write()
       .then((id) => {
-        setSave({ state: 'saved', id, lines: text })
+        setSave({ state: 'idle' })
+        setSaved((current) => ({ ...current, [keyOf(chosen)]: id, [keyOf(String(id))]: id }))
         setAttempt((count) => count + 1)
       })
       .catch((failure: unknown) =>
@@ -116,9 +120,9 @@ export function SaveToCase({
       </button>
       {error !== null && <LoadError what="open cases" message={error} onRetry={retry} />}
       <p className="runbook-note" role="status">
-        {save.state === 'saved' && (
+        {savedId !== undefined && (
           <>
-            Saved in case {save.id}. <a href="#/cases">Open Cases</a>
+            Saved in case {savedId}. <a href="#/cases">Open Cases</a>
           </>
         )}
       </p>

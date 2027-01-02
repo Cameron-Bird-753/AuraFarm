@@ -105,9 +105,9 @@ describe.each([
     const user = userEvent.setup()
     open('#/runbooks', who)
     await screen.findByRole('option', { name: 'DNS' })
-    await user.click(screen.getByRole('button', { name: /^This is fine: Your own device/ }))
+    await user.click(screen.getByRole('button', { name: 'Something opens: Your own device' }))
 
-    expect(screen.getByText('you: fine')).toBeDefined()
+    expect(screen.getByText('fine')).toBeDefined()
     expect(disabled('Run the checks')).toEqual([limited])
     const steps = screen.getAllByRole('button', { name: /^Run this step/ }) as HTMLButtonElement[]
     expect(steps.every((button) => button.disabled === limited)).toBe(true)

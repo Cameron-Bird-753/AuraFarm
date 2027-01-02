@@ -8,10 +8,11 @@ import { SaveToCase } from './SaveToCase'
 import {
   caseLines,
   explanation,
+  findingOf,
   following,
+  labelOf,
   NOTHING,
   pathOf,
-  STATE_LABEL,
   stateOf,
   stopsHere,
   verdictOf,
@@ -45,7 +46,11 @@ export function Walk({ runbook, service }: { runbook: Runbook; service: ServiceS
   const verdict = verdictOf(runbook, progress)
   const ran = Object.keys(progress.results).length > 0
   // Where the walk can go on: the first step on the way that has not run, once something has.
-  const frontier = ran ? path.find((step) => stateOf(step, progress) === 'not_run') : undefined
+  const canGoOn = (step: RunbookStep) => {
+    const state = stateOf(step, progress)
+    return state === 'not_run' || (state === 'late' && !progress.past.includes(step.id))
+  }
+  const frontier = ran ? path.find(canGoOn) : undefined
   const stopped = path.some((step) => stopsHere(step, progress))
 
   function run(start: string | null, only: boolean) {
@@ -57,10 +62,6 @@ export function Walk({ runbook, service }: { runbook: Runbook; service: ServiceS
     setRunning({ start, only })
     setFailure(null)
     setTimedOut(false)
-    if (start === null) {
-      // A fresh walk; what the person found by hand still counts.
-      setProgress((current) => ({ ...NOTHING, answers: current.answers }))
-    }
     const from = start === null ? {} : only ? { step: start } : { start }
     runRunbook(runbook.id, { service: service.id, ...from }, controller.signal)
       .then((answer) => {
@@ -68,14 +69,19 @@ export function Walk({ runbook, service }: { runbook: Runbook; service: ServiceS
           return
         }
         const checked = answer.steps.filter((step) => step.state !== 'manual')
-        setProgress((current) => ({
+        setProgress((previous) => {
+          // A fresh walk; what the person found by hand still counts. The old results stay
+          // until now, so that a run that fails loses nothing.
+          const current = start === null ? { ...NOTHING, answers: previous.answers } : previous
+          return {
           ...current,
           results: { ...current.results, ...Object.fromEntries(checked.map((step) => [step.id, step])) },
           times: {
             ...current.times,
             ...Object.fromEntries(checked.map((step) => [step.id, answer.checked_at])),
           },
-        }))
+          }
+        })
         setTimedOut(answer.timed_out)
         setRunning(null)
       })
@@ -149,7 +155,7 @@ export function Walk({ runbook, service }: { runbook: Runbook; service: ServiceS
       <div className="runbook-verdict" data-kind={busy ? 'running' : verdict.kind} role="status">
         {busy && <p>The hub is checking. This takes up to 30 seconds.</p>}
         {!busy && verdict.kind !== 'none' && <p className="runbook-verdict-text">{verdict.text}</p>}
-        {!busy && timedOut && <p>The time for this run was up. Go on from the last step.</p>}
+        {!busy && timedOut && <p>The time for this run was up. Go on from the step that says so.</p>}
         {!busy && (verdict.kind === 'clear' || verdict.kind === 'unclear') && <p>{runbook.finish}</p>}
       </div>
       {failure !== null && (
@@ -164,18 +170,17 @@ export function Walk({ runbook, service }: { runbook: Runbook; service: ServiceS
           const text = waiting ? null : explanation(step, progress)
           const onPath = path.includes(step)
           const links = progress.results[step.id]?.links ?? []
-          const label =
-            step.manual !== null && state === 'pass'
-              ? 'you: fine'
-              : step.manual !== null && state === 'fail'
-                ? 'you: a problem'
-                : STATE_LABEL[state]
+          const finding = findingOf(step, progress)
+          // The colour follows what the result means, not which button was pressed.
+          const look =
+            finding === 'cause' ? 'fail' : step.manual === null || finding === null ? state : finding === 'fine' ? 'pass' : 'warn'
+          const note = progress.results[step.id]?.note ?? null
           return (
             <li
               key={step.id}
               className="runbook-step"
               data-step={step.id}
-              data-state={waiting ? 'running' : state}
+              data-state={waiting ? 'running' : look}
               data-off={!onPath}
               tabIndex={-1}
               aria-label={`Step ${index + 1}: ${step.title}`}
@@ -184,8 +189,8 @@ export function Walk({ runbook, service }: { runbook: Runbook; service: ServiceS
                 <h4>
                   {index + 1}. {step.title}
                 </h4>
-                <span className="pill" data-state={waiting ? 'running' : state}>
-                  {waiting ? 'running' : label}
+                <span className="pill" data-state={waiting ? 'running' : look}>
+                  {waiting ? 'running' : labelOf(step, progress)}
                 </span>
               </div>
               <p className="runbook-note">{step.about}</p>
@@ -194,11 +199,16 @@ export function Walk({ runbook, service }: { runbook: Runbook; service: ServiceS
                 <ul className="runbook-links">
                   {links.map((link, place) => (
                     <li key={place} data-state={link.state}>
-                      <strong>{link.name}</strong> <span>{LINK_LABEL[link.state]}</span>: {link.detail}
+                      <strong>
+                        {link.name}
+                        {link.check === 'port' && link.service !== null && link.port !== null && `, port ${link.port}`}
+                      </strong>{' '}
+                      <span>{LINK_LABEL[link.state]}</span>: {link.detail}
                     </li>
                   ))}
                 </ul>
               )}
+              {!waiting && note !== null && <p className="runbook-note">{note}</p>}
               {text !== null && <p className="runbook-text">{text}</p>}
               {!onPath && !busy && (
                 <p className="runbook-note">
@@ -223,22 +233,22 @@ export function Walk({ runbook, service }: { runbook: Runbook; service: ServiceS
                     <button
                       type="button"
                       aria-pressed={state === 'pass'}
-                      aria-label={`This is fine: ${step.title}`}
+                      aria-label={`${step.pass.answer}: ${step.title}`}
                       onClick={() => answer(step, 'pass')}
                     >
-                      This is fine
+                      {step.pass.answer}
                     </button>
                     <button
                       type="button"
                       aria-pressed={state === 'fail'}
-                      aria-label={`There is a problem: ${step.title}`}
+                      aria-label={`${step.fail.answer}: ${step.title}`}
                       onClick={() => answer(step, 'fail')}
                     >
-                      There is a problem
+                      {step.fail.answer}
                     </button>
                   </>
                 )}
-                {!busy && onPath && stopsHere(step, progress) && index + 1 < steps.length && (
+                {!busy && onPath && (stopsHere(step, progress) || (frontier === step && state === 'late')) && index + 1 < steps.length && (
                   <button type="button" onClick={() => goPast(step)}>
                     Go on past this
                   </button>

@@ -85,7 +85,7 @@ describe('Runbooks page', () => {
     const { user, sent } = await open()
     await click(user, 'Run the checks')
 
-    expect(await screen.findByText(/^Broken here: Name lookup \(Media server\)\./)).toBeDefined()
+    expect(await screen.findByText(/^The problem is here: Name lookup \(Media server\)\./)).toBeDefined()
     expect(step('Name lookup').getByText(/No answer/)).toBeDefined()
     expect(step('Reverse proxy').getByText('Not reached: the walk stopped above.')).toBeDefined()
 
@@ -100,7 +100,7 @@ describe('Runbooks page', () => {
   it('runs one step again and keeps the others', async () => {
     const { user, sent } = await open()
     await click(user, 'Run the checks')
-    await screen.findByText(/^Broken here/)
+    await screen.findByText(/^The problem is here/)
     await click(user, 'Run again: Name lookup')
 
     await vi.waitFor(() => expect(sent(RUN, 'POST')).toHaveLength(2))
@@ -116,7 +116,7 @@ describe('Runbooks page', () => {
         String(init?.body).includes('"step"') ? answer(repaired) : runs(init),
     })
     await click(user, 'Run the checks')
-    await screen.findByText(/^Broken here/)
+    await screen.findByText(/^The problem is here/)
     await click(user, 'Run again: Name lookup')
     expect(await screen.findByText(/^Nothing broken so far/)).toBeDefined()
     await user.click(step('Reverse proxy').getByRole('button', { name: 'Go on from here' }))
@@ -155,13 +155,36 @@ describe('Runbooks page', () => {
     expect(step('Name lookup').getByRole('button', { name: 'Go on from here' })).toBeDefined()
   })
 
+  it('keeps the results when running all again fails', async () => {
+    let fails = false
+    const { user } = await open({
+      [RUN]: (init?: RequestInit) => (fails ? answer({ detail: 'busy' }, 429) : runs(init)),
+    })
+    await click(user, 'Run the checks')
+    await screen.findByText(/^The problem is here/)
+    fails = true
+    await click(user, 'Run all again')
+
+    expect((await screen.findByRole('alert')).textContent).toContain('busy')
+    expect(screen.getByText(/^The problem is here: Name lookup/)).toBeDefined()
+    expect(step('DNS server').getByText('passed', { selector: '.pill' })).toBeDefined()
+  })
+
+  it('names the port that was asked and what was left out', async () => {
+    const { user } = await open({ [RUN]: () => answer(fixture.past) })
+    await click(user, 'Run the checks')
+
+    expect(await screen.findByText('Media server, port 8096')).toBeDefined()
+    expect(step('What it depends on').getByText(/^Left out.*: DNS$/)).toBeDefined()
+  })
+
   it('forgets the walk when another service is chosen', async () => {
     const { user } = await open()
     await click(user, 'Run the checks')
-    await screen.findByText(/^Broken here/)
+    await screen.findByText(/^The problem is here/)
     await user.selectOptions(screen.getByLabelText('Service'), 'docs')
 
-    expect(screen.queryByText(/^Broken here/)).toBeNull()
+    expect(screen.queryByText(/^The problem is here/)).toBeNull()
   })
 
   it('lets a viewer follow the manual steps only', async () => {
@@ -170,8 +193,8 @@ describe('Runbooks page', () => {
 
     expect(button('Run the checks').disabled).toBe(true)
     expect(button('Run this step: DNS server').disabled).toBe(true)
-    await click(user, 'There is a problem: Your own device')
-    expect(screen.getByText('Broken here: Your own device.')).toBeDefined()
+    await click(user, 'Nothing opens: Your own device')
+    expect(screen.getByText('The problem is here: Your own device.')).toBeDefined()
     expect(button('Save to case').disabled).toBe(true)
   })
 
@@ -190,7 +213,7 @@ describe('Saving a walk', () => {
   it('opens a new case with the verdict and every step', async () => {
     const { user, sent } = await open({ '/api/cases': () => answer({ ...CASE, id: 8 }, 201) })
     await click(user, 'Run the checks')
-    await screen.findByText(/^Broken here/)
+    await screen.findByText(/^The problem is here/)
     await click(user, 'Save to case')
 
     expect(await screen.findByText(/Saved in case 8/)).toBeDefined()
@@ -201,6 +224,10 @@ describe('Saving a walk', () => {
     expect(body.checks[3]).toMatch(/Name lookup: broken \| Media server: No answer$/)
 
     // The same walk is not saved twice by accident.
+    await click(user, 'Save to case')
+    expect(sent('/api/cases', 'POST')).toHaveLength(1)
+    await user.selectOptions(screen.getByLabelText('Save to'), '7')
+    await user.selectOptions(screen.getByLabelText('Save to'), '')
     await click(user, 'Save to case')
     expect(sent('/api/cases', 'POST')).toHaveLength(1)
   })
