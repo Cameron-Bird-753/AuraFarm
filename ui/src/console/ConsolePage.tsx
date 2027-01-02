@@ -9,23 +9,8 @@ import { createCase, runCheck } from '../data'
 import type { CheckKind } from '../data/types'
 import { useHubMode } from '../data/useHubMode'
 import { ChatPanel } from './ChatPanel'
-import { CHECK_BUTTONS, checkLabel, copyLine, NOT_BUILT, type TimelineEntry } from './checks'
+import { canRun, CHECK_BUTTONS, checkLabel, copyLine, type TimelineEntry } from './checks'
 import './console.css'
-
-/** Whether the inventory has what a check of `kind` needs for `service`. */
-function canRun(kind: CheckKind, service: ServiceSummary): boolean {
-  if (NOT_BUILT.includes(kind)) {
-    return false
-  }
-  if (kind === 'dns') {
-    return true
-  }
-  if (kind === 'port') {
-    return service.ports.length > 0
-  }
-  const url = service.url ?? ''
-  return service.ports.length > 0 || url.startsWith(kind === 'tls' ? 'https:' : 'http')
-}
 
 type SaveState = { state: 'idle' | 'saving' } | { state: 'saved'; id: number; service: string } | { state: 'error'; message: string }
 
