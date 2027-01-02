@@ -28,11 +28,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { page: 'services', label: 'Services', href: '#/services', icon: '☰' },
       { page: 'topology', label: 'Topology', href: '#/topology', icon: '⌘' },
       { page: 'discovery', label: 'Discovery', href: '#/discovery', icon: '⌕' },
+      { page: 'backups', label: 'Backups', href: '#/backups', icon: '⛁' },
     ],
   },
   {
     title: 'Troubleshoot',
     links: [
+      { page: 'changes', label: 'Changes', href: '#/changes', icon: '↻' },
       { page: 'console', label: 'Console', href: '#/console', icon: '>' },
       { page: 'runbooks', label: 'Runbooks', href: '#/runbooks', icon: '✓' },
       { page: 'logs', label: 'Logs', href: '#/logs', icon: '≡' },

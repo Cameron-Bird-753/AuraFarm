@@ -69,3 +69,35 @@ checks:
   - id: node-reachable
     name: Node responds
     description: The node answers its management API.
+
+# Backups and recent tasks. `<field>_hours_ago` becomes a time when it is read.
+activity:
+  guests:
+    - native_id: vm/101
+      name: dns-1
+      kind: vm
+      node: pve1
+      job: "yes"
+      complete: true
+      history_from_hours_ago: 1440
+      last_good: {ok: true, started_at_hours_ago: 7.0, ended_at_hours_ago: 6.95, size_bytes: 1288490188}
+    - native_id: vm/105
+      name: media-1
+      kind: vm
+      node: pve1
+      job: disabled
+      complete: true
+      history_from_hours_ago: 1440
+      last_good: {ok: true, started_at_hours_ago: 700, ended_at_hours_ago: 699.5, size_bytes: 42949672960}
+  jobs:
+    - {id: backup-nightly, enabled: true, schedule: "02:00", storage: backup-nas, covers: "101", next_run_hours_ago: -17}
+    - {id: backup-media, enabled: false, schedule: "sun 04:00", storage: backup-nas, covers: "105"}
+  storages:
+    - {name: backup-nas, node: pve1, used_bytes: 1319413953331, total_bytes: 4398046511104}
+  changes_from_hours_ago: 1440
+  changes:
+    - {id: pve1-1, kind: backup, task: vzdump, node: pve1, native_id: vm/101, guest: dns-1, started_at_hours_ago: 7.0, ended_at_hours_ago: 6.95, result: ok}
+    - {id: pve1-2, kind: start, task: qmstart, node: pve1, native_id: vm/105, guest: media-1, started_at_hours_ago: 30, ended_at_hours_ago: 29.999, result: ok}
+    - {id: pve1-3, kind: stop, task: qmshutdown, node: pve1, native_id: vm/105, guest: media-1, started_at_hours_ago: 30.1, ended_at_hours_ago: 30.05, result: ok}
+    - {id: pve1-4, kind: snapshot, task: qmsnapshot, node: pve1, native_id: vm/101, guest: dns-1, started_at_hours_ago: 54, ended_at_hours_ago: 53.99, result: ok}
+    - {id: pve1-5, kind: backup, task: vzdump, node: pve1, native_id: vm/105, guest: media-1, started_at_hours_ago: 700, ended_at_hours_ago: 699.5, result: ok}

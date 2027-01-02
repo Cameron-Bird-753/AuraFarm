@@ -41,7 +41,7 @@ supported_versions: ">=8.0"
   ```
 - Secret: `api_token`, read through `secrets.get("api_token")`, which the hub resolves as `proxmox__<instance>__api_token` first, then `api_token` (af-1015). Its value is the whole Proxmox token `USER@REALM!TOKENID=SECRET` (for example `aurafarm@pve!hub=<uuid>`) and must match `^[^@\s]+@[^!\s]+![^=\s]+=\S+$` and be printable ASCII (else no HTTP header can carry it).
 - `auth_headers(self) -> dict[str, str]` (public): reads the secret and returns `{"Authorization": "PVEAPIToken=<value>"}`. A secret that does not match the pattern raises `ValueError("api_token must have the form USER@REALM!TOKENID=SECRET")` (never the value).
-- Every call opens a client with `async with make_client(self._http, headers=self.auth_headers(), transport=self._transport) as client:` and uses `get_json(client, path)` only. Paths (no query): `/api2/json/version`, `/api2/json/nodes`, `/api2/json/cluster/resources`.
+- Every call opens a client with `async with make_client(self._http, headers=self.auth_headers(), transport=self._transport) as client:` and uses `get_json(client, path)` only. Paths (no query): `/api2/json/version`, `/api2/json/nodes`, `/api2/json/cluster/resources`; `activity()` reads more, all named in one allow-list (`backups-spec.md` section 2).
 - Response envelope: Proxmox wraps every answer as `{"data": ...}`. A helper `_data(body, expected_type)` returns `body["data"]` when `body` is a dict and `data` has the expected type (`dict` for version, `list` otherwise); else it raises `AdapterHttpError(ErrorCode.DEGRADED, "unexpected response")`.
 
 ## 2. Health (af-1018)

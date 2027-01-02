@@ -16,8 +16,10 @@ from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from aurafarm_hub import __version__
+from aurafarm_hub.activity import ActivityReader
 from aurafarm_hub.api import (
     auth,
+    backups,
     cases,
     checks,
     discovery,
@@ -166,6 +168,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.registry = Registry(app.state.settings)
     inventory = app.state.inventory
     app.state.registry.track(item.entity for item in (*inventory.hosts, *inventory.services))
+    app.state.activity = ActivityReader(app.state.registry)
     _warn_about_unknown_instances(app.state.inventory, app.state.registry)
     app.include_router(health.router)
     app.include_router(auth.router)
@@ -174,6 +177,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(discovery.router)
     app.include_router(instances.router)
     app.include_router(resources.router)
+    app.include_router(backups.router)
     app.include_router(cases.router)
     app.include_router(checks.router)
     app.include_router(users.router)

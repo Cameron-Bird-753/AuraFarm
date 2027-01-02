@@ -1,0 +1,62 @@
+{
+  "method": "GET",
+  "path": "/api2/json/nodes/pve-sample/tasks/UPID:pve-sample:00001001:00020001:6B35B720:vzdump::root@pam:/log",
+  "query": {
+    "limit": "10000"
+  },
+  "status": 200,
+  "clock": 1798700400,
+  "body": {
+    "total": 12,
+    "data": [
+      {
+        "n": 1,
+        "t": "INFO: starting new backup job: vzdump 100 101 --storage local --mode snapshot"
+      },
+      {
+        "n": 2,
+        "t": "INFO: Starting Backup of VM 100 (qemu)"
+      },
+      {
+        "n": 3,
+        "t": "INFO: Backup started at 2026-12-31 03:00:00"
+      },
+      {
+        "n": 4,
+        "t": "INFO: creating vzdump archive '/var/lib/vz/dump/vzdump-qemu-100.zst'"
+      },
+      {
+        "n": 5,
+        "t": "INFO: archive file size: 4.21GB"
+      },
+      {
+        "n": 6,
+        "t": "INFO: Finished Backup of VM 100 (00:06:52)"
+      },
+      {
+        "n": 7,
+        "t": "INFO: Starting Backup of VM 101 (lxc)"
+      },
+      {
+        "n": 8,
+        "t": "INFO: Backup started at 2026-12-31 03:06:54"
+      },
+      {
+        "n": 9,
+        "t": "ERROR: Backup of VM 101 failed - unable to create archive: No space left on device"
+      },
+      {
+        "n": 10,
+        "t": "INFO: Failed at 2026-12-31 03:07:29"
+      },
+      {
+        "n": 11,
+        "t": "INFO: Backup job finished with errors"
+      },
+      {
+        "n": 12,
+        "t": "TASK ERROR: job errors"
+      }
+    ]
+  }
+}

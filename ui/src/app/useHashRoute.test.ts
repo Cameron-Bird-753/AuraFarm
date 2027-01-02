@@ -18,9 +18,18 @@ describe('parseHash', () => {
     })
   })
 
+  it('maps #/changes and #/changes/<id> to Changes with the decoded guest', () => {
+    expect(parseHash('#/changes')).toEqual({ page: 'changes', guestId: null })
+    expect(parseHash('#/changes/proxmox%3Apve%3Avm%2F100')).toEqual({
+      page: 'changes',
+      guestId: 'proxmox:pve:vm/100',
+    })
+  })
+
   it.each([
     'topology',
     'discovery',
+    'backups',
     'console',
     'runbooks',
     'logs',

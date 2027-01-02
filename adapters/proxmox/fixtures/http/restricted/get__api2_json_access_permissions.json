@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "path": "/api2/json/access/permissions",
+  "query": {},
+  "status": 200,
+  "body": {
+    "data": {
+      "/storage": {
+        "Datastore.Audit": 1
+      },
+      "/vms": {
+        "VM.Audit": 1
+      }
+    }
+  }
+}

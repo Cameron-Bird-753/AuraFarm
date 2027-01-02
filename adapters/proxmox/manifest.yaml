@@ -17,4 +17,5 @@ capabilities:
   - discover
   - state
   - metrics
+  - activity
 supported_versions: ">=8.0"

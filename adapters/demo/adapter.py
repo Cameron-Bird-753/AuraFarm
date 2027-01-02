@@ -9,11 +9,12 @@ GlobalIds of the form ``demo:<instance>:<native_id>``.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import yaml
+from aurafarm_sdk.activity import Activity
 from aurafarm_sdk.ids import format_id, parse_id
 from aurafarm_sdk.models import (
     Check,
@@ -28,6 +29,9 @@ from aurafarm_sdk.secrets import SecretReader
 
 #: Fixtures live next to this module, so loading works from any cwd.
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
+
+#: A fixture key with this ending holds hours before now; it becomes the time itself.
+_HOURS_AGO = "_hours_ago"
 
 
 class DemoAdapter:
@@ -118,3 +122,25 @@ class DemoAdapter:
             )
             for item in self._load().get("checks", [])
         ]
+
+    async def activity(self) -> Activity:
+        return Activity.model_validate(
+            self._resolve(self._load().get("activity") or {}, datetime.now(UTC))
+        )
+
+    def _resolve(self, value: Any, now: datetime) -> Any:
+        """Fill in what a fixture cannot hold: GlobalIds and times close to now."""
+        if isinstance(value, list):
+            return [self._resolve(item, now) for item in value]
+        if not isinstance(value, dict):
+            return value
+        resolved: dict[str, Any] = {}
+        for key, item in value.items():
+            if key == "native_id":
+                resolved["entity_id"] = self._global_id(str(item))
+            elif key.endswith(_HOURS_AGO):
+                moment = now - timedelta(hours=float(item))
+                resolved[key.removesuffix(_HOURS_AGO)] = moment
+            else:
+                resolved[key] = self._resolve(item, now)
+        return resolved

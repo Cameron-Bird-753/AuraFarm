@@ -2,3 +2,12 @@
 /api2/json/version
 /api2/json/nodes
 /api2/json/cluster/resources
+# Access rights, backup jobs and guests without a job
+/api2/json/access/permissions
+/api2/json/cluster/backup
+/api2/json/cluster/backup-info/not-backed-up
+# Tasks: put in your node's name and remove the "#". Then add one line per vzdump task in
+# the answer, with its "upid".
+#/api2/json/nodes/<node>/tasks?source=all&limit=300
+#/api2/json/nodes/<node>/tasks?source=all&typefilter=vzdump&limit=200
+#/api2/json/nodes/<node>/tasks/<upid>/log?limit=10000

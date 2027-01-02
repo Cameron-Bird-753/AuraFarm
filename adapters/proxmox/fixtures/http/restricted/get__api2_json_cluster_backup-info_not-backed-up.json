@@ -1,0 +1,10 @@
+{
+  "method": "GET",
+  "path": "/api2/json/cluster/backup-info/not-backed-up",
+  "query": {},
+  "status": 403,
+  "body": {
+    "data": null,
+    "message": "Permission check failed (/, Sys.Audit)\n"
+  }
+}

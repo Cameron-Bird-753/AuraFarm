@@ -1,0 +1,162 @@
+/* Backups and changes: the state is always text, the colour only repeats it. */
+.backups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.backups h3 {
+  margin: 0 0 var(--space-2);
+  font-size: 1rem;
+}
+
+.backups .page-note {
+  margin: 0;
+}
+
+.backups a {
+  color: var(--accent);
+}
+
+.backups-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.backups-bar p {
+  flex: 1 1 20rem;
+}
+
+.backups-bar button,
+.backups-filters select {
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+}
+
+.backups-bar button {
+  cursor: pointer;
+}
+
+.backups-filters select {
+  max-width: 100%;
+}
+
+.backups-filters,
+.backups-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.backups-state {
+  display: inline-block;
+  white-space: nowrap;
+  padding: 0.1rem 0.55rem;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-pill);
+  color: var(--health-unknown);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.backups-state:is([data-state='fine'], [data-state='ok']) {
+  color: var(--health-up);
+}
+
+.backups-state:is([data-state='old'], [data-state='warning']) {
+  color: var(--health-degraded);
+}
+
+.backups-state:is([data-state='failed'], [data-state='never']) {
+  color: var(--health-down);
+}
+
+.backups-state[data-state='running'] {
+  color: var(--accent);
+}
+
+.backups-table th[scope='row'] {
+  font-weight: 600;
+}
+
+.backups-table :is(td, th) {
+  vertical-align: top;
+}
+
+.backups-table td[data-warn] {
+  color: var(--health-degraded);
+}
+
+.backups-sub {
+  display: block;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.backups-service {
+  margin-right: var(--space-2);
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.backups-alert {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--health-down);
+  border-radius: var(--radius-sm);
+}
+
+.backups-gaps,
+.changes-runs {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.backups-gaps li,
+.changes-runs li {
+  margin-bottom: var(--space-1);
+}
+
+.backups-gaps li[data-kind='error'] {
+  color: var(--health-down);
+}
+
+.changes-day {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.changes-line {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+}
+
+.changes-line time {
+  color: var(--text-muted);
+}
+
+.changes-what p {
+  margin: 0;
+}
+
+.changes-runs {
+  margin-top: var(--space-1);
+  font-size: 0.9rem;
+}

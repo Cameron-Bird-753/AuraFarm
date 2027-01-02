@@ -4,7 +4,7 @@
 CI and agents can run without a real lab or network. It is multi-instance: each
 instance loads `fixtures/<fixture>.yaml`, where `<fixture>` is
 `config["fixture"]` (default: the instance name). Every fixture declares health,
-entities, states, metrics and checks; native ids become GlobalIds of the form
+entities, states, metrics, checks, backups and recent changes; native ids become GlobalIds of the form
 `demo:<instance>:<native_id>`.
 
 ## The fake lab

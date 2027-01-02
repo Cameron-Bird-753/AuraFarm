@@ -1,0 +1,42 @@
+{
+  "method": "GET",
+  "path": "/api2/json/cluster/resources",
+  "query": {},
+  "status": 200,
+  "body": {
+    "data": [
+      {
+        "id": "node/pve-closed",
+        "type": "node",
+        "node": "pve-closed",
+        "status": "online"
+      },
+      {
+        "id": "qemu/200",
+        "type": "qemu",
+        "node": "pve-closed",
+        "vmid": 200,
+        "name": "files-1",
+        "status": "running",
+        "cpu": 0.03,
+        "maxcpu": 2,
+        "mem": 1073741824,
+        "maxmem": 4294967296,
+        "uptime": 500000,
+        "template": 0
+      },
+      {
+        "id": "storage/pve-closed/nas",
+        "type": "storage",
+        "node": "pve-closed",
+        "storage": "nas",
+        "plugintype": "nfs",
+        "content": "backup",
+        "shared": 1,
+        "status": "available",
+        "disk": 1099511627776,
+        "maxdisk": 4398046511104
+      }
+    ]
+  }
+}

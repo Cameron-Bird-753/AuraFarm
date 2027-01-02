@@ -33,6 +33,7 @@ ENV_VARS: dict[str, str] = {
     "auth": "AURAFARM_AUTH",
     "public_origin": "AURAFARM_PUBLIC_ORIGIN",
     "ui_dir": "AURAFARM_UI",
+    "backup_max_age_days": "AURAFARM_BACKUP_MAX_AGE_DAYS",
 }
 
 #: Names the settings file (docs/architecture/first-run-spec.md section 2).
@@ -75,6 +76,8 @@ class Settings(BaseModel):
     auth: str = "on"
     public_origin: str | None = None
     ui_dir: Path = Field(default_factory=lambda: _default_repo_root() / "ui" / "dist")
+    #: A guest whose last good backup is older than this counts as old.
+    backup_max_age_days: float = Field(default=8, ge=0.5, le=366)
 
     @field_validator("mode")
     @classmethod

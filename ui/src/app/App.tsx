@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react'
 
 import { CheckingSession, LoginPage, LoginUnavailable } from '../auth/LoginPage'
 import { SessionProvider, useSession } from '../auth/useSession'
+import { BackupsPage } from '../backups/BackupsPage'
+import { ChangesPage } from '../backups/ChangesPage'
 import { CasesPage } from '../cases/CasesPage'
 import { ConsolePage } from '../console/ConsolePage'
 import { DashboardPage } from '../dashboard/DashboardPage'
@@ -48,6 +50,20 @@ function Page({ route }: { route: HashRoute }) {
         <>
           <h2>Discovery</h2>
           <DiscoveryPage />
+        </>
+      )
+    case 'backups':
+      return (
+        <>
+          <h2>Backups</h2>
+          <BackupsPage />
+        </>
+      )
+    case 'changes':
+      return (
+        <>
+          <h2>Changes</h2>
+          <ChangesPage guest={route.guestId} />
         </>
       )
     case 'console':

@@ -1,0 +1,13 @@
+{
+  "method": "GET",
+  "path": "/api2/json/version",
+  "query": {},
+  "status": 200,
+  "body": {
+    "data": {
+      "version": "8.4.1",
+      "release": "8.4",
+      "repoid": "0000000000000000"
+    }
+  }
+}
