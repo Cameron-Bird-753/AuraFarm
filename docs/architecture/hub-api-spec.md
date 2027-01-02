@@ -1,6 +1,6 @@
 # Hub API: instances, resources, cases and checks
 
-The endpoints added after `hub-foundation-spec.md` section 5. The same endpoints serve demo and live mode. JSON field names are snake_case. Every endpoint except `GET /api/health` needs a session: 401 `{"detail": "sign in"}` without one (`auth-spec.md` section 4). No answer carries config values, `base_url`, secret names, secrets or raw exception messages; failures are named by an error code only. Text that came from a service is untrusted and the UI renders it as plain text.
+The endpoints added after `hub-foundation-spec.md` section 5. The same endpoints serve demo and live mode. JSON field names are snake_case. Every endpoint except `GET /api/health` and `GET /api/status` (`auth-spec.md` section 8) needs a session: 401 `{"detail": "sign in"}` without one (`auth-spec.md` section 4). No answer carries config values, `base_url`, secret names, secrets or raw exception messages; failures are named by an error code only. Text that came from a service is untrusted and the UI renders it as plain text.
 
 `GET /api/services` and `GET /api/services/{id}` also return `ports` (the service's listed ports, possibly empty).
 

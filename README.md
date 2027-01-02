@@ -35,6 +35,16 @@ prompt, or run `$OutputEncoding = [Text.UTF8Encoding]::new()` first.
 To try demo mode without a login, start the hub with `AURAFARM_AUTH=off`. It
 accepts that only in demo mode on a loopback address.
 
+### Choose what the public status page shows
+
+The page `#/status` is open to people without a login. It shows nothing until you
+add a file `status.yaml` to the inventory folder and start the hub again:
+
+```yaml
+- service: dns          # an id from services.yaml
+  name: Name lookups    # the only text that visitors see, with up or down
+```
+
 ### Use it from another machine
 
 Without more settings you can sign in and write only on the hub's machine. From

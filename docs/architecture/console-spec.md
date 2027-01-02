@@ -37,7 +37,7 @@ Order: c1, c2, c6, c3, c4, c5 (mocklab before the big pages). If time runs short
   - In demo mode they return sample data with `source: 'sample'`.
   - In live mode they return `source: 'none'` and empty data; the page shows an empty state with its TodoBadge. Sample data is never shown in live mode (test this for each function).
   - When a hub endpoint exists later, only the function body changes. The function's doc comment names the endpoint it will call (`/api/logs`, `/api/runbooks`, ...); the same names appear in `todos.ts` `needs`.
-- A hook `useHubMode()` reads `/api/health` once (every 5 s until the hub answers) and shares the mode (context); while unknown, pages treat it as live (show no sample data).
+- A hook `useHubMode()` takes the mode from the `/api/health` answers of the top bar (context; `ui-foundation-spec.md` section 4) and keeps it while the hub does not answer; while unknown, pages treat it as live (show no sample data).
 - Built-in constants are not sample data: the "Can't reach a service" runbook steps (section 4) and the role matrix (section 5) appear in both modes.
 
 ## 3. Dashboard (task c3-dashboard)
@@ -58,7 +58,7 @@ Order: c1, c2, c6, c3, c4, c5 (mocklab before the big pages). If time runs short
 - Cases `#/cases`: list, search, open, create, edit and resolve cases (`/api/cases`, hub-api-spec section 4).
 - Users and roles `#/users`: the role matrix from `docs/architecture/roadmap.md` "Users, roles and privileges" (read the section; render roles and what each may do) under the heading "Planned roles", with TodoBadge `needs: a tier on each hub route`. Above it, for admins, the hub's users from `/api/users`: list, add, change role, disable and enable, set a password (`auth-spec.md` section 6). No sample users.
 - Settings `#/settings`: hub version, mode, contract (real, `/api/health`); adapter instances from `/api/instances`; the "Not built yet" table (section 1).
-- Status page `#/status`: guest view without sidebar: big overall state, tiles for public services (demo: sample list of which services are public, up/down from real `/api/services` health when the service exists; live: empty state, since which services are public is not stored yet), no hostnames, IPs, URLs or camera items. TodoBadge `needs: public tiles setting`.
+- Status page `#/status`: guest view without sidebar: big overall state, a tile for each service an admin chose in `status.yaml` with up or down, from `GET /api/status` (`auth-spec.md` section 8), no hostnames, IPs, URLs or camera items. In demo mode the tiles are marked as sample data.
 
 ## 6. mocklab: fake homelab server (task c6-mocklab, third in order)
 - New package `mocklab/src/aurafarm_mocklab/` with tests in `mocklab/tests/`; add `mocklab/src` to `pythonpath` and `mocklab/tests` to `testpaths` in the root `pyproject.toml` (config only; no dependency change). Uses only FastAPI, uvicorn and httpx (already pinned).

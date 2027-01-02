@@ -54,7 +54,8 @@ reset: whoever can run it already controls the database file.
 
 ## 4. Guard (order af-1034)
 `hub/src/aurafarm_hub/api/guard.py` stays the one application-wide dependency, so a new route is protected without opting in.
-1. **Public routes**, an explicit list of (method, path): `GET /api/health`, `GET /api/auth/session`, `POST /api/auth/login`,
+1. **Public routes**, an explicit list of (method, path): `GET /api/health`, `GET /api/status` (section 8),
+   `GET /api/auth/session`, `POST /api/auth/login`,
    `POST /api/auth/logout`. Everything else needs a session: 401 `{"detail": "sign in"}`.
 2. **Every method other than GET, HEAD and OPTIONS needs `admin`:** 403 `{"detail": "admin only"}`. Exceptions: login, logout and
    `POST /api/auth/password`. `GET /api/users` also needs `admin`.
@@ -152,7 +153,11 @@ values; an unknown field is named `(unknown field)`.
   pill says `login off`.
 - A viewer sees no Users page link, and the write controls of Cases, Console and Runbooks are disabled with the line
   `Only an admin can do this`. `#/users` typed by hand shows that line.
-- The status page makes no service request while signed out: it says `Sign in to see service status`.
+- The status page reads only `GET /api/status` (section 8), signed in or not. While nothing is public it says `Sign in to see
+  service status` to somebody who is signed out.
+- Open pages read their data again by themselves (`ui-foundation-spec.md` section 4). That counts as use of the session, so an open,
+  visible tab does not reach the idle limit; the absolute limit still ends it. The first 401 shows the login page and stops
+  the reading.
 - Users page: the real list; add user; change role; disable and enable (with a confirm step); set a new password. The table of
   the roadmap's roles stays below as "Planned roles". The sample users are removed; the `users-rbac` TODO becomes "MFA, SSO and
   the planned roles".
@@ -162,3 +167,21 @@ values; an unknown field is named `(unknown field)`.
   session. SSO = its own route that ends in the same "make a session" function. Finer roles = new values of `users.role` and a
   tier on each route in place of "admin for every write".
 - Not built now: any of these, "remember me", password reset by mail, an audit page, API tokens, serving the UI from the hub.
+
+## 8. The public status page
+An admin chooses what people without login may see, in the optional file `status.yaml` next to `services.yaml`; the hub reads it
+at its start. Without the file, or with an empty list, nothing is public: that is the default.
+
+```yaml
+- service: dns            # an id from services.yaml
+  name: Name lookups      # what everybody may read: 1 to 60 characters, one line
+```
+
+- `GET /api/status` needs no session and answers `{"services": [{"name", "status"}]}` in the order of the file, the same for
+  everybody. `status` is `up`, `down` or `unknown` (the service has no health source). `degraded` is sent as `up`: the service
+  answers, and that it has a problem is not public. Nothing else is in the answer: no id, host, address, URL, version, time,
+  reason or error text. The name is shown as it is written, so do not write a host name there.
+- An unknown service, one that is listed twice, a missing name or any other field stops the start with a message.
+- It uses the shared health results (at most 30 s old), so visitors cannot make the hub ask a service more often than that.
+- `inventory/demo/` has such a file, with invented services. Live mode never uses that folder.
+- Tests (`hub/tests/test_status.py`) compare the whole answer and check that the other routes stay closed.
