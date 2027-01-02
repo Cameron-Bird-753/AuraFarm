@@ -91,6 +91,10 @@ export interface RunbookList {
 export interface RunbookBranch {
   text: string
   next: string | null
+  /** Nothing wrong here, the problem shows but its cause is further on, or this is the cause. */
+  finding: 'fine' | 'symptom' | 'cause'
+  /** The button of a manual step; null for a check. */
+  answer: string | null
 }
 
 export interface RunbookStep {
@@ -135,6 +139,10 @@ export interface RunbookStepResult {
   text: string | null
   next: string | null
   links: RunbookLink[]
+  /** What the step left out on purpose. */
+  note: string | null
+  /** The time of the run was up before the step was done. */
+  late: boolean
 }
 
 /** The answer of `POST /api/runbooks/{id}/run`. */

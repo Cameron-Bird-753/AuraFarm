@@ -7,6 +7,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import yaml
 from pydantic import ValidationError
@@ -19,6 +20,21 @@ MAIN_RUNBOOK = "cant-reach-service"
 
 _ID_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 _logger = logging.getLogger("aurafarm_hub.runbooks")
+
+
+class _Loader(yaml.SafeLoader):
+    """Refuses a field that is written twice; YAML would silently keep the last one."""
+
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
+        seen: set[str] = set()
+        for key, _ in node.value:
+            if isinstance(key, yaml.ScalarNode):
+                if key.value in seen:
+                    raise yaml.constructor.ConstructorError(
+                        None, None, f"the field '{key.value[:40]}' is there twice", key.start_mark
+                    )
+                seen.add(key.value)
+        return super().construct_mapping(node, deep)
 
 
 class _FileProblem(ValueError):
@@ -68,7 +84,7 @@ def _read(path: Path) -> Runbook:
     if len(raw) > MAX_BYTES:
         raise _FileProblem(f"the file is larger than {MAX_BYTES // 1024} KiB")
     try:
-        data = yaml.safe_load(raw.decode("utf-8-sig"))
+        data = yaml.load(raw.decode("utf-8-sig"), _Loader)
     except UnicodeDecodeError:
         raise _FileProblem("the file is not UTF-8 text") from None
     except yaml.MarkedYAMLError as exc:

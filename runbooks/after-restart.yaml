@@ -1,16 +1,18 @@
 title: Is everything back after a restart?
 summary: After a restart or an update, checks the service and everything that depends on it.
-finish: Everything the hub could check answers again.
+finish: Nothing the hub could check is missing.
 steps:
   - id: host
     title: The machine it runs on
-    about: Asks whether anything on the machine answers. Even a refusal shows that it is up.
+    about: Tries a few ports on the machine. Even a refusal shows that it is up.
     check: port
     target: host
     pass:
       text: The machine is up.
     fail:
-      text: Nothing on the machine answers yet. Give it a few minutes, then look at its console.
+      text: >-
+        None of these ports answers, not even with a refusal. Give the machine a few minutes, then
+        look at its console.
   - id: service
     title: The service itself
     about: Tries to connect to the service's port.
@@ -19,9 +21,12 @@ steps:
     pass:
       text: The service accepts connections again.
     warn:
-      text: The service is back but slow. It may still be starting.
+      text: The service accepts connections, but slowly. It may still be starting.
     fail:
-      text: The service is not back. Check that it is set to start with its machine, then start it.
+      text: >-
+        The service does not accept connections yet. Check that it is set to start with its machine,
+        then start it. The next step checks whether it waits for something it depends on.
+      next: needs
   - id: web
     title: Its web page
     about: A program can accept connections before its page is ready.
@@ -30,23 +35,47 @@ steps:
     pass:
       text: The web page is back.
     warn:
-      text: The web page answers. It may want you to sign in or use another address.
+      text: >-
+        Something answers at the web address, but not with the page. A number from 301 to 308 sends
+        you to another address, 401 and 403 ask you to sign in: both are normal.
     fail:
-      text: The program runs, but its page is not ready. Wait a minute and run this step again.
+      text: >-
+        The web address gives no answer, or a server error (a number from 500 on). Wait a minute and
+        run this step again. The next step checks what the service depends on.
+      next: needs
+  - id: needs
+    title: What it depends on
+    about: A service does not start properly when something it depends on is not back.
+    check: port
+    target: dependencies
+    pass:
+      text: Everything in this list accepts connections.
+    warn:
+      text: Everything in this list accepts connections, but something is slow.
+    fail:
+      text: >-
+        Something it depends on is not back. Start the first broken one in this list, then the
+        service.
   - id: dependents
     title: What depends on it
     about: Services that lost their connection do not always find it again by themselves.
     check: port
     target: dependents
     pass:
-      text: Everything that depends on it answers.
+      text: Everything that depends on it accepts connections.
+    warn:
+      text: Everything that depends on it accepts connections, but something is slow.
     fail:
-      text: Something that depends on it did not come back. Restart the first broken one in this list.
+      text: >-
+        Something that depends on it does not accept connections. Restart the first broken one in
+        this list.
   - id: try
     title: Try it yourself
-    about: The hub only sees that the services answer, not that they do their work.
-    manual: Open one service that depends on this one and use it for a moment.
+    about: The hub only sees that the services accept connections, not that they do their work.
+    manual: Open a service that depends on this one, or this one, and use it. Does it work?
     pass:
-      text: It works. You are done.
+      answer: It works
+      text: You are done.
     fail:
-      text: It answers but does not work. Restart it, and look at its log if that does not help.
+      answer: It does not work
+      text: Restart the one you tried, and look at its log if that does not help.

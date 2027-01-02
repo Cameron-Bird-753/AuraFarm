@@ -15,8 +15,14 @@ from pydantic import (
 
 from aurafarm_hub.checks import Kind
 
-TargetName = Literal["service", "host", "dns", "proxy", "dependencies", "dependents"]
+TargetName = Literal["service", "address", "host", "dns", "proxy", "dependencies", "dependents"]
 Branch = Literal["pass", "warn", "fail"]
+#: What a result says about the problem: nothing is wrong here, it shows but its cause is
+#: further on, or this is the cause.
+Finding = Literal["fine", "symptom", "cause"]
+
+#: The buttons of a manual step that names no others.
+ANSWERS = {"pass": "This is fine", "fail": "There is a problem"}
 
 #: The ``next`` that ends a runbook.
 STOP = "stop"
@@ -34,10 +40,14 @@ class _Model(BaseModel):
 
 
 class Outcome(_Model):
-    """What a result means, and the step after it (None: the default of the branch)."""
+    """What a result means, and the step after it. None stands for the default of the branch."""
 
     text: LongText
     next: StepId | None = None
+    finding: Finding | None = None
+    answer: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)
+    ] | (None) = None
 
 
 class Step(_Model):
@@ -67,6 +77,8 @@ class Step(_Model):
                 raise ValueError("a manual step has no check, target or warn")
         elif self.check is None or self.target is None:
             raise ValueError("a step needs either 'manual', or both 'check' and 'target'")
+        elif any(item is not None and item.answer for item in (self.passed, self.warn, self.fail)):
+            raise ValueError("only a manual step has an answer")
         elif self.target != "service" and self.check != "port":
             raise ValueError(f"the target '{self.target}' can only have the check 'port'")
         return self
@@ -113,6 +125,11 @@ class Runbook(_Model):
         """The step after ``step`` in the file, or None at the end."""
         place = self.place(step.id) + 1
         return self.steps[place].id if place < len(self.steps) else None
+
+    def finding(self, step: Step, branch: Branch) -> Finding:
+        """What a result says about the problem: a fail is the cause unless the file differs."""
+        outcome = {"pass": step.passed, "warn": step.warn or step.passed, "fail": step.fail}[branch]
+        return outcome.finding or ("cause" if branch == "fail" else "fine")
 
     def after(self, step: Step, branch: Branch) -> str | None:
         """The step a result leads to, or None for the end."""

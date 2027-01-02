@@ -1,16 +1,22 @@
 title: A service is slow
 summary: Finds out whether your device, the service or something it depends on is slow.
-finish: If a step above has a remark, start there. Otherwise run this again while the service is slow.
+finish: >-
+  The hub measures only how long a connection takes, not how long the service works on an answer. Run
+  this again while it is slow, and read the log of the service.
 steps:
   - id: client
     title: Your own device
     about: One slow device points to its network. Several point to the service.
-    manual: Open the service on a second device, best one with a cable.
+    manual: Open the service on a second device, best one with a cable. Is it slow there too?
     pass:
-      text: It is fast there. Look at the Wi-Fi of the slow device.
+      answer: It is fast there
+      finding: cause
+      text: The service is fast for others. Look at the Wi-Fi and the load of the slow device.
       next: stop
     fail:
-      text: It is slow there too. The next steps look at the service.
+      answer: It is slow there too
+      finding: symptom
+      text: It is not your device. The next steps look at the service.
       next: service
   - id: service
     title: The service itself
@@ -20,25 +26,33 @@ steps:
     pass:
       text: Connecting is fast. The slow part is inside the program or behind it.
     warn:
+      finding: cause
       text: Even connecting is slow. The machine or the network to it is busy.
     fail:
-      text: The service does not answer at all. Use the runbook "I can't reach a service".
+      text: >-
+        The service does not accept connections at all. The next step checks what it depends on. For
+        more, use the runbook "I can't reach a service".
+      next: needs
   - id: needs
     title: What it depends on
     about: A slow database or storage makes everything in front of it slow.
     check: port
     target: dependencies
     pass:
-      text: Everything it depends on answers quickly.
+      text: Connecting to everything in this list is fast. It can still be slow in its own work.
     warn:
-      text: Something it depends on is slow to answer. Look at that one first.
+      finding: cause
+      text: Connecting to something it depends on is slow. Look at that one first.
     fail:
-      text: Something it depends on does not answer. The service may be waiting for it.
+      text: >-
+        Something it depends on does not accept connections. The service may be waiting for it.
   - id: load
     title: The load of the machine
     about: The Dashboard shows the processor, memory and storage of each Proxmox machine.
     manual: Look at the service's machine on the Dashboard. Is there room left in all three?
     pass:
-      text: The machine has room left. Read the service's log for slow or repeated work.
+      answer: There is room
+      text: The machine is not the cause. Read the service's log for slow or repeated work.
     fail:
-      text: The machine is full or busy. Find out what uses it, or move a service to another machine.
+      answer: It is full or busy
+      text: Find out what uses the machine, or move a service to another one.

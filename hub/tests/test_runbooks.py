@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -85,6 +86,8 @@ def test_the_runbooks_of_the_repo_load_with_the_main_one_first() -> None:
         ),
         ("manual: Look", "check: dns\n    manual: Look", "a manual step has no check"),
         ("id: two", "id: one", "step 'one' is there twice"),
+        ("title: One", "title: One\n    title: Other", "line 8: the field 'title' is there twice"),
+        ("{text: broken}", "{text: broken, answer: Fine}", "only a manual step has an answer"),
         ("id: two", "id: stop", "'stop' ends a runbook"),
         ("{text: broken}", "{text: broken, next: three}", "no step 'three'"),
         ("{text: broken}", "{text: broken, next: one}", "'one' is not"),
@@ -260,8 +263,8 @@ def _hub(answers: dict[tuple[str, str], tuple[str, str]], asked: list[tuple[str,
 
 LAB = _inventory(
     _service("web", "proxy", "dns", "store", url="http://web.lab"),
-    _service("proxy"),
-    _service("dns"),
+    _service("proxy", ports=[81, 443]),
+    _service("dns", ports=[3000, 53]),
     _service("store", "disk"),
     _service("disk"),
 )
@@ -287,8 +290,6 @@ async def test_everything_passes_but_the_manual_step_stays_open(main: Runbook) -
         (("dns", "port"), "dns-server"),
         (("web", "dns"), "name"),
         (("proxy", "port"), "proxy"),
-        (("web", "port"), "service"),
-        (("web", "http"), "web"),
         (("disk", "port"), "needs"),
     ],
 )
@@ -301,6 +302,88 @@ async def test_the_walk_stops_at_the_first_broken_link(
     assert (last.id, last.state, last.next) == (stopped, "fail", None)
     assert all(step.state in {"pass", "manual"} for step in result.steps[:-1])
     assert asked.count(("web", "http")) == (1 if stopped in {"web", "needs"} else 0)
+
+
+@pytest.mark.parametrize("kind", ["port", "http"])
+async def test_a_broken_service_leads_to_what_it_depends_on(main: Runbook, kind: str) -> None:
+    result, asked = await _walk(main, {("web", kind): ("fail", "Connection refused")})
+
+    assert [step.id for step in result.steps if step.state == "fail"] == [
+        "service" if kind == "port" else "web"
+    ]
+    assert result.steps[-1].id == "needs"
+    # The page of a stopped service says nothing new.
+    assert (("web", "http") in asked) == (kind == "http")
+
+
+async def test_what_the_dependencies_step_leaves_out_is_named(main: Runbook) -> None:
+    dead = {("dns", "port"): ("fail", "Timed out")}
+    result, _ = await _walk(main, dead, start="needs")
+
+    assert result.steps[0].note == "Left out, as they have their own step: Proxy, Dns"
+    assert main.steps[-1].passed.text == "Everything in this list accepts connections."
+
+
+async def test_dns_and_proxy_are_asked_on_the_port_of_their_work(main: Runbook) -> None:
+    result, _ = await _walk(main, {})
+
+    ports = {step.id: [link.port for link in step.links] for step in result.steps}
+    assert ports["dns-server"] == [53]
+    assert ports["proxy"] == [443]
+
+
+@pytest.mark.parametrize(
+    ("role", "ports", "port"),
+    [
+        ("dns", [80], None),
+        ("proxy", [81, 9000], None),
+        ("proxy", [8443], 8443),
+        ("proxy", [81, 8000], 8000),
+    ],
+)
+def test_an_admin_port_does_not_stand_for_the_role(
+    main: Runbook, role: str, ports: list[int], port: int | None
+) -> None:
+    lab = _inventory(_service("app", role, url="http://app.lab:8000"), _service(role, ports=ports))
+
+    (item,) = find_targets(lab, main, lab.service("app"), "port", role)
+
+    assert (item.target.port if isinstance(item, Probe) else None) == port
+
+
+@pytest.mark.parametrize(
+    ("one", "two", "state"),
+    [("pass", "fail", "warn"), ("fail", "fail", "fail"), ("pass", "pass", "pass")],
+)
+async def test_one_dns_server_is_enough(main: Runbook, one: str, two: str, state: str) -> None:
+    lab = _inventory(
+        _service("app", "dns-a", "dns-b"),
+        _service("dns-a", ports=[53]),
+        _service("dns-b", ports=[53]),
+    )
+    answers = {("dns-a", "port"): (one, "x"), ("dns-b", "port"): (two, "x")}
+
+    result = await run(
+        main, lab.service("app"), lab, _hub(answers, []), start="dns-server", only=True
+    )
+
+    assert result.steps[0].state == state
+
+
+async def test_a_stopped_service_is_not_called_a_bad_certificate() -> None:
+    book = load_runbooks(REPO_ROOT / "runbooks").runbooks["certificate-warning"]
+    lab = _inventory(_service("app", url="https://app.lab:8443"))
+    asked: list[Target] = []
+
+    async def perform(service_id: str, target: Target) -> SimpleNamespace:
+        asked.append(target)
+        outcome = "pass" if target.kind == "dns" else "fail"
+        return SimpleNamespace(outcome=outcome, detail="Connection refused", duration_ms=1)
+
+    result = await run(book, lab.service("app"), lab, perform)
+
+    assert [step.id for step in result.steps] == ["name", "connection"]
+    assert (asked[-1].kind, asked[-1].address, asked[-1].port) == ("port", "app.lab", 8443)
 
 
 async def test_a_silent_machine_is_down_and_a_refusing_one_is_up(main: Runbook) -> None:
@@ -359,9 +442,19 @@ async def test_a_run_has_a_time_limit_and_keeps_what_it_has(main: Runbook, monke
     result = await run(main, LAB.service("web"), LAB, perform, start="needs")
 
     assert result.timed_out
+    assert result.steps[0].late
     assert result.steps[0].state == "partial"
     assert [link.state for link in result.steps[0].links] == ["not_checked", "pass"]
     assert cancelled == ["disk"]
+
+
+async def test_a_check_that_is_cancelled_does_not_end_the_run(main: Runbook) -> None:
+    async def perform(service_id: str, target: Target) -> SimpleNamespace:
+        raise asyncio.CancelledError
+
+    result = await run(main, LAB.service("web"), LAB, perform, start="service")
+
+    assert result.steps[0].state == "not_checked"
 
 
 async def test_a_check_that_breaks_is_not_checked(main: Runbook, caplog) -> None:
@@ -410,7 +503,9 @@ def test_list_and_detail(demo: TestClient) -> None:
     assert (client["manual"] is None, client["check"]) == (False, None)
     assert (client["pass"]["next"], client["fail"]["next"]) == ("dns-server", None)
     assert client["unknown_next"] == "dns-server"
-    assert (server["check"], server["target"], server["warn"]) == ("port", "dns", None)
+    assert (server["check"], server["target"]) == ("port", "dns")
+    assert (client["pass"]["answer"], client["fail"]["finding"]) == ("Something opens", "cause")
+    assert (server["pass"]["answer"], server["pass"]["finding"]) == (None, "fine")
     assert name["warn"]["next"] == "proxy"
     assert detail["steps"][-1]["pass"]["next"] is None
     assert demo.get("/api/runbooks/nope").status_code == 404
@@ -512,3 +607,60 @@ def test_the_folder_is_a_setting(tmp_path: Path) -> None:
 
     assert [item["id"] for item in answer["runbooks"]] == ["mine"]
     assert [item["file"] for item in answer["errors"]] == ["bad.yaml"]
+
+
+async def test_a_run_nobody_waits_for_frees_its_slots(monkeypatch, sign_in) -> None:
+    started = asyncio.Event()
+
+    async def hang(target: Target, now: float) -> tuple[str, str]:
+        started.set()
+        await asyncio.sleep(60)
+        return "pass", "late"
+
+    monkeypatch.setattr("aurafarm_hub.api.checks.probe", hang)
+    app = create_app(Settings(mode="live", inventory_dir=REPO_ROOT / "inventory" / "demo"))
+    client = sign_in(TestClient(app))
+    cookie = "; ".join(f"{name}={value}" for name, value in client.cookies.items())
+    messages = [{"type": "http.request", "body": b'{"service": "media"}', "more_body": False}]
+
+    async def receive() -> dict[str, object]:
+        if messages:
+            return messages.pop()
+        await started.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message: object) -> None:
+        pass
+
+    path = "/api/runbooks/after-restart/run"
+    headers = {"host": "127.0.0.1", "content-type": "application/json", "cookie": cookie}
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode(),
+        "root_path": "",
+        "query_string": b"",
+        "headers": [(name.encode(), value.encode()) for name, value in headers.items()],
+        "client": ("127.0.0.1", 50000),
+        "server": ("127.0.0.1", 80),
+    }
+    await asyncio.wait_for(app(scope, receive, send), timeout=5)
+
+    assert started.is_set()
+    assert app.state.run_slots._value == MAX_RUNS
+    assert app.state.check_slots._value == MAX_CHECKS
+
+
+def test_the_runbooks_in_the_ui_tests_are_the_shipped_ones(demo: TestClient) -> None:
+    """The UI tests judge the verdicts of these texts and branches, so they must not age."""
+    path = REPO_ROOT / "ui" / "src" / "test" / "fixtures" / "runbooks.json"
+    recorded = json.loads(path.read_text(encoding="utf-8"))
+
+    assert recorded["list"] == demo.get("/api/runbooks").json()
+    for name, detail in recorded["details"].items():
+        assert detail == demo.get(f"/api/runbooks/{name}").json()
+    assert set(recorded["details"]) == {item["id"] for item in recorded["list"]["runbooks"]}

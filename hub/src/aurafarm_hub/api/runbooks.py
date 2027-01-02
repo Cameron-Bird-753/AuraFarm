@@ -2,18 +2,21 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Coroutine
 from dataclasses import asdict
 from datetime import UTC, datetime
 from functools import partial
 from time import monotonic
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from aurafarm_hub.api.checks import perform
 from aurafarm_hub.inventory import Inventory
-from aurafarm_hub.runbooks import Library, Runbook, Step, run
+from aurafarm_hub.runbooks import Library, Runbook, RunResult, Step, run
+from aurafarm_hub.runbooks.models import ANSWERS, Branch
 
 router = APIRouter()
 
@@ -42,10 +45,20 @@ def _runbook(request: Request, runbook_id: str) -> Runbook:
     return runbook
 
 
+def _branch(runbook: Runbook, step: Step, branch: Branch) -> dict[str, Any] | None:
+    """One result of a step with every default filled in."""
+    outcome = {"pass": step.passed, "warn": step.warn, "fail": step.fail}[branch]
+    if outcome is None:
+        return None
+    return {
+        "text": outcome.text,
+        "next": runbook.after(step, branch),
+        "finding": runbook.finding(step, branch),
+        "answer": None if step.manual is None else outcome.answer or ANSWERS[branch],
+    }
+
+
 def _step(runbook: Runbook, step: Step) -> dict[str, Any]:
-    warn = None
-    if step.warn is not None:
-        warn = {"text": step.warn.text, "next": runbook.after(step, "warn")}
     return {
         "id": step.id,
         "title": step.title,
@@ -53,11 +66,30 @@ def _step(runbook: Runbook, step: Step) -> dict[str, Any]:
         "manual": step.manual,
         "check": step.check,
         "target": step.target,
-        "pass": {"text": step.passed.text, "next": runbook.after(step, "pass")},
-        "warn": warn,
-        "fail": {"text": step.fail.text, "next": runbook.after(step, "fail")},
+        "pass": _branch(runbook, step, "pass"),
+        "warn": _branch(runbook, step, "warn"),
+        "fail": _branch(runbook, step, "fail"),
         "unknown_next": runbook.after_unknown(step),
     }
+
+
+async def _gone(request: Request) -> None:
+    """Return when the client has hung up. The body must have been read."""
+    while (await request.receive())["type"] != "http.disconnect":
+        pass
+
+
+async def _until_gone(request: Request, work: Coroutine[Any, Any, RunResult]) -> RunResult | None:
+    """Do ``work``, or drop it (None) as soon as nobody waits for the answer."""
+    running = asyncio.create_task(work)
+    gone = asyncio.create_task(_gone(request))
+    try:
+        await asyncio.wait({running, gone}, return_when=asyncio.FIRST_COMPLETED)
+        return running.result() if running.done() else None
+    finally:
+        for task in (running, gone):
+            task.cancel()
+        await asyncio.gather(running, gone, return_exceptions=True)
 
 
 @router.get("/api/runbooks")
@@ -92,7 +124,7 @@ def get_runbook(runbook_id: str, request: Request) -> dict[str, Any]:
 
 
 @router.post("/api/runbooks/{runbook_id}/run")
-async def run_runbook(runbook_id: str, body: RunRequest, request: Request) -> dict[str, Any]:
+async def run_runbook(runbook_id: str, body: RunRequest, request: Request) -> Any:
     """Walk the runbook for an inventory service, or run one step of it."""
     runbook = _runbook(request, runbook_id)
     inventory: Inventory = request.app.state.inventory
@@ -112,7 +144,7 @@ async def run_runbook(runbook_id: str, body: RunRequest, request: Request) -> di
     async with slots:
         started = monotonic()
         checked_at = datetime.now(UTC)
-        result = await run(
+        work = run(
             runbook,
             service,
             inventory,
@@ -120,6 +152,9 @@ async def run_runbook(runbook_id: str, body: RunRequest, request: Request) -> di
             start=first,
             only=body.step is not None,
         )
+        result = await _until_gone(request, work)
+    if result is None:
+        return Response(status_code=499)  # Nobody reads it: the client hung up.
     return {
         "runbook": runbook.id,
         "service": service.id,

@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from time import monotonic
 from typing import Literal, Protocol
 
@@ -13,7 +13,7 @@ from aurafarm_hub.checks import Kind, Outcome, Target
 from aurafarm_hub.inventory import Inventory, Service
 
 from .models import Runbook, Step
-from .targets import Gap, HostProbe, Item, Probe, find_targets
+from .targets import Gap, HostProbe, Item, Probe, find_targets, left_out, names
 
 #: Seconds one run may take in total.
 RUN_SECONDS = 30.0
@@ -59,13 +59,15 @@ class Link:
 
 @dataclass(frozen=True)
 class StepResult:
-    """One step of a run. ``next`` is None at the end."""
+    """One step of a run. ``next`` is None at the end; ``late`` when the time was up in it."""
 
     id: str
     state: StepState
     text: str | None
     next: str | None
     links: tuple[Link, ...] = ()
+    note: str | None = None
+    late: bool = False
 
 
 @dataclass(frozen=True)
@@ -76,9 +78,15 @@ class RunResult:
     timed_out: bool
 
 
-def step_state(links: tuple[Link, ...]) -> StepState:
-    """The state of a step: a link that was not checked never counts as passed."""
+def step_state(links: tuple[Link, ...], *, one_is_enough: bool = False) -> StepState:
+    """The state of a step: a link that was not checked never counts as passed.
+
+    With ``one_is_enough`` the links stand in for each other, as two DNS servers do: the
+    step is broken only when all of them are.
+    """
     states = {link.state for link in links}
+    if one_is_enough and "fail" in states and len(states) > 1:
+        return "partial" if "not_checked" in states else "warn"
     if "fail" in states:
         return "fail"
     if "not_checked" in states:
@@ -144,6 +152,8 @@ async def _run_step(
             links.append(_not_checked(item, kind, item.reason))
         elif tasks[place] in late:
             links.append(_not_checked(item, kind, _OUT_OF_TIME))
+        elif tasks[place].cancelled():
+            links.append(_not_checked(item, kind, _BROKEN_CHECK))
         elif (error := tasks[place].exception()) is not None:
             _logger.error("runbook step %s failed", step.id, exc_info=error)
             links.append(_not_checked(item, kind, _BROKEN_CHECK))
@@ -153,7 +163,7 @@ async def _run_step(
 
 
 def _result(runbook: Runbook, step: Step, links: tuple[Link, ...]) -> StepResult:
-    state = step_state(links)
+    state = step_state(links, one_is_enough=step.target == "dns")
     if state == "fail":
         return StepResult(step.id, state, step.fail.text, runbook.after(step, "fail"), links)
     if state == "warn":
@@ -185,7 +195,11 @@ async def run(
         else:
             items = find_targets(inventory, runbook, service, step.check, step.target)
             links, late = await _run_step(step, step.check, items, perform, deadline)
-            result = _result(runbook, step, links)
+            elsewhere = left_out(inventory, runbook, service, step.target)
+            note = (
+                f"Left out, as they have their own step: {names(elsewhere)}" if elsewhere else None
+            )
+            result = replace(_result(runbook, step, links), note=note, late=late)
         results.append(result)
         if late:
             return RunResult(tuple(results), timed_out=True)
