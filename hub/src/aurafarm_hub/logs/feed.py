@@ -41,7 +41,12 @@ class LogFeed:
             max_days=settings.log_days,
             max_rows=settings.log_rows,
         )
-        self.events = HubEvents(inventory, self.collector.event)
+        self.events = HubEvents(
+            inventory,
+            self.collector.event,
+            # A live hub may open this database later: no real event may seem to be in it.
+            SOURCE if settings.mode == "demo" else "hub",
+        )
         self.receiver: SyslogReceiver | None = None
         self.problem: str | None = None
         self.started_at = datetime.now(UTC)

@@ -269,8 +269,10 @@ def test_a_service_that_changes_state_writes_one_line(tmp_path: Path) -> None:
         registry._record_health("demo:elsewhere", health(HealthStatus.DEGRADED, ErrorCode.DEGRADED))
         collector.stop()
         lines = [line for _, line in collector._store.search(LogFilter(), 200)]
-        lines = [line for line in lines if line.source == "hub"]
+        lines = [line for line in lines if line.app is None]
 
+    # Written by a demo hub, so a live hub that gets this database deletes them.
+    assert {line.source for line in lines} == {"demo"}
     found = {(line.text, line.severity, line.host, line.service) for line in lines}
     assert len(lines) == 3
     assert found == {

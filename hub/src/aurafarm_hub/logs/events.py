@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 
 from aurafarm_sdk.ids import parse_id
@@ -21,8 +22,10 @@ _SEVERITY = {
 class HubEvents:
     """Turns what the registry reports into lines, one per inventory service it concerns."""
 
-    def __init__(self, inventory: Inventory, emit: Callable[[HubEvent], None]) -> None:
-        self._emit = emit
+    def __init__(
+        self, inventory: Inventory, emit: Callable[[HubEvent], None], source: str = "hub"
+    ) -> None:
+        self._emit = lambda event: emit(replace(event, source=source))
         self._services: dict[str, list[Service]] = {}
         hosts: dict[str, set[str]] = {}
         for service in inventory.services:
