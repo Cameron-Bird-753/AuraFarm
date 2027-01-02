@@ -22,6 +22,7 @@ SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 PUBLIC_ROUTES = frozenset(
     {
         ("GET", "/api/health"),
+        ("GET", "/api/status"),
         ("GET", "/api/auth/session"),
         ("POST", "/api/auth/login"),
         ("POST", "/api/auth/logout"),

@@ -5,10 +5,10 @@
 // TodoBadge.
 
 import { getJson, send, sendJson } from '../api/client'
-import type { AdapterInstance, HubResources, HubUser, UserRole } from '../api/types'
+import type { AdapterInstance, HubResources, HubUser, PublicService, UserRole } from '../api/types'
 
 import { SAMPLE_LOGS } from '../sample/logs'
-import { SAMPLE_CHAT, SAMPLE_RUNBOOKS, SAMPLE_STATUS_TILES } from '../sample/misc'
+import { SAMPLE_CHAT, SAMPLE_RUNBOOKS } from '../sample/misc'
 import type {
   CaseFields,
   CaseQuery,
@@ -21,7 +21,6 @@ import type {
   LogLine,
   Resources,
   Runbook,
-  StatusTile,
 } from './types'
 
 function sample<T>(mode: HubMode, data: T, empty: T): DataResult<T> {
@@ -152,9 +151,9 @@ export async function updateUser(
   await send('PATCH', `/api/users/${id}`, changes)
 }
 
-/** Public status tiles: which services are public. Needs the public tiles setting. */
-export async function getStatusTiles(mode: HubMode): Promise<DataResult<StatusTile[]>> {
-  return sample(mode, [...SAMPLE_STATUS_TILES], [])
+/** The services an admin made public, from `GET /api/status` (no login needed). */
+export async function getPublicStatus(signal?: AbortSignal): Promise<PublicService[]> {
+  return (await getJson<{ services: PublicService[] }>('/api/status', signal)).services
 }
 
 /** The example chat exchange. Needs an LLM provider and hub MCP. */

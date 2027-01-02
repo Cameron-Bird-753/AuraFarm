@@ -16,10 +16,6 @@
   color: var(--health-up);
 }
 
-.status-overall[data-health='degraded'] {
-  color: var(--health-degraded);
-}
-
 .status-overall[data-health='down'] {
   color: var(--health-down);
 }
@@ -42,6 +38,7 @@
 .status-tile {
   display: flex;
   justify-content: space-between;
+  gap: var(--space-2);
   padding: var(--space-3);
   background: var(--bg-raised);
   border: 1px solid var(--border);
@@ -49,12 +46,12 @@
   box-shadow: var(--card-shadow);
 }
 
-.status-tile[data-health='up'] .status-tile-state {
-  color: var(--health-up);
+.status-tile-state {
+  flex: none;
 }
 
-.status-tile[data-health='degraded'] .status-tile-state {
-  color: var(--health-degraded);
+.status-tile[data-health='up'] .status-tile-state {
+  color: var(--health-up);
 }
 
 .status-tile[data-health='down'] .status-tile-state {

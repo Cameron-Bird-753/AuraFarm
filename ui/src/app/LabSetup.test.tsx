@@ -1,10 +1,11 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
+import { PAGE_MS } from '../api/refresh'
 import type { AdapterInstance } from '../api/types'
 import { goTo, liveHub } from '../test/hub'
-import { VIEWER } from '../test/session'
+import { answer, VIEWER } from '../test/session'
 import { App } from './App'
 import { HIDDEN_KEY, SETUP_COMMAND } from './LabSetup'
 
@@ -115,4 +116,21 @@ it('tells a viewer to ask an admin', async () => {
   const region = await note()
   expect(region.textContent).toContain('Ask an admin')
   expect(region.textContent).not.toContain(SETUP_COMMAND)
+})
+
+it('follows the services by itself, with the refresh of the pages', async () => {
+  vi.useFakeTimers()
+  try {
+    let list = [PROXMOX, HOME, instance('frigate', 'Frigate NVR', 'auth_failed')]
+    liveHub({ '/api/instances': () => answer(list) })
+    render(<App />)
+    await act(() => vi.advanceTimersByTimeAsync(10))
+    expect(screen.getByRole('region', { name: 'Your lab' }).textContent).toContain('needs attention')
+
+    list = [PROXMOX, HOME, FRIGATE]
+    await act(() => vi.advanceTimersByTimeAsync(PAGE_MS))
+    expect(screen.queryByText(/needs attention/)).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
 })

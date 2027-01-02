@@ -79,12 +79,27 @@ class Service(_InventoryModel):
         return _validate_global_id(value)
 
 
+class PublicService(_InventoryModel):
+    """A service on the public status page, under a name that everybody may read."""
+
+    service: str
+    name: str = Field(min_length=1, max_length=60)
+
+    @field_validator("name")
+    @classmethod
+    def _check_name(cls, value: str) -> str:
+        if not value.isprintable() or value != value.strip():
+            raise ValueError("must be one line of text without spaces around it")
+        return value
+
+
 class Inventory(_InventoryModel):
-    """The whole inventory: VLANs, hosts and services."""
+    """The whole inventory: VLANs, hosts and services, and which of those are public."""
 
     vlans: list[Vlan] = Field(default_factory=list)
     hosts: list[Host] = Field(default_factory=list)
     services: list[Service] = Field(default_factory=list)
+    public: list[PublicService] = Field(default_factory=list)
 
     def host(self, host_id: str) -> Host:
         """Return the host with ``host_id``; raise ``KeyError`` when absent."""

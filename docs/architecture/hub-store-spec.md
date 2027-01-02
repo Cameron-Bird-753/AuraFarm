@@ -40,7 +40,8 @@ App lifecycle (`create_app`): a FastAPI `lifespan` opens the store at startup (`
   - `missing`: inventory hosts and services whose `entity` belongs to an instance that answered but did not report that id: `{"item": "host:<id>" | "service:<id>", "entity"}`, sorted by `item`.
   - `matched`: count of inventory entities that were reported.
   - `errors`: `{"instance", "reason"}` for instances that failed (their inventory items are not listed as missing), sorted by `instance`. An inventory entity whose `<adapter>:<instance>` is not configured in `instances.yaml` is in neither `missing` nor `errors`.
-  - `checked_at`: UTC time of the run.
+  - `checked_at`: UTC time of the oldest answer used.
+  - Answers are shared: what an instance reported is used again for 5 minutes, a failure for 30 seconds, and requests at the same time wait for one question (`Registry.discovered`). `?fresh=true` (the page's "Run again") asks again unless the answer is under 5 seconds old. Entities are saved once per answer.
 - With the demo inventory and adapter, `missing` is empty and `new` holds the demo entities no inventory item points to (for example storage entities).
 
 ## 4. Tables (migration 0001)

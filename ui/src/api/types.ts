@@ -120,6 +120,13 @@ export interface AdapterInstance {
   health: { status: HealthStatus; reason: string | null; checked_at: string }
 }
 
+/** One entry of `GET /api/status`, which needs no login. */
+export interface PublicService {
+  /** The name an admin chose for the public page. */
+  name: string
+  status: 'up' | 'down' | 'unknown'
+}
+
 /** `GET /api/resources` */
 export interface HubResources {
   hosts: {

@@ -1,8 +1,9 @@
 """Discovery proposals: compare what adapters find with the YAML inventory.
 
-See ``docs/architecture/hub-store-spec.md`` section 3. The endpoint asks every
-discover-capable instance once, saves what it reported when the store is open,
-and returns the differences with the inventory. It never writes the YAML files.
+See ``docs/architecture/hub-store-spec.md`` section 3. The endpoint takes what every
+discover-capable instance answered last, asking again when that is too old, saves it
+once when the store is open, and returns the differences with the inventory. It
+never writes the YAML files.
 """
 
 from __future__ import annotations
@@ -14,13 +15,22 @@ from typing import Any
 from aurafarm_sdk.ids import parse_id
 from aurafarm_sdk.manifest import Capability
 from aurafarm_sdk.models import Entity
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 
 from aurafarm_hub.inventory import Inventory
-from aurafarm_hub.registry import DiscoveryError, Registry, ask_each, instance_key
+from aurafarm_hub.registry import (
+    DISCOVERY_MAX_AGE,
+    DiscoveryError,
+    Registry,
+    ask_each,
+    instance_key,
+)
 from aurafarm_hub.store import Store
 
 router = APIRouter()
+
+#: ``fresh=true`` still reuses an answer this young: holding the button down asks nothing more.
+FRESH_MAX_AGE = 5.0
 
 
 def inventory_entities(inventory: Inventory) -> list[tuple[str, str]]:
@@ -78,21 +88,12 @@ def _missing_items(
     return missing
 
 
-async def _discover(registry: Registry, key: str) -> list[Entity] | DiscoveryError:
-    """Return what ``key`` reports, or why it failed, so one failure stays one failure."""
-    try:
-        return await registry.discover(key)
-    except DiscoveryError as exc:
-        return exc
-
-
 @router.get("/api/discovery")
-async def discovery(request: Request) -> dict[str, Any]:
-    """Ask discover-capable instances and propose inventory changes."""
+async def discovery(request: Request, fresh: bool = Query(False)) -> dict[str, Any]:
+    """Propose inventory changes; ``checked_at`` is the time of the oldest answer used."""
     inventory: Inventory = request.app.state.inventory
     registry: Registry = request.app.state.registry
     store: Store | None = request.app.state.store
-    checked_at = datetime.now(UTC)
 
     keys = sorted(key for key in registry.instances if registry.supports(key, Capability.DISCOVER))
     answered: set[str] = set()
@@ -100,19 +101,23 @@ async def discovery(request: Request) -> dict[str, Any]:
     instances: dict[str, str] = {}
     entities: list[Entity] = []
     errors: list[dict[str, str]] = []
-    answers = await ask_each(lambda key: _discover(registry, key), keys)
-    for key, found in answers.items():
+    max_age = FRESH_MAX_AGE if fresh else DISCOVERY_MAX_AGE
+    answers = await ask_each(lambda key: registry.discovered(key, max_age=max_age), keys)
+    for key, answer in answers.items():
+        found = answer.result
         if isinstance(found, DiscoveryError):
             errors.append({"instance": key, "reason": _error_reason(found, registry.redact)})
             continue
         answered.add(key)
-        if store is not None:
-            store.save_entities(key, found, checked_at)
+        if store is not None and not answer.saved:
+            store.save_entities(key, found, answer.checked_at)
+            answer.saved = True
         for entity in found:
             reported.add(entity.id)
             instances[entity.id] = key
             entities.append(entity)
 
+    checked_at = min((item.checked_at for item in answers.values()), default=datetime.now(UTC))
     named = inventory_entities(inventory)
     inventory_ids = {entity for _, entity in named}
     return {

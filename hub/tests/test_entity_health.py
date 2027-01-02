@@ -46,6 +46,7 @@ class Lab:
                 {"id": key, "name": key, "host": "pve", "category": "x", "entity": entity}
                 for key, entity in ENTITIES.items()
             ],
+            "status.yaml": [{"service": key, "name": key} for key in ENTITIES],
             "instances.yaml": [
                 {"adapter": name, "instance": "x", "config": {"http": {"base_url": "https://x"}}}
                 for name in ("proxmox", "frigate", "homeassistant")
@@ -113,10 +114,13 @@ async def test_each_service_shows_its_own_state_without_more_calls(lab: Lab) -> 
 async def test_every_page_gives_the_same_answer(lab: Lab) -> None:
     await lab.poll()
     nodes = {item["id"]: item["status"] for item in lab.client.get("/api/topology").json()["nodes"]}
+    public = {
+        item["name"]: item["status"] for item in lab.client.get("/api/status").json()["services"]
+    }
     assert nodes["host:pve"] == "up"
     for key, health in lab.health().items():
         status = health["status"] if health else "unknown"
-        assert nodes[f"service:{key}"] == status
+        assert nodes[f"service:{key}"] == public[key] == status
         events = lab.client.get(f"/api/services/{key}/history").json()["events"]
         assert [item["status"] for item in events] == ([status] if health else [])
 
@@ -128,15 +132,22 @@ def test_what_is_not_known_yet_is_never_up(lab: Lab) -> None:
     assert health["ha"]["status"] == "up"
 
 
-@pytest.mark.parametrize(("fault", "status"), [("auth", "down"), ("down", "degraded")])
-async def test_a_broken_connection_is_the_reason_for_everything_behind_it(
-    lab: Lab, fault: str, status: str
-) -> None:
+async def test_a_broken_connection_is_the_reason_for_everything_behind_it(lab: Lab) -> None:
     await lab.poll()
     for mock in lab.mocks.values():
-        mock.state.fault = fault
+        mock.state.fault = "auth"
     await lab.poll()
-    assert {item and item["status"] for item in lab.health().values()} == {status}
+    assert {item and item["status"] for item in lab.health().values()} == {"down"}
+
+
+async def test_behind_a_service_in_trouble_nothing_is_known(lab: Lab) -> None:
+    await lab.poll()
+    for mock in lab.mocks.values():
+        mock.state.fault = "down"
+    await lab.poll()
+    health = lab.health()
+    assert {key for key, item in health.items() if item is not None} == {"nvr", "ha"}
+    assert health["ha"]["status"] == "degraded"
 
 
 async def test_an_old_state_is_not_known(lab: Lab, monkeypatch: pytest.MonkeyPatch) -> None:

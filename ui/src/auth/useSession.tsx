@@ -69,8 +69,8 @@ function isUnavailable(error: unknown): boolean {
 /** How long to wait before asking again, when the hub could not say who is signed in. */
 export const RETRY_MS = 5_000
 
-/** How long a tab waits to hear whether its user is still the one signed in. */
-const VERIFY_MS = 10_000
+/** How long to wait for an answer: a hub that hangs must not hold up the page for ever. */
+const LIMIT_MS = 10_000
 
 /**
  * Reads `/api/auth/session` once, or until the hub answers, and ends the session
@@ -93,6 +93,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let running: AbortController | null = null
     let timer: number | undefined
+    let giveUp: number | undefined
 
     /** Take over what a reading found; the same as before changes nothing. */
     function settle(next: SessionState) {
@@ -113,21 +114,29 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       window.clearTimeout(timer)
       const controller = new AbortController()
       running = controller
+      const noAnswer = (next: SessionState) => {
+        running = null
+        window.clearTimeout(giveUp)
+        settle(next)
+        timer = window.setTimeout(read, RETRY_MS)
+      }
+      giveUp = window.setTimeout(() => {
+        controller.abort()
+        noAnswer({ state: 'down' })
+      }, LIMIT_MS)
       getJson<AuthSession>('/api/auth/session', controller.signal)
         .then((body) => {
           if (controller.signal.aborted) {
             return
           }
           running = null
+          window.clearTimeout(giveUp)
           settle(fromHub(body))
         })
         .catch((error: unknown) => {
-          if (controller.signal.aborted) {
-            return
+          if (!controller.signal.aborted) {
+            noAnswer({ state: isUnavailable(error) ? 'unavailable' : 'down' })
           }
-          running = null
-          settle({ state: isUnavailable(error) ? 'unavailable' : 'down' })
-          timer = window.setTimeout(read, RETRY_MS)
         })
     }
 
@@ -160,7 +169,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       window.clearTimeout(limit)
       const controller = new AbortController()
       verifying = controller
-      limit = window.setTimeout(() => controller.abort(), VERIFY_MS)
+      limit = window.setTimeout(() => controller.abort(), LIMIT_MS)
       getJson<AuthSession>('/api/auth/session', controller.signal)
         .then((body) => {
           if (controller.signal.aborted || latest.current !== before || !mayFollow(before)) {
@@ -207,6 +216,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       running?.abort()
       verifying?.abort()
       window.clearTimeout(timer)
+      window.clearTimeout(giveUp)
       window.clearTimeout(limit)
       window.removeEventListener('focus', onFocus)
       unsubscribe()

@@ -29,6 +29,9 @@ function stubHub(setupNeeded = false): Hub {
         if (path === '/api/health') {
           return answer({ status: 'ok', version: '0.1.0', mode: 'demo', contract: 1 })
         }
+        if (path === '/api/status') {
+          return answer({ services: [] })
+        }
         if (path === '/api/auth/login') {
           expect(JSON.parse(String(init?.body))).toEqual({ username: 'robin', password: PASSWORD })
           return hub.login()
@@ -217,7 +220,7 @@ describe('Login page', () => {
 
     expect(await screen.findByText('Sign in to see service status')).toBeDefined()
     expect(screen.queryByText('sample data')).toBeNull()
-    expect(hub.calls).toEqual(['GET /api/health'])
+    expect(hub.calls.sort()).toEqual(['GET /api/health', 'GET /api/status'])
 
     await user.click(screen.getByRole('link', { name: 'Go to sign in' }))
     expect(await screen.findByLabelText('Password')).toBeDefined()

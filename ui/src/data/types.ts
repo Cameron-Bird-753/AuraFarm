@@ -113,13 +113,6 @@ export interface CaseQuery {
   status: '' | 'open' | 'resolved'
 }
 
-export interface StatusTile {
-  /** Inventory service id of a service marked public. */
-  serviceId: string
-  /** Public label, never a hostname or address. */
-  label: string
-}
-
 export interface ChatMessage {
   from: 'user' | 'assistant'
   text: string

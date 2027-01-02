@@ -13,7 +13,7 @@ from aurafarm_hub.app import create_app
 from aurafarm_hub.config import Settings
 from aurafarm_sdk.ids import format_id
 from aurafarm_sdk.loader import load_manifest
-from aurafarm_sdk.models import Entity, Health, HealthStatus
+from aurafarm_sdk.models import Entity, Health, HealthStatus, Metric
 from fastapi.testclient import TestClient
 
 MANIFEST = Path(__file__).resolve().parents[2] / "adapters" / "demo" / "manifest.yaml"
@@ -124,7 +124,7 @@ def test_demo_inventory_logs_no_warning(caplog: pytest.LogCaptureFixture) -> Non
     assert caplog.records == []
 
 
-@pytest.mark.parametrize("path", ["services", "topology", "discovery"])
+@pytest.mark.parametrize("path", ["services", "topology", "discovery", "instances", "resources"])
 def test_at_most_four_instances_are_asked_at_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, path: str
 ) -> None:
@@ -148,6 +148,10 @@ def test_at_most_four_instances_are_asked_at_once(
             return Health(status=HealthStatus.UP, checked_at=datetime.now(UTC))
 
         async def discover(self) -> list[Entity]:
+            await self.health()
+            return []
+
+        async def metrics(self) -> list[Metric]:
             await self.health()
             return []
 

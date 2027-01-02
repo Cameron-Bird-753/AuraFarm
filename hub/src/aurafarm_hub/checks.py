@@ -128,7 +128,11 @@ def resolve_target(inventory: Inventory, service: Service, kind: Kind, port: int
     server_name = url[1] if url else ""
     if url is not None and url[0] == "https" and port is None:
         return Target(kind, port=url[2] or 443, address=url[1], server_name=server_name)
-    chosen = port if port is not None else first
+    if url is not None and port is None:
+        raise TargetError("this service uses plain http, so there is no certificate to check")
+    chosen = port
+    if chosen is None:
+        chosen = next((item for item in service.ports if item in _HTTPS_PORTS), first)
     if chosen is None or not address:
         raise TargetError("the inventory has no HTTPS URL or port for this service")
     return Target(kind, port=chosen, address=address, server_name=server_name or address)

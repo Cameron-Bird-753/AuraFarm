@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import type { AdapterInstance } from '../api/types'
+import { PAGE_MS } from '../api/refresh'
 import { useApi } from '../api/useApi'
 import { useWriteLimit } from '../auth/limits'
 import { useHubState } from '../data/useHubMode'
@@ -101,7 +102,7 @@ function Note({ instances, empty }: { instances: AdapterInstance[]; empty: boole
 }
 
 function LiveNote({ empty }: { empty: boolean }) {
-  const instances = useApi<AdapterInstance[]>('/api/instances')
+  const instances = useApi<AdapterInstance[]>('/api/instances', PAGE_MS)
   // While it loads or fails nothing is claimed; Settings shows that error.
   return instances.state === 'ready' ? <Note instances={instances.data} empty={empty} /> : null
 }

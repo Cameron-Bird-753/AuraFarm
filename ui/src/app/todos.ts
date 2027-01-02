@@ -64,11 +64,4 @@ export const TODOS: readonly Todo[] = [
     needs: 'a tier on each hub route',
     roadmap: 'Users, roles and privileges',
   },
-  {
-    id: 'status-public',
-    page: 'Status page',
-    text: 'Choose which services show on the public status page',
-    needs: 'public tiles setting',
-    roadmap: 'Phase 2: UI (Views, Guest)',
-  },
 ]

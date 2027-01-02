@@ -20,6 +20,7 @@ const LOGIN_PATH = '/api/auth/login'
 
 let sessionEnded: (() => void) | null = null
 let adminRefused: (() => void) | null = null
+let hubAnswer: ((answered: boolean) => void) | null = null
 let sessionNumber = 0
 
 /** Call `listener` when the hub says that the session is over. Returns the unsubscribe. */
@@ -46,6 +47,28 @@ export function onAdminRefused(listener: () => void): () => void {
 }
 
 /**
+ * Call `listener` after every request, with whether the hub answered it. Requests that
+ * were given up say nothing. Returns the unsubscribe.
+ */
+export function onHubAnswer(listener: (answered: boolean) => void): () => void {
+  hubAnswer = listener
+  return () => {
+    if (hubAnswer === listener) {
+      hubAnswer = null
+    }
+  }
+}
+
+/** The top bar's own question, which needs no report. */
+const HEALTH_PATH = '/api/health'
+
+function report(path: string, answered: boolean): void {
+  if (path !== HEALTH_PATH) {
+    hubAnswer?.(answered)
+  }
+}
+
+/**
  * Call at every sign-in and sign-out: a late 401 to a request from before it
  * says nothing about the session of now, so it is not reported.
  */
@@ -53,7 +76,7 @@ export function sessionChanged(): void {
   sessionNumber += 1
 }
 
-const UNREACHABLE = 'the hub cannot be reached; check that it is running'
+export const UNREACHABLE = 'the hub cannot be reached; check that it is running'
 const NOT_THE_HUB = 'the answer did not come from the hub; check the address or the proxy'
 
 const ADMIN_ONLY = 'only an admin can do this'
@@ -95,22 +118,22 @@ function invalidFields(detail: unknown): string | null {
   return lines.length === 0 ? null : lines.join('; ')
 }
 
-/** Read the plain-text message of an error response: `detail` when it is JSON. */
-async function errorMessage(response: Response): Promise<string> {
+/** The hub's own message of an error response, `detail` in JSON; null when there is none. */
+async function hubMessage(response: Response): Promise<string | null> {
   let body: unknown
   try {
     body = await response.json()
   } catch {
-    return fallbackMessage(response)
+    return null
   }
   if (body !== null && typeof body === 'object' && 'detail' in body) {
     const detail = (body as { detail: unknown }).detail
     if (typeof detail === 'string' && detail !== '') {
       return PLAIN.get(detail) ?? detail
     }
-    return invalidFields(detail) ?? fallbackMessage(response)
+    return invalidFields(detail)
   }
-  return fallbackMessage(response)
+  return null
 }
 
 function retryAfter(response: Response): number | null {
@@ -128,7 +151,11 @@ async function request(path: string, init: RequestInit): Promise<Response> {
   try {
     response = await fetch(path, init)
   } catch (error) {
-    throw init.signal?.aborted === true ? error : new Error(UNREACHABLE, { cause: error })
+    if (init.signal?.aborted === true) {
+      throw error
+    }
+    report(path, false)
+    throw new Error(UNREACHABLE, { cause: error })
   }
   if (response.ok) {
     return response
@@ -136,16 +163,23 @@ async function request(path: string, init: RequestInit): Promise<Response> {
   if (response.status === 401 && path !== LOGIN_PATH && startedIn === sessionNumber) {
     sessionEnded?.()
   }
-  const message = await errorMessage(response)
+  const own = await hubMessage(response)
+  // Without the hub's own words an error may come from a proxy in front of it.
+  if (own !== null || response.status >= 500) {
+    report(path, own !== null)
+  }
+  const message = own ?? fallbackMessage(response)
   if (response.status === 403 && message === ADMIN_ONLY && startedIn === sessionNumber) {
     adminRefused?.()
   }
   throw new ApiError(response.status, message, retryAfter(response))
 }
 
-async function readJson<T>(response: Response, signal?: AbortSignal): Promise<T> {
+async function readJson<T>(path: string, response: Response, signal?: AbortSignal): Promise<T> {
   try {
-    return (await response.json()) as T
+    const body = (await response.json()) as T
+    report(path, true)
+    return body
   } catch (error) {
     if (signal?.aborted === true) {
       throw error
@@ -157,7 +191,7 @@ async function readJson<T>(response: Response, signal?: AbortSignal): Promise<T>
 /** GET `path` and parse the body as JSON; non-2xx responses throw `ApiError`. */
 export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   const response = await request(path, { signal, headers: { Accept: 'application/json' } })
-  return readJson<T>(response, signal)
+  return readJson<T>(path, response, signal)
 }
 
 /** Send `body` as JSON without reading the answer's body; non-2xx responses throw `ApiError`. */
@@ -182,5 +216,5 @@ export async function sendJson<T>(
   body: unknown,
   signal?: AbortSignal,
 ): Promise<T> {
-  return readJson<T>(await send(method, path, body, signal), signal)
+  return readJson<T>(path, await send(method, path, body, signal), signal)
 }

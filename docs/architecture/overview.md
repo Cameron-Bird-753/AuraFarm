@@ -29,10 +29,10 @@ Python code is not installed as a package: pytest finds it through `pythonpath` 
 ## Hub API
 Reads: health, services and their history, topology, discovery (`hub-foundation-spec.md`, `hub-store-spec.md`), adapter instances and host and storage use (`hub-api-spec.md`). Writes: troubleshooting cases (stored in SQLite) and diagnostic checks against inventory targets (`hub/src/aurafarm_hub/checks.py`). Nothing writes to a service.
 
-Login (`auth-spec.md`): name and password, sessions in an `HttpOnly` cookie, two roles (viewer reads, admin also writes and manages users). One guard (`api/guard.py`) closes every route except health and the login routes. Writes are accepted from this machine, or through the one https address in `AURAFARM_PUBLIC_ORIGIN` (`docs/decisions/local-writes.md`, `docs/decisions/local-login.md`). `python -m aurafarm_hub user` makes the first admin and resets passwords.
+Login (`auth-spec.md`): name and password, sessions in an `HttpOnly` cookie, two roles (viewer reads, admin also writes and manages users). One guard (`api/guard.py`) closes every route except health, the public status and the login routes. Writes are accepted from this machine, or through the one https address in `AURAFARM_PUBLIC_ORIGIN` (`docs/decisions/local-writes.md`, `docs/decisions/local-login.md`). `python -m aurafarm_hub user` makes the first admin and resets passwords.
 
 ## UI
-Pages: Dashboard, Services, Topology, Discovery, Console, Runbooks, Cases, Users and roles, and Settings read the hub. Logs, the runbook library, chat and the public status tiles are still sample data (demo mode) or empty (live mode). Spec: `console-spec.md`; what is not built: `ui-todo.md`.
+Pages: Dashboard, Services, Topology, Discovery, Console, Runbooks, Cases, Users and roles, and Settings read the hub. Logs, the runbook library and chat are still sample data (demo mode) or empty (live mode). The status page shows what an admin chose in `status.yaml`, also without login. Open pages update themselves and mark old data (`ui-foundation-spec.md` section 4). Spec: `console-spec.md`; what is not built: `ui-todo.md`.
 
 Login (`ui/src/auth/`, spec `auth-spec.md` section 6): a session provider reads `GET /api/auth/session` once and holds the answer in memory; signed out, every page but the status page is the login page. `ui/src/api/client.ts` is the one place that sees a 401 and ends the session. A viewer has no Users page and disabled write controls (`ui/src/auth/limits.tsx`); the hub is what refuses. Tests get their session from `ui/src/test/session.ts`.
 

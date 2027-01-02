@@ -20,6 +20,7 @@ import math
 import re
 from collections import deque
 from collections.abc import Awaitable, Callable, Iterable, Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
@@ -60,6 +61,10 @@ _SECRET_ERRORS = (SecretMissingError, SecretUnreadableError, PermissionError)
 
 #: Seconds a ``metrics()`` result, or failure, is reused.
 METRICS_MAX_AGE = 15.0
+#: Seconds a ``discover()`` answer is reused: it is the largest question a service gets.
+DISCOVERY_MAX_AGE = 300.0
+#: The same for a failure, so that a repaired service is not called broken for long.
+DISCOVERY_ERROR_MAX_AGE = 30.0
 #: Seconds all adapters together get to close their clients at shutdown.
 CLOSE_SECONDS = 2.0
 #: Seconds the state of one machine or camera counts as known; longer with a slow poller.
@@ -94,6 +99,16 @@ class MetricsError(RuntimeError):
     def __init__(self, reason: ErrorCode) -> None:
         super().__init__(reason.value)
         self.reason = reason
+
+
+@dataclass
+class Discovered:
+    """What one instance answered to ``discover()``, and when it was asked."""
+
+    checked_at: datetime
+    result: list[Entity] | DiscoveryError
+    #: Whether the entities are in the store; the caller that saves them sets it.
+    saved: bool = False
 
 
 class Instance(BaseModel):
@@ -204,6 +219,8 @@ class Registry:
         self._health_checks: dict[str, int] = {}
         self._metrics_cache: dict[str, tuple[float, list[Metric] | ErrorCode]] = {}
         self._metrics_locks: dict[str, asyncio.Lock] = {}
+        self._discovery_cache: dict[str, tuple[float, Discovered]] = {}
+        self._discovery_locks: dict[str, asyncio.Lock] = {}
         self._cpu_history: dict[str, deque[float]] = {}
         self._store: Store | None = None
         self._tracked: set[str] = set()
@@ -325,6 +342,29 @@ class Registry:
             raise DiscoveryError(ErrorCode.AUTH_FAILED, type(exc).__name__) from exc
         except Exception as exc:
             raise DiscoveryError(ErrorCode.UNREACHABLE, type(exc).__name__) from exc
+
+    async def discovered(self, key: str, *, max_age: float = DISCOVERY_MAX_AGE) -> Discovered:
+        """Return what ``key`` discovered, or why it failed, shared by everyone who asks.
+
+        An answer is reused for ``max_age`` seconds, a failure for at most
+        :data:`DISCOVERY_ERROR_MAX_AGE`. Calls that overlap share one question.
+        """
+        async with self._discovery_locks.setdefault(key, asyncio.Lock()):
+            cached = self._discovery_cache.get(key)
+            if cached is not None:
+                failed = isinstance(cached[1].result, DiscoveryError)
+                limit = min(max_age, DISCOVERY_ERROR_MAX_AGE) if failed else max_age
+                if monotonic() - cached[0] < limit:
+                    return cached[1]
+            checked_at = datetime.now(UTC)
+            result: list[Entity] | DiscoveryError
+            try:
+                result = await self.discover(key)
+            except DiscoveryError as exc:
+                result = exc
+            found = Discovered(checked_at, result)
+            self._discovery_cache[key] = (monotonic(), found)
+            return found
 
     async def metrics(self, key: str, *, refresh: bool = False) -> list[Metric]:
         """Return ``key``'s metrics, cached for :data:`METRICS_MAX_AGE` seconds.
@@ -448,9 +488,9 @@ class Registry:
             return instance
         own = self._adapters[instance_key(*parse_id(entity)[:2])].entity_health(entity)
         limit = max(ENTITY_MAX_AGE, 2.5 * self._settings.poll_seconds)
-        if own is not None and (datetime.now(UTC) - own.checked_at).total_seconds() <= limit:
-            return own
-        return None if instance.status is HealthStatus.UP else instance
+        if own is None or (datetime.now(UTC) - own.checked_at).total_seconds() > limit:
+            return None
+        return own
 
     def track(self, entities: Iterable[str | None]) -> None:
         """Name the inventory's entities, so that the poller keeps their history too."""

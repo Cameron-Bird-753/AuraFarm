@@ -193,6 +193,8 @@ def _inventory(url: str | None, ports: list[int]) -> Inventory:
         ("http", "https://s.lab/x", [80], 80, ("", 80, "http://10.0.0.5:80/")),
         ("tls", "https://s.lab:9000", [443], None, ("s.lab", 9000, "")),
         ("tls", None, [443], None, ("10.0.0.5", 443, "")),
+        ("tls", None, [80, 8443], None, ("10.0.0.5", 8443, "")),
+        ("tls", "http://s.lab", [80, 443], 443, ("10.0.0.5", 443, "")),
         ("dns", "http://10.0.0.5", [], None, ("box", None, "")),
         ("dns", "http://s.lab", [], None, ("s.lab", None, "")),
     ],
@@ -203,6 +205,13 @@ def test_targets_come_from_the_inventory(kind, url, ports, port, expected) -> No
     target = checks.resolve_target(inventory, inventory.services[0], kind, port)
 
     assert (target.address, target.port, target.url) == expected
+
+
+def test_a_plain_http_service_has_no_certificate_to_check() -> None:
+    inventory = _inventory("http://s.lab:3000", [3000])
+
+    with pytest.raises(checks.TargetError, match="plain http"):
+        checks.resolve_target(inventory, inventory.services[0], "tls", None)
 
 
 def test_decodes_and_judges_a_certificate() -> None:
