@@ -47,6 +47,28 @@ def _keep(text: str) -> str:
         "pulling https://bob:x@hunter2@registry.lan/v2/",
         "-----BEGIN RSA PRIVATE KEY----- hunter2 -----END RSA PRIVATE KEY----- done",
         "-----BEGIN PRIVATE KEY----- hunter2",
+        "--auth-user-pass --password hunter2 x",
+        '{"tokens": ["hunter2"]}',
+        '{"password": {"value": "hunter2"}}',
+        "{'password': b'hunter2', 'u': 1}",
+        "Config(password=SecretStr('hunter2'))",
+        '[("x-api-key", "hunter2")]',
+        "[('cookie', 'sid=hunter2')]",
+        '{\\\\\\"password\\\\\\":\\\\\\"hunter2\\\\\\"}',
+        "PASSWORD         =         hunter2",
+        "wg: psk=hunter2",
+        'charon: PSK "hunter2"',
+        "ticket=hunter2",
+        "GET /x?vncticket=PVEVNC:hunter2&a=1",
+        "rtsp://u:p/hunter2@cam/1",
+        "rtsp://u:p#hunter2@cam/1",
+        "http://a.lan/?next=http://bob:hunter2@b.lan/",
+        "GET /cb?redirect=%2Fx%3Ftoken%3Dhunter2",
+        "password=pa&hunter2",
+        "password=pa'hunter2",
+        "curl -u admin:hunter2 http://x",
+        "mysql -uroot -phunter2",
+        "<password>hunter2</password>",
         "pass\x00word=hunter2",
         "pass\u200bword=hunter2",
         "\x1b[31mpassword\x1b[0m=hunter2",
@@ -57,6 +79,10 @@ def test_secrets_are_hidden(line: str) -> None:
 
     assert "hunter2" not in text
     assert "[redacted]" in text
+
+
+def test_basic_credentials_are_hidden_without_the_header_name() -> None:
+    assert hide_secrets('"Basic aHVudGVyMjpTRUNS" 200') == '"Basic [redacted]" 200'
 
 
 @pytest.mark.parametrize(
@@ -84,6 +110,8 @@ def test_well_known_tokens_are_hidden_without_a_name(token: str) -> None:
         "see https://docs.lan/a?mail=bob@lan",
         "filterlog: 5,,,igb0,match,pass,in,4",
         "user=bob id=4 state=ok",
+        "GET http://10.0.0.1:8080/a?mail=bob@lan",
+        "ssh -p22 nas and systemctl -u nginx",
     ],
 )
 def test_ordinary_lines_stay(line: str) -> None:
@@ -142,6 +170,14 @@ def test_names_are_cleaned_too() -> None:
         "1." * 2400,
         " " * 4800,
         "--token " * 600,
+        "token>" * 800,
+        "://a:b" * 800 + "@",
+        "://1:1/@" * 600,
+        "-u " * 1600,
+        "mysql " + "-p " * 1600,
+        "basic aaaaaaaa" * 340,
+        "password" + " " * 4700,
+        "a" + "\\" * 4700,
         "\x1b[" * 2400,
     ],
 )

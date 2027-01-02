@@ -28,26 +28,46 @@ _SPACES = frozenset("\t\n\v\f\r\x85\u2028\u2029")
 #: Parts of a name whose value is a secret, wherever they are in the name.
 _SECRET_WORDS = (
     "password|passwd|pwd|passphrase|secret|token|api[_.-]?key|access[_.-]?key|private[_.-]?key|"
-    "auth[_.-]?key|credential|cookie|session[_.-]?id|signature|authsig|authorization"
+    "auth[_.-]?key|credential|cookie|session[_.-]?id|signature|authsig|authorization|"
+    "psk|ticket"
 )
 _SECRET_NAME_RE = re.compile(rf"{_SECRET_WORDS}|(?:^|[_.-])pass$", re.IGNORECASE)
 _SECRET_END_RE = re.compile(rf"(?:{_SECRET_WORDS}|(?:^|[_.-])pass)s?$", re.IGNORECASE)
-#: A name, then ``=``, ``:`` or ``=>`` (also after a closing quote), or only a space.
-_NAME_RE = re.compile(r"""(?<![\w.-])([\w.-]++)(\\?["']?\s{0,4}(?:=>|[=:])\s{0,4}|\s++)""")
+#: A name, then what can stand between it and its value: ``=``, ``:`` or ``=>`` (also after a
+#: closing quote or bracket, and percent-encoded), ``", `` of a header tuple, the ``>`` of an
+#: XML tag, or only a space.
+_NAME_RE = re.compile(
+    r"""(?<![\w.-])([\w.-]++)("""
+    r"""\\{0,8}["']?\]?\s*+[=:]{1,2}>?\s*+|(?:%22)?%(?:25)?3[AD]|\\{0,8}["']\s*+,\s*+|>|\s++)""",
+    re.IGNORECASE,
+)
 _QUOTED_RE = re.compile(
-    r"""\\"[^"]*+"?|\\'[^']*+'?|"(?:[^"\\]|\\.)*+(?:"|\\?$)|'(?:[^'\\]|\\.)*+(?:'|\\?$)"""
+    r"""\\{1,8}"[^"]*+"?\S*+|\\{1,8}'[^']*+'?\S*+|"""
+    r""""(?:[^"\\]|\\.)*+(?:"|\\?$)|'(?:[^'\\]|\\.)*+(?:'|\\?$)"""
 )
-_VALUE_RE = re.compile(
-    r"""(?:(?:bearer|basic|token|apikey|negotiate|ntlm)\s++)?[^\s&"']++""", re.IGNORECASE
+#: ``b'x'``, ``SecretStr('x')``, ``pa'x``: a quote inside a value does not end it.
+_PREFIXED_RE = re.compile(
+    r"""[\w.]{1,40}+\(?(?:"(?:[^"\\]|\\.)*+(?:"|\\?$)|'(?:[^'\\]|\\.)*+(?:'|\\?$))\S*+"""
 )
-_REST_RE = re.compile(r".++")
+_SCHEME_RE = re.compile(r"(?:bearer|basic|token|apikey|negotiate|ntlm)\s++", re.IGNORECASE)
+_WORD_RE = re.compile(r"\S++")
 #: Schemes with one value after them; any other (Digest, AWS4) has many, up to the end.
 _ONE_VALUE_RE = re.compile(r"(?:(?:bearer|basic|token|apikey|negotiate|ntlm)\s|\S++$)", re.I)
 
 _BEARER_RE = re.compile(
     r"(?<![\w-])(bearer\s{1,4})(?=[^\s\"']*\d|[^\s\"']{16})[^\s\"',;]++", re.IGNORECASE
 )
-_USERINFO_RE = re.compile(r"(?<=://)[^\s/?#\"']++")
+_BASIC_RE = re.compile(
+    r"(?<![\w-])((?i:basic)\s{1,4})(?=[a-z]{0,100}[A-Z0-9+/=])[A-Za-z0-9+/_-]{6,}+={0,2}"
+)
+_URL_WORD_RE = re.compile(r"[^\s\"']*+")
+_PORT_RE = re.compile(r"\d++(?:[/?#]|$)")
+_URL_PART_RE = re.compile(r"[/?#:]")
+_USER_FLAG_RE = re.compile(
+    r"(?<!\S)((?:-u|--user|--proxy-user)[\s=]{0,4}[^\s:]{0,100}:)\S++", re.IGNORECASE
+)
+_SHORT_FLAG_RE = re.compile(r"(?<!\S)(-p\s{0,4})\S++")
+_SHORT_FLAG_PROGRAMS = ("mysql", "mariadb", "sshpass")
 _KNOWN_TOKENS_RE = re.compile(
     r"(?<![\w-])(?:eyJ[\w-]{5,}+\.[\w-]++(?:\.[\w-]*+)?|gh[pousr]_\w{20,}+|github_pat_\w{20,}+|"
     r"glpat-[\w-]{15,}+|xox[a-z]-[\w-]{10,}+|(?:AKIA|ASIA)[0-9A-Z]{16}(?!\w))"
@@ -71,16 +91,45 @@ def is_secret_name(name: str) -> bool:
 
 
 def _value_end(text: str, name: str, start: int) -> int:
-    """Where the secret value that begins at ``start`` ends."""
+    """Where the secret value that begins at ``start`` ends; when unsure, later."""
+    if text.startswith(REDACTED, start):
+        return _end(_WORD_RE, text, start)
     quoted = _QUOTED_RE.match(text, start)
     if quoted is not None:
         return quoted.end()
     lowered = name.lower()
-    whole = lowered.endswith("cookie") or (
-        "authorization" in lowered and _ONE_VALUE_RE.match(text, start) is None
+    if (
+        text[start : start + 1] in ("[", "{", "(")
+        or lowered.endswith("cookie")
+        or ("authorization" in lowered and _ONE_VALUE_RE.match(text, start) is None)
+    ):
+        return len(text)
+    start = _end(_SCHEME_RE, text, start)
+    return max(_end(_PREFIXED_RE, text, start), _end(_WORD_RE, text, start))
+
+
+def _end(pattern: re.Pattern[str], text: str, start: int) -> int:
+    match = pattern.match(text, start)
+    return start if match is None else match.end()
+
+
+def _is_value(text: str, match: re.Match[str]) -> bool:
+    """Whether what follows the secret name of ``match`` is its value."""
+    name, separator = match.groups()
+    if separator == ">":
+        return text[max(0, match.start() - 1) : match.start()] != "/"  # not a closing tag
+    if not separator.isspace():
+        return True
+    if not name.startswith("-"):
+        # "password changed" is a sentence, 'PSK "x"' is not.
+        return text[match.end() : match.end() + 1] in ('"', "'")
+    # In "--auth-user-pass --password x" the first flag has no value.
+    following = _NAME_RE.match(text, match.end())
+    return (
+        following is None
+        or not following[1].startswith("-")
+        or _SECRET_NAME_RE.search(following[1]) is None
     )
-    value = (_REST_RE if whole else _VALUE_RE).match(text, start)
-    return start if value is None else value.end()
 
 
 def _hide_named(text: str) -> str:
@@ -89,21 +138,43 @@ def _hide_named(text: str) -> str:
     done = 0
     for match in _NAME_RE.finditer(text):
         name, separator = match.groups()
-        if match.start() < done or _SECRET_NAME_RE.search(name) is None:
+        if (
+            match.start() < done
+            or _SECRET_NAME_RE.search(name) is None
+            or not _is_value(text, match)
+        ):
             continue
-        # "password changed" is a sentence, "--password x" is not.
-        if separator.isspace() and not name.startswith("-"):
-            continue
-        end = _value_end(text, name, match.end())
+        if separator == ">":
+            tag = text.find("<", match.end())
+            end = len(text) if tag < 0 else tag
+        else:
+            end = _value_end(text, name, match.end())
         if end > match.end():
             parts += (text[done : match.end()], REDACTED)
             done = end
     return "".join(parts) + text[done:] if parts else text
 
 
-def _hide_userinfo(match: re.Match[str]) -> str:
-    _, at, host = match[0].rpartition("@")
-    return f"{REDACTED}@{host}" if at else match[0]
+def _hide_userinfo(text: str) -> str:
+    """Hide user and password in URLs. A password may hold ``/``, ``#`` or ``@``."""
+    parts: list[str] = []
+    done = word_end = 0
+    start = text.find("://")
+    while start >= 0:
+        start += 3
+        if start > word_end:
+            word_end = _end(_URL_WORD_RE, text, start)
+        at = text.rfind("@", start, word_end)
+        if at < 0:
+            start = text.find("://", word_end)
+            continue
+        # Without a colon before the path, or with a port after it, the "@" is in the path.
+        first = _URL_PART_RE.search(text, start, at)
+        if first is None or (first[0] == ":" and _PORT_RE.match(text, first.end()) is None):
+            parts += (text[done:start], REDACTED)
+            done = start = at
+        start = text.find("://", start)
+    return "".join(parts) + text[done:]
 
 
 def _hide_key_blocks(text: str) -> str:
@@ -121,8 +192,13 @@ def hide_secrets(text: str) -> str:
     if "-----BEGIN " in text:
         text = _hide_key_blocks(text)
     if "://" in text:
-        text = _USERINFO_RE.sub(_hide_userinfo, text)
+        text = _hide_userinfo(text)
+    text = _USER_FLAG_RE.sub(rf"\1{REDACTED}", text)
+    lowered = text.lower()
+    if any(program in lowered for program in _SHORT_FLAG_PROGRAMS):
+        text = _SHORT_FLAG_RE.sub(rf"\1{REDACTED}", text)
     text = _hide_named(text)
+    text = _BASIC_RE.sub(rf"\1{REDACTED}", text)
     text = _BEARER_RE.sub(rf"\1{REDACTED}", text)
     return _KNOWN_TOKENS_RE.sub(REDACTED, text)
 
