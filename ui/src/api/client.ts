@@ -188,9 +188,24 @@ async function readJson<T>(path: string, response: Response, signal?: AbortSigna
   }
 }
 
+/** Requests that no user asked for. */
+const automatic = new WeakSet<AbortSignal>()
+
+/**
+ * Say that the request with this signal is made by the page itself. The hub then does
+ * not count it as use of the session, so an open tab still reaches the idle limit.
+ */
+export function markAutomatic(signal: AbortSignal): void {
+  automatic.add(signal)
+}
+
 /** GET `path` and parse the body as JSON; non-2xx responses throw `ApiError`. */
 export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await request(path, { signal, headers: { Accept: 'application/json' } })
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (signal !== undefined && automatic.has(signal)) {
+    headers['X-AuraFarm-Automatic'] = '1'
+  }
+  const response = await request(path, { signal, headers })
   return readJson<T>(path, response, signal)
 }
 

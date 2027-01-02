@@ -21,6 +21,10 @@ class Identity(BaseModel):
     role: Role
 
 
+#: Sent by an open page that reads its data again by itself: not a use of the session.
+#: A request can only give up with it that its own session lasts longer.
+AUTOMATIC_HEADER = "X-AuraFarm-Automatic"
+
 #: Everyone, while login is off (demo mode on this machine only). It has no user row.
 LOCAL_ADMIN = Identity(id=0, username="local", role="admin")
 
@@ -45,7 +49,10 @@ def identify(request: Request) -> Identity | None:
         return LOCAL_ADMIN
     store = login_store(request)
     token = read_token(request)
-    user = None if token is None else store.session_user(token, datetime.now(UTC))
+    if token is None:
+        return None
+    touch = AUTOMATIC_HEADER not in request.headers
+    user = store.session_user(token, datetime.now(UTC), touch=touch)
     if user is None:
         return None
     return Identity(id=user.id, username=user.username, role=user.role)

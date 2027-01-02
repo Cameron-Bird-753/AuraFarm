@@ -281,6 +281,14 @@ def test_the_idle_limit(store: Store, ada: User) -> None:
     assert store.session_user(token, NOW + 13 * DAY) == ada
 
 
+def test_an_automatic_read_does_not_move_the_idle_limit(store: Store, ada: User) -> None:
+    token = _session(store, ada)
+    for day in range(1, 7):
+        assert store.session_user(token, NOW + day * DAY, touch=False) == ada
+
+    assert store.session_user(token, NOW + 7 * DAY, touch=False) is None
+
+
 def test_the_absolute_limit(store: Store, ada: User) -> None:
     token = _session(store, ada)
     for day in range(1, 30):

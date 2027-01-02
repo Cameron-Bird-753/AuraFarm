@@ -32,7 +32,8 @@ const sameHub = (left: HubHealth, right: HubHealth) =>
 export function HubModeProvider({ children }: { children: ReactNode }) {
   const [hub, setHub] = useState<HubState>({ state: 'checking' })
   const refresher = useRef<Refresher | null>(null)
-  const sessionDown = useSession().session.state === 'down'
+  const { session, onHubUp } = useSession()
+  const sessionDown = session.state === 'down'
 
   useEffect(() => {
     let known: HubHealth | null = null
@@ -48,6 +49,7 @@ export function HubModeProvider({ children }: { children: ReactNode }) {
         known = health
         lastNews = Date.now()
         up = true
+        onHubUp()
         // The same object when nothing changed: the pages need not draw again.
         setHub((old) =>
           old.state === 'up' && old.oldNews === null && sameHub(old.health, health)
@@ -75,7 +77,7 @@ export function HubModeProvider({ children }: { children: ReactNode }) {
       started.stop()
       refresher.current = null
     }
-  }, [])
+  }, [onHubUp])
 
   useEffect(() => {
     refresher.current?.hold(sessionDown)

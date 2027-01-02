@@ -534,8 +534,11 @@ class Store:
             )
         return token
 
-    def session_user(self, token: str, now: datetime) -> User | None:
-        """Return the enabled user of a live session, or ``None``."""
+    def session_user(self, token: str, now: datetime, *, touch: bool = True) -> User | None:
+        """Return the enabled user of a live session, or ``None``.
+
+        ``touch=False`` does not count as use: the idle limit goes on.
+        """
         key = token_hash(token)
         with self._lock:
             self._ensure_open()
@@ -552,7 +555,7 @@ class Store:
             ).fetchone()
             if row is None:
                 return None
-            if now - datetime.fromisoformat(last_seen_at) >= TOUCH_EVERY:
+            if touch and now - datetime.fromisoformat(last_seen_at) >= TOUCH_EVERY:
                 try:
                     self._connection.execute(
                         "UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?",
