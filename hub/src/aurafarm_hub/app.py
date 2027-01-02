@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -41,6 +42,7 @@ from aurafarm_hub.inventory import Inventory, load_inventory
 from aurafarm_hub.poller import Poller
 from aurafarm_hub.registry import INSTANCES_FILE, Registry, instance_key
 from aurafarm_hub.runbooks import MAX_RUNS, load_runbooks
+from aurafarm_hub.start import remember_run
 from aurafarm_hub.store import Store, StoreError
 from aurafarm_hub.ui import UiRoute
 
@@ -57,6 +59,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     try:
         store = Store.open(settings.db_path)
         app.state.store = store
+        remember_run(settings, app.state.run_id)
         registry.attach_store(store)
         if settings.poll_seconds > 0:
             poller = Poller(registry, float(settings.poll_seconds))
@@ -158,6 +161,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json" if docs else None,
     )
     app.state.settings = settings
+    app.state.run_id = secrets.token_hex(8)
     app.add_exception_handler(RequestValidationError, _invalid_request)
     app.add_exception_handler(StoreError, _store_failed)
     app.add_middleware(_NoStore)

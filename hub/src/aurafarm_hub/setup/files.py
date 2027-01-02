@@ -5,6 +5,7 @@ See ``docs/architecture/first-run-spec.md`` sections 1, 2 and 4.
 
 from __future__ import annotations
 
+import ctypes
 import os
 import re
 import shutil
@@ -173,8 +174,8 @@ def change_http(text: str, adapter: str, instance: str, http: dict[str, Any]) ->
     return _checked(INSTANCES_FILE, text, expected)
 
 
-def write_private(path: Path, text: str) -> None:
-    """Write ``text`` as UTF-8 in one step, readable by its owner only where that exists."""
+def _write_draft(path: Path, text: str) -> Path:
+    """A new file beside ``path``, readable by its owner only where that exists."""
     path.parent.mkdir(parents=True, exist_ok=True)
     draft = path.with_name(path.name + ".new")
     draft.unlink(missing_ok=True)
@@ -184,9 +185,51 @@ def write_private(path: Path, text: str) -> None:
     try:
         with os.fdopen(handle, "wb") as file:
             file.write(text.encode("utf-8"))
+    except BaseException:
+        draft.unlink(missing_ok=True)
+        raise
+    return draft
+
+
+def write_private(path: Path, text: str) -> None:
+    """Write ``text`` as UTF-8 in one step."""
+    draft = _write_draft(path, text)
+    try:
         os.replace(draft, path)
     finally:
         draft.unlink(missing_ok=True)
+
+
+def replace_secret(path: Path, text: str) -> Path | None:
+    """Write a secret; the file it replaces stays beside it and is returned.
+
+    Both files have the access rights of the old one. The dot in the backup's name keeps it
+    from ever being read as a secret (``SECRET_NAME_PATTERN``).
+    """
+    if not path.exists():
+        write_private(path, text)
+        return None
+    stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    old = path.with_name(f"{path.name}.old-{stamp}")
+    number = 2
+    while old.exists():
+        old, number = path.with_name(f"{path.name}.old-{stamp}_{number}"), number + 1
+    draft = _write_draft(path, text)
+    try:
+        if os.name == "nt":
+            # The one call that gives the new file the permissions of the old one.
+            done = ctypes.WinDLL("kernel32", use_last_error=True).ReplaceFileW(
+                str(path), str(draft), str(old), 0, None, None
+            )
+            if not done:
+                raise ctypes.WinError(ctypes.get_last_error())
+        else:
+            os.chmod(draft, path.stat().st_mode & 0o777)
+            os.link(path, old)
+            os.replace(draft, path)
+    finally:
+        draft.unlink(missing_ok=True)
+    return old
 
 
 def back_up(inventory_dir: Path, private: Path, now: datetime) -> Path:

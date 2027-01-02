@@ -29,6 +29,7 @@ from pydantic import ValidationError
 from aurafarm_hub.config import (
     CONFIG_FILE,
     CONFIG_VAR,
+    ENV_VARS,
     Settings,
     load_settings,
     problem_text,
@@ -40,6 +41,7 @@ from aurafarm_hub.inventory import Inventory, load_inventory
 from aurafarm_hub.inventory.loader import HOST_FILE, SERVICE_FILE
 from aurafarm_hub.registry import INSTANCES_FILE, Instance, Registry, load_instances
 from aurafarm_hub.secrets import (
+    ENV_PREFIX,
     ChainProvider,
     EnvProvider,
     FileProvider,
@@ -70,6 +72,7 @@ from aurafarm_hub.setup.probe import (
     plain,
     probe,
 )
+from aurafarm_hub.start import hub_runs
 
 #: Problems that another certificate file can solve.
 _CERTIFICATE = frozenset({"certificate_unknown", "certificate", "settings"})
@@ -192,6 +195,7 @@ class Wizard:
             manifest, adapter_class = load_adapter(settings.adapters_dir / kind.adapter)
             self.adapters[kind.adapter] = (set(manifest.secrets), adapter_class)
         self.inventory, self.instances = self._read()
+        self.writing = False
 
     # --- reading ---------------------------------------------------------
 
@@ -322,13 +326,18 @@ class Wizard:
                 return answer[0]
             self.talk.say("  Type one of the letters.")
 
-    def connect(self, connection: _Connection) -> bool:
-        """Ask, test and repeat until it works or the person moves on. False: leave it out."""
+    def connect(
+        self, connection: _Connection, *, new_address: bool = False, new_secret: bool = False
+    ) -> bool:
+        """Ask, test and repeat until it works or the person moves on. False: leave it out.
+
+        Every question is asked in here, after the copies that "leave it" goes back to.
+        """
         before_http = dict(connection.http)
         before_secrets = dict(self.typed.values)
-        if "base_url" not in connection.http:
+        if new_address or "base_url" not in connection.http:
             self._ask_address(connection)
-        self._ask_secrets(connection, again=False)
+        self._ask_secrets(connection, again=new_secret)
         while (problem := self._try(connection).problem) is not None:
             choice = self._menu(connection, problem)
             if choice == "a":
@@ -354,6 +363,26 @@ class Wizard:
         names = sorted(path.name for path in folder.iterdir()) if folder.is_dir() else []
         found = [match[1] for name in names if (match := pattern.fullmatch(name))]
         return [name for name in found if name not in here]
+
+    def look_for_secrets(self) -> None:
+        """Say where no saved secret was found, and name files that only miss their place."""
+        names = "|".join(f"{kind.adapter}__[a-z0-9-]+__{kind.secrets[0][0]}" for kind in KINDS)
+        names += "|".join(f"|{kind.adapter}__[a-z0-9-]+__{kind.secrets[-1][0]}" for kind in KINDS)
+        folder = self.settings.secrets_dir
+
+        def there(place: Path, pattern: str) -> list[Path]:
+            found = sorted(place.iterdir()) if place.is_dir() else []
+            return [path for path in found if re.fullmatch(pattern, path.name) and path.is_file()]
+
+        if not there(folder, names):
+            self.talk.say(f"No saved secrets found in {folder}")
+        for path in there(self.private, rf"({names})(\.txt)?"):
+            name = path.name.removesuffix(".txt")
+            self.talk.say(
+                f"  {path}: move it into {folder} with the name {name}, then start again."
+            )
+        for path in there(folder, rf"({names})\.txt"):
+            self.talk.say(f"  {path}: take .txt off its name, then run setup again.")
 
     def _existing(self, kind: Kind) -> list[_Connection]:
         connections = []
@@ -389,19 +418,15 @@ class Wizard:
         for connection in self._existing(kind):
             where = connection.http.get("base_url", "no address")
             self.talk.say(f"  {connection.label} is set up: {where}")
-            if not self.yes("  Keep this address and secret?"):
-                self._ask_address(connection)
-                self._ask_secrets(connection, again=True)
-            self.connect(connection)
+            change = not self.yes("  Keep this address and secret?")
+            self.connect(connection, new_address=change, new_secret=change)
             done.append(connection)
         names = self._known_names(kind)
         for name in names:
             self.talk.say(f"  A saved secret for {kind.title} ({name}) was found.")
             if self.yes(f"  Connect {kind.title} ({name})?"):
                 connection = _Connection(kind, name)
-                if not self.yes("  Use the saved secret?"):
-                    self._ask_secrets(connection, again=True)
-                if self.connect(connection):
+                if self.connect(connection, new_secret=not self.yes("  Use the saved secret?")):
                     done.append(connection)
         if not done and not names and self.yes(f"  Connect {kind.title}?"):
             connection = _Connection(kind, kind.instance)
@@ -508,6 +533,7 @@ class Wizard:
 
     def run(self, repo_root: Path) -> bool:
         """The whole conversation. False when the person did not want it written."""
+        self.look_for_secrets()
         connections = [item for kind in KINDS for item in self.ask_kind(kind)]
         found = [
             Found(item.kind.adapter, item.instance, item.http["base_url"], item.result.entities)
@@ -525,8 +551,9 @@ class Wizard:
         self.show(connections, added, texts)
         if (texts or self.typed.values) and not self.yes("Write this?"):
             return False
+        self._wait_for_stop(connections)
         self.write(texts, remembered | offered(found) | chosen, repo_root)
-        waiting = [item for item in connections if item.result is None or item.result.problem]
+        waiting = [item for item in connections if item.result and item.result.problem]
         for item in waiting:
             self.talk.say(f"  Still to solve: {item.label}. AuraFarm shows it as not connected.")
         if not connections:
@@ -535,15 +562,39 @@ class Wizard:
             )
         return True
 
+    def _wait_for_stop(self, connections: list[_Connection]) -> None:
+        """A running hub knows the old address and reads the new secret: it has to stop first."""
+        old = {(item.adapter, item.instance): item.config.get("http") for item in self.instances}
+        moved = [
+            item.label
+            for item in connections
+            if item.existing
+            and (old[item.kind.adapter, item.instance] or {}).get("base_url")
+            != item.http.get("base_url")
+            and any(item.secret_name(name) in self.typed.values for name, _ in item.kind.secrets)
+        ]
+        while moved and hub_runs(self.settings):
+            self.talk.say(
+                f"AuraFarm is running. It would send the new secret of {', '.join(moved)} to the "
+                "old address."
+            )
+            self.talk.ask("Stop it (Ctrl+C in its window), then press Enter here: ")
+
     def write(self, texts: dict[str, str], memory: set[str], repo_root: Path) -> None:
         directory = self.settings.inventory_dir
         if texts and any(directory.glob("*.yaml")):
             backup = files.back_up(directory, self.private, datetime.now())
             self.talk.say(f"  Your old inventory files were copied to {backup}")
-        for name, value in self.typed.values.items():
-            files.write_private(self.settings.secrets_dir / name, value)
+        self.writing = True
         for name, text in texts.items():
             files.write_private(directory / name, text)
+        # After the addresses: a stop in between must not leave a new secret with an old address.
+        for name, value in self.typed.values.items():
+            if self.saved.get(name) == value:
+                continue
+            old = files.replace_secret(self.settings.secrets_dir / name, value)
+            if old is not None:
+                self.talk.say(f"  The old secret was kept as {old.name}; delete it when all works.")
         files.write_private(self.private / files.MEMORY_FILE, files.memory_text(memory))
         config = self.private / CONFIG_FILE
         if not config.exists():
@@ -647,27 +698,40 @@ def run(
             return 1
         if config or ready.get("AURAFARM_MODE") or ready.get("AURAFARM_INVENTORY"):
             return 0
+    wizard: Wizard | None = None
+
+    def ending() -> str:
+        if wizard is None or not wizard.writing:
+            return "Nothing was written."
+        return "Your settings are only partly written. Run setup again: it goes on from there."
+
     try:
         talk.say("AuraFarm setup. It only reads from your services. Ctrl+C stops it at any time.\n")
         private = _ask_private(talk, args.private_folder, repo_root)
         talk.say(f"Private folder: {private}")
-        wizard = Wizard(talk, _settings(private, repo_root), private, env, make_transport)
+        settings = _settings(private, repo_root)
+        if env.get("AURAFARM_PORT", "").isdecimal():  # where a running hub is
+            settings = settings.model_copy(update={"port": int(env["AURAFARM_PORT"])})
+        wizard = Wizard(talk, settings, private, env, make_transport)
         if not wizard.run(repo_root):
             talk.say("Nothing was written.")
             return 1
     except (EOFError, KeyboardInterrupt):
-        print("\nStopped. Nothing was written.", file=sys.stderr)
+        print(f"\nStopped. {ending()}", file=sys.stderr)
         return 1
     except OSError as exc:
-        print(f"error: {exc.strerror or type(exc).__name__}: {exc.filename}", file=sys.stderr)
+        text = f"{exc.strerror or type(exc).__name__}: {exc.filename}"
+        print(f"error: {text}\n{ending()}", file=sys.stderr)
         return 1
     except (SetupError, ValueError) as exc:
         text = problem_text(exc) if isinstance(exc, ValueError) else str(exc)
-        print(f"error: {text}\nNothing was written.", file=sys.stderr)
+        print(f"error: {text}\n{ending()}", file=sys.stderr)
         return 1
-    by_hand = [name for name in ("AURAFARM_MODE", "AURAFARM_INVENTORY", CONFIG_VAR) if name in env]
+    known = {CONFIG_VAR, *ENV_VARS.values()}
+    by_hand = sorted(name for name in env if name in known or name.startswith(ENV_PREFIX))
     if by_hand:
-        talk.say(f"\nNote: {' and '.join(by_hand)} is set here and wins over this folder.")
+        names = ", ".join(by_hand)
+        talk.say(f"\nNote: set in this terminal, and will win over what setup wrote: {names}")
     if not args.if_needed:
         talk.say("\nIf AuraFarm is running, stop it (Ctrl+C) and start it again to see the change.")
     return 0

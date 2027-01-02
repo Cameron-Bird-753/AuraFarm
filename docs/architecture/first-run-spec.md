@@ -38,7 +38,14 @@ folder's Windows permissions; on Linux and macOS secret files get mode 0600.
    rights, unsupported version, another kind of answer.
 4. After a failure: try again, change the address or the secret, give a CA file, save it anyway (the hub keeps trying), or leave
    it out. One failing service never stops the others.
-5. Shows what it will write, asks, and writes only then. Ctrl+C before that changes nothing.
+   "Leave it" goes back to the address and the secret from before the first question. A `ca_bundle` is trusted also when its
+   form is not strict X.509 (Proxmox makes such a CA); chain, dates and name are always checked. A system proxy is ignored, by setup and hub.
+5. Shows what it will write, asks, and writes only then. Ctrl+C before that changes nothing; a stop during the writing says that
+   it is partly written, and setup can be run again. Addresses are written before secrets, and when both changed, a running hub
+   must be stopped first: it would send the new secret to the old address.
+6. A replaced secret stays beside the new one as `<name>.old-<time>`, with the same access rights. Names with a dot are never read as secrets.
+7. Says when the folder has no saved secrets, when a secret file is in the wrong place or ends in `.txt`, and which `AURAFARM_*`
+   variables win over what was written.
 
 ## 4. Inventory from discovery
 Ids are lower-case slugs made from the names, unique, at most 63 characters.
@@ -65,13 +72,13 @@ The hub reads the inventory at start: restart it after setup.
 - `index.html` is `no-cache`; files under `assets/` have a hash in their name and are cached for a year. Types come from a fixed
   list, not from the Windows registry. The page has a Content-Security-Policy that allows its own files only.
 - Without a build `/` says how to make one.
-- `python -m aurafarm_hub start [--no-browser]` is the hub with a check that the port is free (or that AuraFarm already runs there) and
+- `python -m aurafarm_hub start [--no-browser]` is the hub with a check that the port is free (or that this AuraFarm already runs there: same mode, data folder and inventory, known by the random `run` of `/api/health` and `data/running.json`; another one is an error) and
   the browser opened when it answers. `python -m aurafarm_hub user first-admin` asks for the first admin if there is none.
 
 ## 6. `start-aurafarm.ps1`
 Windows PowerShell 5.1 and 7, from any folder, ASCII only. Makes `.venv` (Python 3.12 or later; 3.13 first) and installs
 `requirements.txt` when it changed; runs `npm ci` when `package-lock.json` changed and the build when a source is newer (Node 24);
-then `setup --if-needed`, `user first-admin`, `start`. `-Setup` runs setup again, `-PrivateFolder` names the folder, `-Port`
+then `setup --if-needed`, `user first-admin`, `start`. A `.venv` with a Python that is older or broken is an error. `-Setup` runs setup again, `-PrivateFolder` names the folder, `-Port`
 another port, `-NoBrowser` opens nothing. A `node_modules` that is a link is never reinstalled. It leaves the caller's
 environment as it was.
 

@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import getpass
+import os
 import socket
 import ssl
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
@@ -16,7 +19,8 @@ from aurafarm_hub.app import create_app
 from aurafarm_hub.config import load_settings, saved_config
 from aurafarm_hub.inventory import load_inventory
 from aurafarm_hub.registry import load_instances
-from aurafarm_hub.setup import probe, wizard
+from aurafarm_hub.secrets import FileProvider
+from aurafarm_hub.setup import files, probe, wizard
 from aurafarm_mocklab.app import create_app as mocklab
 
 REPO = Path(__file__).resolve().parents[2]
@@ -508,3 +512,244 @@ def test_bad_addresses(typed: str) -> None:
     with pytest.raises(ValueError) as error:
         wizard.clean_address(typed)
     assert "pw" not in str(error.value)
+
+
+# --- when things go wrong half way ------------------------------------------
+
+HA = "homeassistant__ha__token"
+
+
+def _refuse(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(401, json={})
+
+
+def _secret(home: Home) -> Path:
+    return home.private / "secrets" / HA
+
+
+def test_leave_it_as_it_was_keeps_the_saved_secret_and_address(home: Home) -> None:
+    first_run(home)
+    before = home.files()
+    home.lab.replace("bad.test", _refuse)
+    talk = Script(
+        KEEP,
+        ("Add another", ""),
+        ("Keep this address", "n"),
+        ("Address", "https://bad.test"),
+        ("long-lived", "TYPO"),
+        ("Your choice", "l"),
+        KEEP,
+        ("Enter =", ""),
+    )
+    assert home.setup(talk) == 0, talk.text
+    assert home.files() == before
+
+
+def test_leave_it_out_keeps_the_secret_that_was_found(home: Home) -> None:
+    home.save_secrets()
+    home.lab.replace("ha.test", _refuse)
+    answers = connect_all()
+    answers[5:7] = [
+        ("Use the saved secret?", "n"),
+        ("Address", "ha.test"),
+        ("long-lived", "TYPO"),
+        ("Your choice", "l"),
+    ]
+    talk = Script(*answers, ("Enter =", ""), ("Write this?", ""))
+    assert home.setup(talk) == 0, talk.text
+    assert _secret(home).read_text(encoding="utf-8") == "made-up-ha-token"
+
+
+def test_a_replaced_secret_stays_beside_the_new_one_and_is_never_read(home: Home) -> None:
+    first_run(home)
+    home.lab.replace("ha.test", _refuse)
+    talk = Script(
+        KEEP,
+        ("Add another", ""),
+        KEEP,
+        ("Your choice", "s"),
+        ("long-lived", "new-one"),
+        ("Your choice", "k"),
+        KEEP,
+        ("Enter =", ""),
+        ("Write this?", ""),
+    )
+    assert home.setup(talk) == 0, talk.text
+    assert _secret(home).read_text(encoding="utf-8") == "new-one"
+    (old,) = _secret(home).parent.glob(HA + ".old-*")
+    assert old.read_text(encoding="utf-8") == "made-up-ha-token"
+    assert old.name in talk.text
+    with pytest.raises(ValueError):
+        FileProvider(old.parent).get(old.name)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="file modes")
+def test_old_and_new_secret_keep_the_mode(tmp_path: Path) -> None:
+    path = tmp_path / "token"
+    path.write_text("old", encoding="utf-8")
+    path.chmod(0o640)
+    old = files.replace_secret(path, "new")
+    assert old is not None
+    assert (path.stat().st_mode & 0o777, old.stat().st_mode & 0o777) == (0o640, 0o640)
+
+
+def _rights(path: Path) -> list[str]:
+    done = subprocess.run(["icacls", str(path)], check=True, capture_output=True)
+    text = done.stdout.decode(errors="replace").replace(str(path), "")
+    return text.split("\r\n\r\n")[0].split()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows permissions")
+def test_old_and_new_secret_keep_the_permissions(tmp_path: Path) -> None:
+    path = tmp_path / "token"
+    path.write_text("old", encoding="utf-8")
+    only_me = ["/inheritance:r", "/grant:r", f"{getpass.getuser()}:F"]
+    subprocess.run(["icacls", str(path), *only_me], check=True, capture_output=True)
+    wanted = _rights(path)
+    assert "(I)" not in " ".join(wanted)
+
+    old = files.replace_secret(path, "new")
+
+    assert old is not None
+    assert path.read_text(encoding="utf-8") == "new"
+    assert [_rights(path), _rights(old)] == [wanted, wanted]
+
+
+@pytest.mark.parametrize("error", [KeyboardInterrupt(), PermissionError(13, "denied", "x.yaml")])
+def test_a_stop_while_writing_says_so_and_setup_can_go_on(
+    home: Home,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    error: BaseException,
+) -> None:
+    home.save_secrets()
+    write = files.write_private
+
+    def broken(path: Path, text: str) -> None:
+        if path.name == "services.yaml":
+            raise error
+        write(path, text)
+
+    monkeypatch.setattr(files, "write_private", broken)
+    assert home.setup(Script(*connect_all(), ("Enter =", ""), ("Write this?", ""))) == 1
+    said = capsys.readouterr().err
+    assert "Nothing was written" not in said
+    assert "partly written" in said.lower()
+
+    monkeypatch.setattr(files, "write_private", write)
+    talk = Script(*connect_all(), ("Enter =", ""), ("Write this?", ""))
+    assert home.setup(talk) == 0, talk.text
+    assert len(load_inventory(home.inventory).services) == 6
+    assert saved_config(home.repo) is not None
+
+
+def test_a_file_error_before_writing_says_that_nothing_was_written(
+    home: Home, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def full(*args: object) -> None:
+        raise OSError(28, "No space left", "x")
+
+    monkeypatch.setattr(wizard.Wizard, "check", full)
+    home.save_secrets()
+    assert home.setup(Script(*connect_all(), ("Enter =", ""))) == 1
+    assert "Nothing was written" in capsys.readouterr().err
+
+
+def test_a_new_secret_never_meets_an_old_address(
+    home: Home, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first_run(home)
+    order: list[str] = []
+    write, replace = files.write_private, files.replace_secret
+
+    def note_write(path: Path, text: str) -> None:
+        order.append(path.name)
+        write(path, text)
+
+    def note_replace(path: Path, text: str) -> Path | None:
+        order.append(path.name)
+        return replace(path, text)
+
+    monkeypatch.setattr(files, "write_private", note_write)
+    monkeypatch.setattr(files, "replace_secret", note_replace)
+    running = [True, True, False]
+    monkeypatch.setattr(wizard, "hub_runs", lambda settings: running.pop(0))
+    home.lab.apps["new.test"] = home.lab.apps["ha.test"]
+    talk = Script(
+        KEEP,
+        ("Add another", ""),
+        ("Keep this address", "n"),
+        ("Address", "new.test"),
+        ("long-lived", "new-one"),
+        KEEP,
+        ("Enter =", ""),
+        ("Write this?", ""),
+        ("Stop it", ""),
+        ("Stop it", ""),
+    )
+    assert home.setup(talk) == 0, talk.text
+    assert running == []
+    assert "old address" in talk.text
+    assert order.index("instances.yaml") < order.index(HA)
+
+
+NOTHING = [(f"Connect {name}?", "n") for name in ("Proxmox VE", "Home Assistant", "Frigate")]
+
+
+def test_a_folder_without_saved_secrets_is_named(home: Home) -> None:
+    talk = Script(*NOTHING, ("Write this?", "n"))
+    home.setup(talk)
+    assert f"No saved secrets found in {home.private / 'secrets'}" in talk.text
+
+
+def test_secret_files_in_the_wrong_place_are_named_without_their_text(home: Home) -> None:
+    (home.private / "secrets").mkdir(parents=True)
+    (home.private / HA).write_text(TOKEN, encoding="utf-8")
+    (home.private / "secrets" / (HA + ".txt")).write_text(TOKEN, encoding="utf-8")
+    talk = Script(*NOTHING, ("Write this?", "n"))
+    home.setup(talk)
+    assert "No saved secrets found in" in talk.text
+    assert f"{home.private / HA}: move it into" in talk.text
+    assert f"{HA}.txt: take .txt off its name" in talk.text
+    assert TOKEN not in talk.text
+
+
+def test_saved_secrets_need_no_such_line(home: Home) -> None:
+    assert "No saved secrets" not in first_run(home).text
+
+
+def test_variables_that_win_over_what_setup_wrote_are_named(home: Home) -> None:
+    home.save_secrets()
+    env = {"AURAFARM_DATA": "x", "AURAFARM_PORT": "9000", "AURAFARM_SECRET_TOKEN": TOKEN}
+    talk = Script(*connect_all(), ("Enter =", ""), ("Write this?", ""))
+    assert home.setup(talk, env) == 0, talk.text
+    assert "AURAFARM_DATA, AURAFARM_PORT, AURAFARM_SECRET_TOKEN" in talk.text
+    assert "win over what setup wrote" in talk.text
+    assert TOKEN not in talk.text
+
+
+def _untrusted(code: int) -> Callable[[httpx.Request], httpx.Response]:
+    error = ssl.SSLCertVerificationError(1, "x")
+    error.verify_code, error.verify_message = code, "x"
+
+    def fail(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("x") from error
+
+    return fail
+
+
+@pytest.mark.parametrize("code", [18, 62])
+def test_frigates_own_certificate_gets_an_answer_that_works(home: Home, code: int) -> None:
+    home.save_secrets()
+    home.lab.replace("nvr.test", _untrusted(code))
+    talk = Script(
+        ("Connect Proxmox VE (pve2)?", "n"),
+        ("Connect Home Assistant (ha)?", "n"),
+        *connect_all()[7:],
+        ("Your choice", "l"),
+        ("Write this?", "n"),
+    )
+    home.setup(talk)
+    assert "address of your proxy" in talk.text
+    assert "certificate with the right name" in talk.text
+    assert "192.168" not in talk.text

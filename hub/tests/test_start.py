@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import builtins
 import getpass
+import json
 import socket
 import threading
 import time
@@ -14,8 +15,10 @@ from pathlib import Path
 import pytest
 import uvicorn
 from aurafarm_hub import __main__, start
+from aurafarm_hub.app import create_app
 from aurafarm_hub.config import Settings, load_settings, saved_config_pointer, with_saved_config
 from aurafarm_hub.store import Store
+from fastapi.testclient import TestClient
 
 PASSWORD = "made-up password 1"
 
@@ -68,13 +71,53 @@ def test_a_port_of_another_program_is_named(
     assert opened == []
 
 
-def test_a_hub_that_runs_already_is_opened(servers: list[HTTPServer], opened: list[str]) -> None:
-    servers.append(_server(b'{"status": "ok", "mode": "live", "contract": 1}'))
-    settings = Settings(port=servers[0].server_port)
+def _hub(run: str, mode: str = "live") -> bytes:
+    return json.dumps({"status": "ok", "mode": mode, "contract": 1, "run": run}).encode()
+
+
+def _live(folder: Path, port: int) -> Settings:
+    return Settings(mode="live", port=port, inventory_dir=folder / "inv", data_dir=folder)
+
+
+def test_a_hub_that_runs_already_is_opened(
+    tmp_path: Path, servers: list[HTTPServer], opened: list[str]
+) -> None:
+    servers.append(_server(_hub("abc")))
+    settings = _live(tmp_path, servers[0].server_port)
+    start.remember_run(settings, "abc")
     assert start.before(settings, open_browser=False) == 0
     assert opened == []
     assert start.before(settings, open_browser=True) == 0
     assert opened == [f"http://127.0.0.1:{settings.port}/"]
+
+
+@pytest.mark.parametrize("other", ["demo", "inventory", "run", "no record"])
+def test_a_hub_with_other_data_is_not_taken_for_this_one(
+    tmp_path: Path,
+    servers: list[HTTPServer],
+    opened: list[str],
+    capsys: pytest.CaptureFixture[str],
+    other: str,
+) -> None:
+    servers.append(_server(_hub("abc", "demo" if other == "demo" else "live")))
+    settings = _live(tmp_path, servers[0].server_port)
+    if other != "no record":
+        start.remember_run(settings, "xyz" if other == "run" else "abc")
+    if other == "inventory":
+        settings = settings.model_copy(update={"inventory_dir": tmp_path / "another"})
+    assert start.before(settings, open_browser=True) == 3
+    said = capsys.readouterr().err
+    assert "other data" in said
+    assert ("demo mode" if other == "demo" else "live mode") in said
+    assert opened == []
+
+
+def test_a_real_hub_is_known_again(tmp_path: Path) -> None:
+    demo = Settings(data_dir=tmp_path)
+    with TestClient(create_app(demo)) as client:
+        body = client.get("/api/health").json()
+        assert start._is_mine(demo, body)
+        assert not start._is_mine(demo.model_copy(update={"inventory_dir": tmp_path}), body)
 
 
 def test_the_browser_opens_once_the_hub_answers(

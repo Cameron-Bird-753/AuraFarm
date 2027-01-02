@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import json
 import socket
 import sys
 import threading
 import time
 import webbrowser
+from typing import Any
 
 import httpx
 
 from aurafarm_hub.config import Settings
 
+#: In the data folder: which run of the hub uses it, and with which inventory.
+RUN_FILE = "running.json"
 #: Seconds to wait for the hub to answer before the browser is opened.
 WAIT_SECONDS = 30.0
 
@@ -35,15 +39,39 @@ def _answers(settings: Settings) -> bool:
         return False
 
 
-def _hub_mode(settings: Settings) -> str | None:
-    """The mode of the AuraFarm hub that already has the port, or ``None`` for anything else."""
+def remember_run(settings: Settings, run: str) -> None:
+    """Note in the data folder which run uses it; ``run`` is what ``/api/health`` shows."""
+    text = json.dumps({"run": run, "inventory": str(settings.inventory_dir.resolve())})
+    try:
+        (settings.data_dir / RUN_FILE).write_text(text, encoding="utf-8")
+    except OSError:  # a later start then asks the person instead of guessing
+        return
+
+
+def _is_mine(settings: Settings, body: dict[str, Any]) -> bool:
+    """Whether the hub that sent ``body`` has the mode, data and inventory of ``settings``."""
+    try:
+        noted = json.loads((settings.data_dir / RUN_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    wanted = {"run": body.get("run"), "inventory": str(settings.inventory_dir.resolve())}
+    return body.get("mode") == settings.mode and noted == wanted
+
+
+def hub_runs(settings: Settings) -> bool:
+    """Whether an AuraFarm hub answers on the port."""
+    return _answers(settings) and _hub(settings) is not None
+
+
+def _hub(settings: Settings) -> dict[str, Any] | None:
+    """What the AuraFarm hub on the port says about itself, or ``None`` for anything else."""
     try:
         with httpx.Client(trust_env=False, timeout=3.0) as client:
             body = client.get(address(settings) + "api/health").json()
     except (httpx.HTTPError, ValueError):
         return None
     if isinstance(body, dict) and "contract" in body and body.get("mode") in ("demo", "live"):
-        return body["mode"]
+        return body
     return None
 
 
@@ -63,9 +91,18 @@ def _may_bind(settings: Settings) -> bool:
 def before(settings: Settings, *, open_browser: bool) -> int | None:
     """Return an exit code when the hub cannot or need not start, else ``None``."""
     if _answers(settings):
-        mode = _hub_mode(settings)
-        if mode is not None:
-            print(f"AuraFarm already runs ({mode} mode): {address(settings)}")
+        body = _hub(settings)
+        if body is not None and not _is_mine(settings, body):
+            print(
+                f"error: another AuraFarm ({body['mode']} mode) already runs at "
+                f"{address(settings)}, with other data than this start would use.\n"
+                "Stop it (Ctrl+C in its window) and run this again, or choose another port: "
+                ".\\start-aurafarm.ps1 -Port 8471 (or set AURAFARM_PORT).",
+                file=sys.stderr,
+            )
+            return 3
+        if body is not None:
+            print(f"AuraFarm already runs ({body['mode']} mode): {address(settings)}")
             if open_browser:
                 webbrowser.open(address(settings))
             return 0

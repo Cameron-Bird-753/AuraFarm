@@ -65,6 +65,10 @@ function Get-Text([string]$Path) {
 }
 
 function Install-Python {
+    if ((Test-Path -LiteralPath $python) -and -not (Test-Python $python @())) {
+        Stop-WithMessage ("The Python in $venv does not start or is older than 3.12.`n" +
+            "Delete that folder and run this again: it is made anew.")
+    }
     $wanted = Get-Text (Join-Path $root 'requirements.txt')
     $stamp = Join-Path $venv 'aurafarm-requirements.txt'
     if ((Test-Path -LiteralPath $python) -and ((Get-Text $stamp) -ceq $wanted)) { return }
@@ -86,7 +90,7 @@ function Test-UiBuild {
     if (-not (Test-Path -LiteralPath $page)) { return $false }
     $built = (Get-Item -LiteralPath $page).LastWriteTimeUtc
     $sources = @(Get-ChildItem -LiteralPath (Join-Path $ui 'src') -Recurse)
-    foreach ($name in 'src', 'index.html', 'vite.config.ts', 'package.json', 'package-lock.json') {
+    foreach ($name in 'src', 'index.html', 'vite.config.ts', 'tsconfig.json', 'package.json', 'package-lock.json') {
         $sources += Get-Item -LiteralPath (Join-Path $ui $name)
     }
     return -not ($sources | Where-Object { $_.LastWriteTimeUtc -gt $built } | Select-Object -First 1)

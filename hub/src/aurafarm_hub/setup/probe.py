@@ -74,7 +74,7 @@ KINDS: tuple[Kind, ...] = (
         adapter="frigate",
         title="Frigate",
         instance="nvr",
-        example="https://frigate.example.com, or https://192.168.1.30:8971 without a proxy",
+        example="https://frigate.example.com",
         secrets=(("username", "user name"), ("password", "password")),
         refused=(
             "Enter the name and password of a Frigate user again. If they are right, check that "
@@ -168,7 +168,15 @@ def _causes(exc: BaseException | None) -> Iterator[BaseException]:
         todo.extend((item.__cause__, item.__context__))
 
 
-def _certificate(error: ssl.SSLCertVerificationError, host: str) -> Problem:
+#: Frigate makes itself a certificate without a name, which no address can match.
+_FRIGATE_CERTIFICATE = (
+    "The certificate that Frigate makes itself names no address, so it can never be checked, "
+    "also not as a file. Use the address of your proxy, or give Frigate a certificate with the "
+    "right name."
+)
+
+
+def _certificate(kind: Kind, error: ssl.SSLCertVerificationError, host: str) -> Problem:
     """OpenSSL's verify codes: 10 expired, 62 and 64 another name, 18 to 21 unknown issuer."""
     if error.verify_code == 10:
         return Problem(
@@ -180,14 +188,19 @@ def _certificate(error: ssl.SSLCertVerificationError, host: str) -> Problem:
         return Problem(
             "certificate_name",
             f"The certificate is not for the name {urlsplit('//' + host).hostname}.",
-            "Use the exact name the certificate was made for, not the IP address or a short name.",
+            _FRIGATE_CERTIFICATE
+            if kind.adapter == "frigate"
+            else "Use the exact name the certificate was made for, not the IP address or a short "
+            "name.",
         )
     if error.verify_code in (18, 19):
         return Problem(
             "certificate_unknown",
             f"{host} uses a certificate that it made itself, and this PC does not trust it.",
-            "Use the address of your proxy if it has a public certificate. Or save the service's "
-            "certificate (or its CA) as a .pem file and choose c.",
+            _FRIGATE_CERTIFICATE + " If it has one from your own CA, choose c for the CA's file."
+            if kind.adapter == "frigate"
+            else "Use the address of your proxy if it has a public certificate. Or save the "
+            "service's certificate (or its CA) as a .pem file and choose c.",
         )
     if error.verify_code in (20, 21):
         return Problem(
@@ -205,14 +218,14 @@ def _certificate(error: ssl.SSLCertVerificationError, host: str) -> Problem:
     )
 
 
-def _network(error: Exception, url: str) -> Problem:
+def _network(kind: Kind, error: Exception, url: str) -> Problem:
     """Why no answer came."""
     parts = urlsplit(url)
     host, where = parts.hostname or url, parts.netloc
     causes = list(_causes(error))
     for cause in causes:
         if isinstance(cause, ssl.SSLCertVerificationError):
-            return _certificate(cause, where)
+            return _certificate(kind, cause, where)
     if any(isinstance(cause, socket.gaierror) for cause in causes):
         return Problem(
             "name_not_found",
@@ -322,7 +335,7 @@ def _status(kind: Kind, answer: _Answer, url: str) -> Problem | None:
 def _problem(kind: Kind, url: str, watch: _Watch, code: ErrorCode, detail: str) -> Problem:
     """Turn the adapter's code into words, with what the transport saw."""
     if watch.error is not None:
-        return _network(watch.error, url)
+        return _network(kind, watch.error, url)
     if code is ErrorCode.TIMEOUT or watch.waiting:
         return _slow(url)
     if watch.answer is None:  # the adapter never sent anything
