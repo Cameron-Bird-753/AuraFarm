@@ -43,6 +43,11 @@ class ProxmoxAdapter:
         self._http = HttpConfig.from_config(config)
         self._secrets = secrets
         self._transport = transport
+        self._seen: dict[str, Health] = {}
+
+    def entity_health(self, entity_id: str) -> Health | None:
+        """What the last answer said about one node, guest or storage; asks nothing."""
+        return self._seen.get(parse_id(entity_id)[2])
 
     def auth_headers(self) -> dict[str, str]:
         """Read the API token and return the Authorization header for Proxmox."""
@@ -87,6 +92,7 @@ class ProxmoxAdapter:
                     )
                 nodes = _data(await get_json(client, "/api2/json/nodes"), list)
         except AdapterHttpError as err:
+            self._seen = {}
             return health_from_error(err)
         named = [n for n in nodes if isinstance(n, dict) and isinstance(n.get("node"), str)]
         if not named:
@@ -106,8 +112,20 @@ class ProxmoxAdapter:
             headers = self.auth_headers()
         except ValueError:
             raise AdapterHttpError(ErrorCode.AUTH_FAILED, _TOKEN_FORM) from None
-        async with make_client(self._http, headers=headers, transport=self._transport) as client:
-            return _data(await get_json(client, "/api2/json/cluster/resources"), list)
+        try:
+            async with make_client(
+                self._http, headers=headers, transport=self._transport
+            ) as client:
+                found = _data(await get_json(client, "/api2/json/cluster/resources"), list)
+        except AdapterHttpError:
+            self._seen = {}
+            raise
+        self._seen = {
+            native_id: health
+            for native_id, item in _native_items(found).items()
+            if (health := _item_health(item)) is not None
+        }
+        return found
 
     async def discover(self) -> list[Entity]:
         """Return nodes, guests and storage of this instance, sorted by id."""
@@ -283,6 +301,20 @@ def _native_items(resources: list[Any]) -> dict[str, _Item]:
 
 def _health(status: HealthStatus, reason: ErrorCode | None, detail: str) -> Health:
     return Health(status=status, reason=reason, detail=detail, checked_at=datetime.now(UTC))
+
+
+def _item_health(item: _Item) -> Health | None:
+    """The state Proxmox reports; ``None`` when it says ``unknown`` or nothing."""
+    status = item.raw.get("status")
+    if not isinstance(status, str) or status in ("", "unknown"):
+        return None
+    if status in ("running", "online", "available"):
+        return _health(HealthStatus.UP, None, status)
+    if status == "stopped":
+        return _health(HealthStatus.DOWN, ErrorCode.SWITCHED_OFF, "switched off in Proxmox")
+    if status == "offline":
+        return _health(HealthStatus.DOWN, ErrorCode.UNREACHABLE, "offline")
+    return _health(HealthStatus.DEGRADED, ErrorCode.DEGRADED, status[:40])
 
 
 def _major(version: Any) -> int | None:

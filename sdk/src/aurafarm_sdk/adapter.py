@@ -20,7 +20,13 @@ class Adapter(Protocol):
     ``state(entity_id)``, ``metrics()`` and ``checks()`` are discovered with
     ``hasattr`` when the manifest declares the matching capability. An
     adapter that keeps a client open has an async ``aclose()``; the hub calls it
-    at shutdown. Write actions, backup and restore are not part of v1.
+    at shutdown. An adapter that sees the state of its entities in the answers it reads
+    anyway has ``entity_health(entity_id) -> Health | None``: a plain function that asks the
+    service nothing and returns ``None`` for what it has not seen. Its attribute
+    ``instance_entity`` is the native id that stands for the instance itself, whose health
+    is ``health()``. Without the method every entity has the instance's health.
+
+    Write actions, backup and restore are not part of v1.
     """
 
     adapter_id: str

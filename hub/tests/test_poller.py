@@ -39,6 +39,9 @@ class _FakeRegistry:
     async def sample_metrics(self, key: str) -> None:
         self.sampled.append(key)
 
+    async def record_entities(self, key: str) -> None:
+        pass
+
     def redact(self, text: str) -> str:
         return text
 

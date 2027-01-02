@@ -57,8 +57,9 @@ class Poller:
         """Check every instance each interval until the task is cancelled."""
         slots = asyncio.Semaphore(MAX_POLLS)
         while True:
-            await asyncio.sleep(self._interval)
+            # At once after a start: the states of machines are known from here only.
             await asyncio.gather(*(self._poll(key, slots) for key in self._registry.instances))
+            await asyncio.sleep(self._interval)
 
     async def _poll(self, key: str, slots: asyncio.Semaphore) -> None:
         """Check one instance, then sample its metrics; failures are only logged."""
@@ -76,6 +77,14 @@ class Poller:
             except Exception as exc:
                 logger.warning(
                     "metrics poll failed for %s: %s",
+                    key,
+                    self._registry.redact(str(exc)),
+                )
+            try:
+                await self._registry.record_entities(key)
+            except Exception as exc:
+                logger.warning(
+                    "history of the entities of %s failed: %s",
                     key,
                     self._registry.redact(str(exc)),
                 )

@@ -62,6 +62,8 @@ _SECRET_ERRORS = (SecretMissingError, SecretUnreadableError, PermissionError)
 METRICS_MAX_AGE = 15.0
 #: Seconds all adapters together get to close their clients at shutdown.
 CLOSE_SECONDS = 2.0
+#: Seconds the state of one machine or camera counts as known; longer with a slow poller.
+ENTITY_MAX_AGE = 180.0
 #: Instances one API request asks at the same time.
 MAX_ASKED = 4
 #: CPU samples kept per host, in memory only.
@@ -204,6 +206,7 @@ class Registry:
         self._metrics_locks: dict[str, asyncio.Lock] = {}
         self._cpu_history: dict[str, deque[float]] = {}
         self._store: Store | None = None
+        self._tracked: set[str] = set()
         self._secret_values = _TrackingProvider(
             ChainProvider([EnvProvider(), FileProvider(settings.secrets_dir)])
         )
@@ -416,14 +419,53 @@ class Registry:
     async def entity_healths(self, entities: Iterable[str | None]) -> list[Health | None]:
         """Return the health of the instance owning each entity, in order.
 
-        Each instance is asked once, however many entities it owns. The answer is
-        ``None`` for no entity and for an instance that is not configured.
+        Each instance is asked once, however many entities it owns. An entity with a
+        state of its own (a machine, a camera) gets that one, from what the adapter has
+        read already. The answer is ``None`` when that state is not known, for no entity
+        and for an instance that is not configured.
         """
+        asked = list(entities)
         owners = [
-            None if entity is None else instance_key(*parse_id(entity)[:2]) for entity in entities
+            None if entity is None else instance_key(*parse_id(entity)[:2]) for entity in asked
         ]
         healths = await ask_each(self.health, (key for key in owners if key in self._adapters))
-        return [healths.get(key) for key in owners]
+        return [
+            None if entity is None or key not in healths else self._own_health(entity, healths[key])
+            for entity, key in zip(asked, owners, strict=True)
+        ]
+
+    def has_own_health(self, entity: str) -> bool:
+        """Whether the adapter can tell this entity's state from the instance's."""
+        adapter_id, instance, native = parse_id(entity)
+        adapter = self._adapters.get(instance_key(adapter_id, instance))
+        return hasattr(adapter, "entity_health") and native != getattr(
+            adapter, "instance_entity", None
+        )
+
+    def _own_health(self, entity: str, instance: Health) -> Health | None:
+        """The entity's state; a broken connection explains more than an old or missing one."""
+        if instance.status is HealthStatus.DOWN or not self.has_own_health(entity):
+            return instance
+        own = self._adapters[instance_key(*parse_id(entity)[:2])].entity_health(entity)
+        limit = max(ENTITY_MAX_AGE, 2.5 * self._settings.poll_seconds)
+        if own is not None and (datetime.now(UTC) - own.checked_at).total_seconds() <= limit:
+            return own
+        return None if instance.status is HealthStatus.UP else instance
+
+    def track(self, entities: Iterable[str | None]) -> None:
+        """Name the inventory's entities, so that the poller keeps their history too."""
+        self._tracked = {item for item in entities if item is not None}
+
+    async def record_entities(self, key: str) -> None:
+        """Store the state of ``key``'s tracked entities; unknown is no event."""
+        mine = [
+            item
+            for item in sorted(self._tracked)
+            if instance_key(*parse_id(item)[:2]) == key and self.has_own_health(item)
+        ]
+        for entity, health in zip(mine, await self.entity_healths(mine), strict=True):
+            if health is not None:
+                self._record_health(entity, health)
 
     def _record_health(self, key: str, health: Health) -> None:
         """Store a fresh check, redacting ``detail`` the same way the API does."""

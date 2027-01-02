@@ -163,6 +163,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.hash_slots = HashSlots()
     app.state.inventory = load_inventory(app.state.settings.inventory_dir)
     app.state.registry = Registry(app.state.settings)
+    inventory = app.state.inventory
+    app.state.registry.track(item.entity for item in (*inventory.hosts, *inventory.services))
     _warn_about_unknown_instances(app.state.inventory, app.state.registry)
     app.include_router(health.router)
     app.include_router(auth.router)

@@ -30,6 +30,7 @@ def test_enums_have_the_expected_values() -> None:
         "rate_limited",
         "unsupported_version",
         "degraded",
+        "switched_off",
     ]
     assert [tier.value for tier in Tier] == [
         "view",

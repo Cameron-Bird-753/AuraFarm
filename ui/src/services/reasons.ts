@@ -10,6 +10,9 @@ const MEANING: ReadonlyMap<string, string> = new Map([
 
 /** `auth_failed` or `auth_failed: HTTP 401` with its meaning; other text as it is. */
 export function reasonText(reason: string): string {
+  if (reason === 'switched_off') {
+    return 'switched off'
+  }
   const meaning = MEANING.get(reason.split(':')[0])
   return meaning === undefined ? reason : `${reason} (${meaning})`
 }

@@ -29,6 +29,7 @@ class FrigateAdapter:
     """Contract v1 adapter for one Frigate NVR."""
 
     adapter_id = "frigate"
+    instance_entity = "server"
 
     def __init__(
         self,
@@ -52,6 +53,11 @@ class FrigateAdapter:
         self._client: httpx.AsyncClient | None = None
         self._logins = 0
         self._lock = asyncio.Lock()
+        self._seen: dict[str, Health] = {}
+
+    def entity_health(self, entity_id: str) -> Health | None:
+        """What the last health check saw of one camera; asks nothing."""
+        return self._seen.get(parse_id(entity_id)[2])
 
     async def aclose(self) -> None:
         """Close the HTTP client, if one was made."""
@@ -135,8 +141,14 @@ class FrigateAdapter:
                 )
             config = await self._get("/api/config")
         except AdapterHttpError as err:
+            self._seen = {}
             return health_from_error(err)
         cameras = config.get("cameras") if isinstance(config, dict) else None
+        live = _mapping(stats.get("cameras"))
+        self._seen = {
+            f"camera/{name}": _camera_health(cam, live.get(name))
+            for name, cam in _mapping(cameras).items()
+        }
         enabled = (
             [name for name, cam in cameras.items() if not _disabled(cam)]
             if isinstance(cameras, dict)
@@ -144,7 +156,6 @@ class FrigateAdapter:
         )
         if not enabled:
             return _health(HealthStatus.DEGRADED, ErrorCode.DEGRADED, "no enabled cameras")
-        live = stats.get("cameras") if isinstance(stats.get("cameras"), dict) else {}
         without = sum(1 for name in enabled if not _has_frames(live.get(name)))
         if without:
             return _health(
@@ -325,6 +336,15 @@ def _version(stats: Any) -> tuple[int, int] | None:
 
 def _disabled(camera: Any) -> bool:
     return isinstance(camera, dict) and camera.get("enabled") is False
+
+
+def _camera_health(camera: Any, camera_stats: Any) -> Health:
+    if _disabled(camera):
+        detail = "switched off in Frigate"
+        return _health(HealthStatus.DOWN, ErrorCode.SWITCHED_OFF, detail)
+    if not _has_frames(camera_stats):
+        return _health(HealthStatus.DOWN, ErrorCode.DEGRADED, "Frigate gets no pictures from it")
+    return _health(HealthStatus.UP, None, "Frigate gets pictures from it")
 
 
 def _has_frames(camera_stats: Any) -> bool:
