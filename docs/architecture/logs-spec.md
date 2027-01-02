@@ -9,9 +9,9 @@ over the network.
 ## 1. Sources
 | `source` | What | When |
 |---|---|---|
-| `hub` | the hub's own events (section 2) | always |
+| `hub` | the hub's own events (section 2) | live mode |
 | `syslog-udp`, `syslog-tcp` | lines that devices send to the hub (section 3) | only with `AURAFARM_SYSLOG` |
-| `demo` | made-up sample lines | demo mode only |
+| `demo` | made-up sample lines, and the hub's own events in demo mode | demo mode only |
 
 The sample lines are written at every start in demo mode, dated backwards from that moment. Every start, in any mode, first
 deletes the old ones, so a live hub never shows them, even with a database that was used for the demo.
@@ -81,7 +81,7 @@ Migration `0004_logs.sql`, table `logs`; API names in brackets where they differ
    newline becomes a space.
 3. Secrets become `[redacted]`: every secret value the hub itself has read; the value after a name such as `password`, `token`,
    `secret`, `api_key`, `cookie` (with `=`, `:` or as `--password x`, also in JSON); `Authorization` headers and bearer tokens;
-   user and password in a URL; JSON web tokens, private key blocks and the well-known token forms of GitHub, GitLab, Slack and AWS.
+   user and password in a URL; `curl -u user:x`, `mysql -px`, `<password>x</password>`; JSON web tokens, private key blocks and the well-known token forms of GitHub, GitLab, Slack and AWS.
 4. Longer text is cut and ends in `[cut]`. What was cut off is never stored. A word that the cut went through is dropped.
 
 This hides the **obvious** cases. A password in a free sentence ("the new password is ...") stays. So the page is for admins only.
@@ -92,7 +92,7 @@ Every pattern runs in time proportional to the length of the line, so a hostile 
 | What | Limit | Beyond it |
 |---|---|---|
 | one line | 4,096 bytes received, 2,000 characters stored | cut, counted as `cut` |
-| reading | 100 lines per 10 ms (10,000/s) | UDP: the operating system drops them, and nobody can count those. TCP: the sender has to wait |
+| reading | 100 lines per 10 ms (10,000/s), refused and empty ones included; 512 bytes at a time from a TCP connection | UDP: the operating system drops them, and nobody can count those. TCP: the sender has to wait |
 | waiting lines | 5,000; the hub's own events wait apart (1,000), so a flood cannot push them out | dropped, counted |
 | writing | 100 lines per 0.1 s (1,000/s), one transaction | the rest waits |
 | kept lines | `log_days` and `log_rows` | the oldest are deleted, at most 500 at a time |
@@ -163,7 +163,8 @@ about 235,000 datagrams a second and as many TCP lines as the hub would take:
 | `/api/cases` | 1.4 / 2.2 / 4.6 ms | 1.2 / 2.6 / 8.5 ms |
 | `/api/logs` | 2.3 / 3.6 / 4.2 ms | 2.3 / 5.2 / 9.5 ms |
 
-The hub read about 10,000 lines a second and stored about 900. A slower machine was not measured.
+The hub read about 10,000 lines a second and stored about 900. Since then the limit also counts many small rounds; on that PC, whose
+pauses are longer than asked for, it now reads about 6,400 a second. The table was not measured again. A slower machine was not measured.
 
 Searching a full table, straight from the store: newest page 5 ms; a text that is nowhere 76 ms in 200,000 lines and 390 ms in 1,000,000;
 groups of everything 0.5 s and 2.9 s, so with 1,000,000 lines that one can hit the 3-second limit. 200,000 lines take about 50 MB,

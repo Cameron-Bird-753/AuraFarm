@@ -139,6 +139,7 @@ function Logs() {
             ref={older}
             type="button"
             className="logs-older"
+            disabled={!current}
             aria-disabled={busy === 'older'}
             onClick={() => {
               if (busy !== 'older') {

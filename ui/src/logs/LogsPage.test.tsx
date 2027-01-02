@@ -255,6 +255,27 @@ describe('Logs page', () => {
     expect(shown()).toEqual(['line 9'])
   })
 
+  it('does not load older lines of the old filters while new ones load', async () => {
+    const user = userEvent.setup()
+    let finish: (response: Response) => void = () => undefined
+    logHub((query) => {
+      if (query.has('before')) return page([line(1, { text: 'mixed in' })])
+      if (!query.has('severity')) return page([line(4)], '5-3')
+      return new Promise<Response>((resolve) => {
+        finish = resolve
+      })
+    })
+    render(<App />)
+    const older = await screen.findByRole('button', { name: 'Load older' })
+    await user.selectOptions(screen.getByLabelText('Severity'), 'critical')
+    await screen.findByText('Searching…')
+    await user.click(older)
+    await act(async () => finish(page([line(9)])))
+
+    expect(await screen.findByText('Showing 1 line, newest first.')).toBeDefined()
+    expect(shown()).toEqual(['line 9'])
+  })
+
   it('keeps the lines when older ones cannot be loaded', async () => {
     const user = userEvent.setup()
     logHub((query) =>

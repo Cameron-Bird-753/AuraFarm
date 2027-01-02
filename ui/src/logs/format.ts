@@ -17,7 +17,7 @@ export const SOURCE_TEXT: Record<LogSource, string> = {
   hub: 'the hub itself',
   'syslog-udp': 'syslog over UDP (the sender can be forged)',
   'syslog-tcp': 'syslog over TCP',
-  demo: 'demo: a made-up line',
+  demo: 'demo: not from a real service',
 }
 
 /** Where a line comes from, in a few words: service and host, or the best there is. */

@@ -105,7 +105,8 @@ export function useLogFeed(filters: LogFilters) {
     [filters, run],
   )
 
-  const next = feed.answer?.next ?? null
+  // While other filters load, the old list must not grow: its cursor is not theirs.
+  const next = feed.answer?.filters === filters ? feed.answer.next : null
   const loadOlder = useCallback(() => {
     if (next === null) {
       return
