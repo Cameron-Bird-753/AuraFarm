@@ -194,6 +194,7 @@ def _inventory(url: str | None, ports: list[int]) -> Inventory:
         ("tls", "https://s.lab:9000", [443], None, ("s.lab", 9000, "")),
         ("tls", None, [443], None, ("10.0.0.5", 443, "")),
         ("tls", None, [80, 8443], None, ("10.0.0.5", 8443, "")),
+        ("tls", None, [80, 9443], None, ("10.0.0.5", 9443, "")),
         ("tls", "http://s.lab", [80, 443], 443, ("10.0.0.5", 443, "")),
         ("dns", "http://10.0.0.5", [], None, ("box", None, "")),
         ("dns", "http://s.lab", [], None, ("s.lab", None, "")),

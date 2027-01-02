@@ -1,8 +1,8 @@
 import type { ServiceSummary } from '../api/types'
 import type { CheckKind, CheckResult } from '../data/types'
 
-/** Ports that speak TLS, as in `hub/src/aurafarm_hub/checks.py`. */
-const HTTPS_PORTS: readonly number[] = [443, 8006, 8443, 8971]
+/** The port of plain http; any other may speak TLS, and the hub picks the likeliest. */
+const HTTP_PORT = 80
 
 /** Whether the inventory has what a check of `kind` needs for `service`. */
 export function canRun(kind: CheckKind, service: Pick<ServiceSummary, 'url' | 'ports'>): boolean {
@@ -20,7 +20,7 @@ export function canRun(kind: CheckKind, service: Pick<ServiceSummary, 'url' | 'p
     case 'tls':
       // A service with a plain http address has no certificate, whatever its port.
       return scheme === undefined
-        ? service.ports.some((port) => HTTPS_PORTS.includes(port))
+        ? service.ports.some((port) => port !== HTTP_PORT)
         : scheme === 'https'
   }
 }
