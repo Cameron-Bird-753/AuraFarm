@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "path": "/api2/json/cluster/backup-info/not-backed-up",
+  "query": {},
+  "status": 200,
+  "body": {
+    "data": [
+      {
+        "vmid": 9000,
+        "name": "tmpl-debian",
+        "type": "qemu"
+      }
+    ]
+  }
+}

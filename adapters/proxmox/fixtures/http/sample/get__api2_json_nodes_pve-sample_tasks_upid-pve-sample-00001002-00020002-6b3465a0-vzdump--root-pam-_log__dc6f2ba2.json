@@ -1,0 +1,66 @@
+{
+  "method": "GET",
+  "path": "/api2/json/nodes/pve-sample/tasks/UPID:pve-sample:00001002:00020002:6B3465A0:vzdump::root@pam:/log",
+  "query": {
+    "limit": "10000"
+  },
+  "status": 200,
+  "clock": 1798700400,
+  "body": {
+    "total": 13,
+    "data": [
+      {
+        "n": 1,
+        "t": "INFO: starting new backup job: vzdump --all 1 --storage local --mode snapshot"
+      },
+      {
+        "n": 2,
+        "t": "INFO: Starting Backup of VM 100 (qemu)"
+      },
+      {
+        "n": 3,
+        "t": "INFO: Backup started at 2026-12-30 03:00:00"
+      },
+      {
+        "n": 4,
+        "t": "INFO: creating vzdump archive '/var/lib/vz/dump/vzdump-qemu-100.zst'"
+      },
+      {
+        "n": 5,
+        "t": "INFO: archive file size: 4.20GB"
+      },
+      {
+        "n": 6,
+        "t": "INFO: Finished Backup of VM 100 (00:06:45)"
+      },
+      {
+        "n": 7,
+        "t": "INFO: Starting Backup of VM 101 (lxc)"
+      },
+      {
+        "n": 8,
+        "t": "INFO: Backup started at 2026-12-30 03:06:47"
+      },
+      {
+        "n": 9,
+        "t": "INFO: creating vzdump archive '/var/lib/vz/dump/vzdump-lxc-101.zst'"
+      },
+      {
+        "n": 10,
+        "t": "INFO: archive file size: 612MB"
+      },
+      {
+        "n": 11,
+        "t": "INFO: Finished Backup of VM 101 (00:01:01)"
+      },
+      {
+        "n": 12,
+        "t": "INFO: Backup job finished successfully"
+      },
+      {
+        "n": 13,
+        "t": "TASK OK"
+      }
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "path": "/api2/json/nodes/pve-closed/tasks",
+  "query": {
+    "source": "all",
+    "typefilter": "vzdump",
+    "limit": "200"
+  },
+  "status": 200,
+  "clock": 1798700400,
+  "body": {
+    "total": 0,
+    "data": []
+  }
+}

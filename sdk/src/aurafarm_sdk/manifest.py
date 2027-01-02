@@ -35,6 +35,7 @@ class Capability(StrEnum):
     ACTIONS = "actions"
     CHECKS = "checks"
     WIDGETS = "widgets"
+    ACTIVITY = "activity"
 
 
 class Manifest(BaseModel):

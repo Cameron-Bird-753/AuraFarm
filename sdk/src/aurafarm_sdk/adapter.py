@@ -17,7 +17,7 @@ class Adapter(Protocol):
 
     ``adapter_id`` and ``instance`` identify the GlobalId namespace this object
     owns. ``health`` is required; the optional async methods ``discover()``,
-    ``state(entity_id)``, ``metrics()`` and ``checks()`` are discovered with
+    ``state(entity_id)``, ``metrics()``, ``checks()`` and ``activity()`` are discovered with
     ``hasattr`` when the manifest declares the matching capability. An
     adapter that keeps a client open has an async ``aclose()``; the hub calls it
     at shutdown. Write actions, backup and restore are not part of v1.

@@ -23,6 +23,7 @@ ENV_VARS: dict[str, str] = {
     "poll_seconds": "AURAFARM_POLL_SECONDS",
     "auth": "AURAFARM_AUTH",
     "public_origin": "AURAFARM_PUBLIC_ORIGIN",
+    "backup_max_age_days": "AURAFARM_BACKUP_MAX_AGE_DAYS",
 }
 
 #: Names that always mean this machine, as a bind address or a ``Host``.
@@ -54,6 +55,8 @@ class Settings(BaseModel):
     poll_seconds: int = Field(default=60, ge=0)
     auth: str = "on"
     public_origin: str | None = None
+    #: A guest whose last good backup is older than this counts as old.
+    backup_max_age_days: float = Field(default=8, ge=0.5, le=366)
 
     @field_validator("mode")
     @classmethod

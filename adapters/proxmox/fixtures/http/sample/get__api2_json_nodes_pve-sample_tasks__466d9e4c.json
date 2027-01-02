@@ -1,0 +1,52 @@
+{
+  "method": "GET",
+  "path": "/api2/json/nodes/pve-sample/tasks",
+  "query": {
+    "source": "all",
+    "typefilter": "vzdump",
+    "limit": "200"
+  },
+  "status": 200,
+  "clock": 1798700400,
+  "body": {
+    "total": 3,
+    "data": [
+      {
+        "upid": "UPID:pve-sample:00001001:00020001:6B35B720:vzdump::root@pam:",
+        "node": "pve-sample",
+        "pid": 4097,
+        "pstart": 131073,
+        "starttime": 1798682400,
+        "type": "vzdump",
+        "id": "",
+        "user": "root@pam",
+        "endtime": 1798682940,
+        "status": "job errors"
+      },
+      {
+        "upid": "UPID:pve-sample:00001002:00020002:6B3465A0:vzdump::root@pam:",
+        "node": "pve-sample",
+        "pid": 4098,
+        "pstart": 131074,
+        "starttime": 1798596000,
+        "type": "vzdump",
+        "id": "",
+        "user": "root@pam",
+        "endtime": 1798596530,
+        "status": "OK"
+      },
+      {
+        "upid": "UPID:pve-sample:00001003:00020003:6AFFEFF0:vzdump:105:root@pam:",
+        "node": "pve-sample",
+        "pid": 4099,
+        "pstart": 131075,
+        "starttime": 1795158000,
+        "type": "vzdump",
+        "id": "105",
+        "user": "root@pam",
+        "endtime": 1795159260,
+        "status": "OK"
+      }
+    ]
+  }
+}
