@@ -56,6 +56,12 @@ export function gapText(gap: Gap): string {
   const on = gap.where === null ? '' : ` on ${gap.where}`
   switch (gap.area) {
     case 'files':
+      if (gap.reason === 'not_listed') {
+        return `A good backup went to storage that is not in the list${gap.where === null ? '' : ` (${gap.where})`}. It counts by its task, but whether the file still exists is not known.`
+      }
+      if (gap.reason === 'no_task') {
+        return `Backup files${on} have the number of a guest here, but no task here made them. They can be from another Proxmox host, so they do not count.`
+      }
       return gap.reason === 'not_allowed'
         ? `Backup files${on} are not visible to the token. Proxmox shows them only with rights that the read-only role PVEAuditor does not have. You do not need to change the token: this page goes by the results of the backup tasks. It cannot tell when a file was deleted later.`
         : `Backup files${on} could not be read: ${why(gap.reason)}.`

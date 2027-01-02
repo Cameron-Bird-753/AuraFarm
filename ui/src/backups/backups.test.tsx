@@ -243,6 +243,12 @@ describe('texts', () => {
     expect(gapText(gap)).toContain('A backup log on pve has an unexpected format')
   })
 
+  it('names backups that cannot be tied to their files or tasks', () => {
+    const gap = { instance: 'i', area: 'files', where: 'nas' } as const
+    expect(gapText({ ...gap, reason: 'not_listed' })).toContain('not in the list (nas)')
+    expect(gapText({ ...gap, reason: 'no_task' })).toContain('they do not count')
+  })
+
   it('says the same gap once, with every place', () => {
     const gap = { instance: 'i', area: 'files', reason: 'not_allowed' } as const
     const merged = mergeGaps([{ ...gap, where: 'nas' }, { ...gap, where: 'usb' }])

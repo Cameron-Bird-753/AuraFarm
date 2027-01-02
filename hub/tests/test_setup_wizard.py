@@ -763,3 +763,46 @@ def test_frigates_own_certificate_gets_an_answer_that_works(home: Home, code: in
     assert "address of your proxy" in talk.text
     assert "certificate with the right name" in talk.text
     assert "192.168" not in talk.text
+
+
+def test_a_saved_secret_that_is_not_text_is_kept_beside_the_new_one(home: Home) -> None:
+    path = home.private / "secrets" / "proxmox__pve2__api_token"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"caf\xe9")
+    talk = Script(
+        ("Connect Proxmox VE (pve2)?", ""),
+        ("Use the saved secret?", ""),
+        ("Address", "pve.test"),
+        ("API token", TOKEN),
+        ("Add another", ""),
+        ("Connect Home", "n"),
+        ("Connect Frigate", "n"),
+        ("Enter =", ""),
+        ("Write this?", ""),
+    )
+
+    assert home.setup(talk) == 0, talk.text
+
+    assert path.read_text(encoding="utf-8") == TOKEN
+    (old,) = path.parent.glob(path.name + ".old-*")
+    assert old.read_bytes() == b"caf\xe9"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="ReplaceFileW")
+def test_a_replace_that_stops_half_way_gives_the_old_file_its_name_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "token"
+    path.write_text("old", encoding="utf-8")
+
+    class Kernel:
+        def ReplaceFileW(self, name: str, new: str, old: str, *_: object) -> int:  # noqa: N802
+            os.rename(name, old)
+            return 0
+
+    monkeypatch.setattr(files.ctypes, "WinDLL", lambda *_, **__: Kernel())
+
+    with pytest.raises(OSError):
+        files.replace_secret(path, "new")
+
+    assert [(item.name, item.read_bytes()) for item in tmp_path.iterdir()] == [("token", b"old")]

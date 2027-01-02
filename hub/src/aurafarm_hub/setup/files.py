@@ -222,7 +222,10 @@ def replace_secret(path: Path, text: str) -> Path | None:
                 str(path), str(draft), str(old), 0, None, None
             )
             if not done:
-                raise ctypes.WinError(ctypes.get_last_error())
+                error = ctypes.WinError(ctypes.get_last_error())
+                if old.exists() and not path.exists():
+                    os.rename(old, path)  # it stopped half way: no secret under its name
+                raise error
         else:
             os.chmod(draft, path.stat().st_mode & 0o777)
             os.link(path, old)

@@ -355,8 +355,10 @@ def _health(status: HealthStatus, reason: ErrorCode | None, detail: str) -> Heal
 
 
 def _item_health(item: _Item) -> Health | None:
-    """The state Proxmox reports; ``None`` when it says ``unknown`` or nothing."""
+    """The state Proxmox reports; ``None`` for a template, ``unknown`` or nothing."""
     status = item.raw.get("status")
+    if item.attributes.get("template"):
+        return None  # it never runs, so "stopped" says nothing
     if not isinstance(status, str) or status in ("", "unknown"):
         return None
     if status in ("running", "online", "available"):
@@ -456,6 +458,7 @@ _LOG_FAILED = re.compile(r"ERROR: Backup of VM (\d+) failed - (.*)", re.DOTALL)
 _LOG_HEAD = re.compile(
     r"INFO: starting new backup job: vzdump((?: \d+)+(?= |$)|(?= .*--(?:all|pool) )).*"
 )
+_LOG_STORAGE = re.compile(r" --storage (\S+)")
 _LOG_END = re.compile(r"TASK (?:OK|ERROR|WARNINGS).*|INFO: Backup job finished .*")
 #: Any mention of a guest, also in a line that is not understood.
 _LOG_GUEST = re.compile(r"\b(?:VM|CT|guest|container)\s+(\d+)\b", re.IGNORECASE)
@@ -479,6 +482,8 @@ class _Log:
     parts: list[_Part]
     #: Guests the log should tell about but does not; ``None``: it could be any guest.
     unclear: set[int] | None
+    #: The storage its first line names.
+    storage: str | None = None
 
 
 @dataclass
@@ -544,6 +549,7 @@ def _parse_log(lines: list[Any]) -> _Log:
     named: set[int] | None = None
     mentioned: set[int] = set()
     last = ""
+    storage: str | None = None
     for line in lines:
         text = line.get("t") if isinstance(line, dict) else None
         if not isinstance(text, str):
@@ -553,6 +559,8 @@ def _parse_log(lines: list[Any]) -> _Log:
         mentioned.update(int(vmid) for vmid in _LOG_GUEST.findall(text))
         if named is None and (match := _LOG_HEAD.fullmatch(text)):
             named = {int(vmid) for vmid in match[1].split()}
+            if target := _LOG_STORAGE.search(text):
+                storage = target[1]
             continue
         if match := _LOG_START.fullmatch(text):
             parts.append(_Part(int(match[1])))
@@ -581,7 +589,7 @@ def _parse_log(lines: list[Any]) -> _Log:
     # A job for all guests or a pool does not name them, so only a whole log is clear.
     if not named and (named is None or unclear or not parts or not _LOG_END.fullmatch(last)):
         unclear = None
-    return _Log(parts, unclear)
+    return _Log(parts, unclear, storage)
 
 
 def _leaves_open(task: _Task, vmid: int) -> bool:
@@ -684,6 +692,8 @@ class _ActivityReader:
         }
         self._slots = asyncio.Semaphore(_AT_ONCE)
         self._gaps: list[Gap] = []
+        #: The guests whose files were visible, by storage and node (``None``: shared).
+        self._seen: dict[tuple[str, str | None], set[int]] = {}
 
     async def _list(self, path: str, params: Mapping[str, str] | None = None) -> list[Any]:
         async with self._slots:
@@ -735,7 +745,7 @@ class _ActivityReader:
                     or any(_leaves_open(task, part.vmid) for part in task.log.parts)
                 ):
                     self._gap("logs", task.node, "unexpected_format")
-        files, listed = await self._files(rights)
+        files = await self._files(rights)
 
         reaches = [reach for _, reach, _ in per_node]
         known = bool(reaches) and all(reach is not None for reach in reaches)
@@ -743,7 +753,7 @@ class _ActivityReader:
         froms = [since for _, _, since in per_node]
         return Activity(
             guests=[
-                self._guest(vmid, newest, known, history_from, files, listed, jobs, uncovered)
+                self._guest(vmid, newest, known, history_from, files, jobs, uncovered)
                 for vmid in sorted(self._guests)
             ],
             jobs=[_job(raw) for raw in jobs or [] if isinstance(raw, dict)],
@@ -834,22 +844,19 @@ class _ActivityReader:
             for item in self._backup_storages().values()
         ]
 
-    async def _files(self, rights: _Rights) -> tuple[dict[int, list[BackupRun]], set[int]]:
-        """List backup files where the token may see them.
+    async def _files(self, rights: _Rights) -> dict[int, list[_File]]:
+        """List backup files where the token may see them, per VMID.
 
-        Returns the files per guest, and the guests whose files were all visible. Proxmox
-        drops what the token may not see without saying so, so the rights decide whether an
-        empty answer means anything; where they are missing it is not even asked.
+        Proxmox drops what the token may not see without saying so, so the rights decide
+        whether an empty answer means anything; where they are missing it is not even asked.
+        ``self._seen`` keeps the storages that were really listed.
         """
         storages = list(self._backup_storages().values())
-        owner = {
-            item.name: rights.has("Datastore.Allocate", f"/storage/{item.name}")
-            for item in storages
-        }
         may = [
             item
             for item in storages
-            if owner[item.name] or rights.has("Datastore.AllocateSpace", f"/storage/{item.name}")
+            if rights.has("Datastore.Allocate", f"/storage/{item.name}")
+            or rights.has("Datastore.AllocateSpace", f"/storage/{item.name}")
         ]
         if rights.known and not storages and not rights.has("Datastore.Audit", "/storage"):
             self._gap("files", None, "not_allowed")
@@ -867,24 +874,53 @@ class _ActivityReader:
                 for item in may
             )
         )
-        files: dict[int, list[BackupRun]] = {}
-        for answer in answers:
-            for raw in answer or []:
-                if not isinstance(raw, dict):
-                    continue
-                vmid, made = _vmid(raw.get("vmid")), _time(raw.get("ctime"))
-                if vmid is not None and made is not None:
-                    run = BackupRun(started_at=made, ok=True, size_bytes=_number(raw.get("size")))
-                    files.setdefault(vmid, []).append(run)
-        listed: set[int] = set()
-        if storages and len(may) == len(storages) and None not in answers:
-            every = all(owner.values())
-            listed = {
-                vmid for vmid in self._guests if every or rights.has("VM.Backup", f"/vms/{vmid}")
+        files: dict[int, list[_File]] = {}
+        for item, answer in zip(may, answers, strict=True):
+            if answer is None:
+                continue
+            owner = rights.has("Datastore.Allocate", f"/storage/{item.name}")
+            node = None if item.attributes["shared"] else item.attributes["node"]
+            self._seen[item.name, node] = {
+                vmid for vmid in self._guests if owner or rights.has("VM.Backup", f"/vms/{vmid}")
             }
-            if len(listed) < len(self._guests):
-                self._gap("files", None, "not_allowed")
-        return files, listed
+            for raw in answer:
+                vmid = _vmid(raw.get("vmid")) if isinstance(raw, dict) else None
+                if vmid is not None and (file := _file(raw, item.name)) is not None:
+                    files.setdefault(vmid, []).append(file)
+        if any(len(vmids) < len(self._guests) for vmids in self._seen.values()):
+            self._gap("files", None, "not_allowed")
+        return files
+
+    def _sees(self, vmid: int, storage: str, node: str) -> bool:
+        """Whether the files of a guest on ``storage``, as ``node`` has it, were listed."""
+        return any(vmid in self._seen.get((storage, of), ()) for of in (node, None))
+
+    def _proven(
+        self, vmid: int, runs: list[tuple[_Task, BackupRun]], files: list[_File]
+    ) -> tuple[BackupRun | None, BackupRun | None]:
+        """Return the newest good run, and the newest failed one, given the files."""
+        good: BackupRun | None = None
+        bad = [run for _, run in runs if not run.ok]
+        names = {item.name for item in self._backup_storages().values()}
+        for task, run in runs:
+            if not run.ok:
+                continue
+            storage = task.log.storage if task.log is not None else None
+            made = [file for file in files if _made_by(run, file)]
+            if made and all(file.broken for file in made):
+                bad.append(run.model_copy(update={"ok": False, "reason": _UNVERIFIED}))
+                continue
+            if made:
+                size = next((f.size for f in made if f.size and not f.broken), run.size_bytes)
+                good = run.model_copy(update={"size_bytes": size})
+            elif storage is not None and self._sees(vmid, storage, task.node):
+                continue  # the task went well, but its file is gone
+            else:
+                good = run
+                if self._seen and storage not in names:
+                    self._gap("files", storage, "not_listed")
+            break
+        return good, max(bad, key=lambda run: run.started_at, default=None)
 
     def _guest(
         self,
@@ -892,29 +928,42 @@ class _ActivityReader:
         newest: list[_Task],
         known: bool,
         history_from: datetime | None,
-        files: dict[int, list[BackupRun]],
-        listed: set[int],
+        files: dict[int, list[_File]],
         jobs: list[Any] | None,
         uncovered: list[Any] | None,
     ) -> GuestBackups:
         native, item = self._guests[vmid]
-        runs = [run for task in newest for of, run in task.runs if of == vmid]
-        runs.sort(key=lambda run: run.started_at, reverse=True)
-        good = next((run for run in runs if run.ok), None)
-        file = max(files.get(vmid, []), key=lambda run: run.started_at, default=None)
-        if file is not None:
-            on_disk = _with_file(runs, file)
-            if good is None or vmid in listed or on_disk.started_at >= good.started_at:
-                good = on_disk
-        elif vmid in listed:
-            good = None  # the task went well, but its file is gone
+        since = _new_since(vmid, newest) or datetime.min.replace(tzinfo=UTC)
+        runs = [
+            (task, run)
+            for task in newest
+            for of, run in task.runs
+            if of == vmid and run.started_at >= since
+        ]
+        runs.sort(key=lambda pair: pair[1].started_at, reverse=True)
+        own = [
+            file
+            for file in files.get(vmid, [])
+            if file.made >= since and file.kind in (None, item.kind)
+        ]
+        good, failed = self._proven(vmid, runs, own)
+        # Two Proxmox hosts can share a storage, and both can have a guest with this number.
+        foreign = {
+            file.storage
+            for file in own
+            if not any(_made_by(run, file) for _, run in runs)
+            and (good is None or file.made > good.started_at)
+        }
+        for storage in sorted(foreign):
+            self._gap("files", storage, "no_task")
         unread = any(
             task.type == "vzdump"
-            and task.end is not None
+            and (task.end is None and good is None or task.end is not None and task.end >= since)
             and _leaves_open(task, vmid)
             and (good is None or task.start > good.started_at)
             for task in newest
         )
+        storages = self._backup_storages().values()
         return GuestBackups(
             entity_id=format_id("proxmox", self._instance, native),
             name=item.name,
@@ -923,10 +972,11 @@ class _ActivityReader:
             template=item.attributes["template"] is True,
             job=self._cover(vmid, item, jobs, uncovered),
             last_good=good,
-            last_failed=next((run for run in runs if not run.ok), None),
-            complete=vmid in listed or (known and not unread),
+            last_failed=failed,
+            complete=known and not unread and not foreign,
             history_from=history_from,
-            files_listed=vmid in listed,
+            files_listed=bool(storages)
+            and all(self._sees(vmid, s.name, s.attributes["node"]) for s in storages),
         )
 
     def _cover(
@@ -993,14 +1043,57 @@ class _ActivityReader:
         )
 
 
-def _with_file(runs: list[BackupRun], file: BackupRun) -> BackupRun:
-    """Return the run that made ``file`` (its time is the start), else what the file says."""
+#: The task types after which a VMID is another guest, or has other content.
+_NEW_GUEST = frozenset({"qmdestroy", "vzdestroy", "qmcreate", "vzcreate", "qmrestore", "vzrestore"})
+
+
+def _new_since(vmid: int, tasks: list[_Task]) -> datetime | None:
+    """When the VMID last got another guest: backups from before are not of this one."""
+    return max(
+        (
+            task.start
+            for task in tasks
+            if task.vmid == vmid and task.type in _NEW_GUEST and task.result != "failed"
+        ),
+        default=None,
+    )
+
+
+@dataclass
+class _File:
+    """One backup file. ``kind`` is ``vm`` or ``lxc``, ``None`` when the listing does not say."""
+
+    storage: str
+    kind: str | None
+    made: datetime
+    size: int | None
+    #: Proxmox Backup Server checked it and found errors.
+    broken: bool
+
+
+_FILE_KINDS = {"qemu": "vm", "vm": "vm", "lxc": "lxc", "ct": "lxc"}
+_FILE_KIND = re.compile(r"(?:/vzdump-|:backup/)(qemu|lxc|vm|ct)[-/]")
+
+
+def _file(raw: dict[str, Any], storage: str) -> _File | None:
+    made = _time(raw.get("ctime"))
+    if made is None:
+        return None
+    match = _FILE_KIND.search(str(raw.get("volid", "")))
+    kind = _FILE_KINDS.get(str(raw.get("subtype") or (match[1] if match else "")))
+    check = raw.get("verification")
+    broken = isinstance(check, dict) and check.get("state") == "failed"
+    return _File(storage, kind, made, _number(raw.get("size")), broken)
+
+
+def _made_by(run: BackupRun, file: _File) -> bool:
+    """Whether ``run`` made ``file``: the time of a file is the start of its backup."""
     slack = timedelta(minutes=2)
-    for run in runs:
-        end = run.ended_at or run.started_at
-        if run.ok and run.started_at - slack <= file.started_at <= end + slack:
-            return run.model_copy(update={"size_bytes": file.size_bytes or run.size_bytes})
-    return file
+    end = run.ended_at or run.started_at
+    return run.ok and run.started_at - slack <= file.made <= end + slack
+
+
+_UNVERIFIED = "Proxmox Backup Server found errors when it verified this backup"
 
 
 def _enabled(job: dict[str, Any]) -> bool:

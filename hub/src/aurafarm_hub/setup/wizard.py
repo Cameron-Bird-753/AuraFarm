@@ -603,8 +603,11 @@ class Wizard:
         self.writing = True
         # After the addresses: a stop in between must not leave a new secret with an old address.
         for name, value in self.typed.values.items():
-            if self.saved.get(name) == value:
-                continue
+            try:
+                if self.saved.get(name) == value:
+                    continue
+            except SecretUnreadableError:
+                pass  # not text we can read, so another value: it is kept like any old one
             kept = files.replace_secret(self.settings.secrets_dir / name, value)
             if kept is not None:
                 text = f"  The old secret was kept as {kept.name}; delete it when all works."

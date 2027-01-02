@@ -23,12 +23,17 @@ router = APIRouter()
 #: Changes in one answer, newest first.
 MAX_CHANGES = 500
 
+#: How far the clock of a node may be ahead.
+CLOCK_SLACK = timedelta(minutes=5)
+
 _Redact = Callable[[str], str]
 
 
 def backup_state(guest: GuestBackups, now: datetime, max_age: timedelta) -> str:
     """Return ``fine``, ``old``, ``failed``, ``never`` or ``unknown`` for one guest."""
     good, failed = guest.last_good, guest.last_failed
+    if any(run is not None and run.started_at > now + CLOCK_SLACK for run in (good, failed)):
+        return "unknown"  # the clock of the node is wrong, so no age can be trusted
     if failed is not None and (good is None or failed.started_at > good.started_at):
         return "failed"
     if good is not None:

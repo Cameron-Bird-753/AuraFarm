@@ -163,11 +163,13 @@ async def test_a_listed_file_gives_the_size_and_a_missing_one_counts(make_adapte
     file = {"vmid": 100, "ctime": START + 3, "size": 777}
     pve = Pve(**{content: [file]})
     pve.rights = FILE_RIGHTS
-    pve.tasks.append(task("vzdump", "100"))
+    job = task("vzdump", "100")
+    pve.tasks.append(job)
+    pve.logs[job["upid"]] = [NAS, *good(100), "TASK OK"]
 
     guest = (await read(make_adapter, pve)).guests[0]
     assert guest.files_listed
-    assert (guest.last_good.size_bytes, guest.last_good.ended_at) == (777, at(600))
+    assert (guest.last_good.size_bytes, guest.last_good.ended_at) == (777, at(60))
 
     pve.answers[content] = []
     guest = (await read(make_adapter, pve)).guests[0]
@@ -374,3 +376,103 @@ async def test_odd_items_are_skipped(make_adapter) -> None:
 
     assert len(activity.changes) == 1
     assert [job.covers for job in activity.jobs] == ["all guests"]
+
+
+NAS = "INFO: starting new backup job: vzdump 100 --storage nas"
+CONTENT = f"/nodes/{NODE}/storage/nas/content"
+DAY = 86400
+
+
+def states(activity) -> tuple[bool, bool, set[tuple[str, str | None, str]]]:
+    guest = activity.guests[0]
+    gaps = {(gap.area, gap.where, gap.reason) for gap in activity.gaps}
+    return guest.last_good is not None, guest.complete, gaps
+
+
+@pytest.mark.parametrize("new", ["qmdestroy", "qmcreate", "qmrestore"])
+async def test_a_reused_number_does_not_inherit_backups(make_adapter, new) -> None:
+    file = {"vmid": 100, "subtype": "qemu", "ctime": START - 2 * DAY}
+    pve = Pve(**{CONTENT: [file]})
+    pve.rights = FILE_RIGHTS
+    pve.tasks += [task("vzdump", "100", at=-2 * DAY), task(new, "100", at=-DAY)]
+
+    assert states(await read(make_adapter, pve))[:2] == (False, True)
+
+
+async def test_a_failed_destroy_and_a_clone_change_nothing(make_adapter) -> None:
+    pve = Pve()
+    pve.tasks += [
+        task("vzdump", "100", at=-2 * DAY),
+        task("qmdestroy", "100", at=-DAY, status="VM is running"),
+        task("qmclone", "100", at=-DAY),
+    ]
+
+    assert states(await read(make_adapter, pve))[0] is True
+
+
+async def test_a_file_without_a_task_here_is_not_known(make_adapter) -> None:
+    pve = Pve(**{CONTENT: [{"vmid": 100, "subtype": "qemu", "ctime": START - DAY}]})
+    pve.rights = FILE_RIGHTS
+
+    has_good, complete, gaps = states(await read(make_adapter, pve))
+
+    assert (has_good, complete) == (False, False)
+    assert ("files", "nas", "no_task") in gaps
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        {"subtype": "lxc"},
+        {"volid": "nas:backup/vzdump-lxc-100-x.tar"},
+        {"volid": "b:backup/ct/100/x"},
+    ],
+)
+async def test_a_file_of_the_other_type_is_ignored(make_adapter, raw) -> None:
+    pve = Pve(**{CONTENT: [{"vmid": 100, "ctime": START - DAY, **raw}]})
+    pve.rights = FILE_RIGHTS
+
+    assert states(await read(make_adapter, pve)) == (False, True, set())
+
+
+async def test_a_backup_on_a_storage_that_is_not_listed_counts_with_a_gap(make_adapter) -> None:
+    job = task("vzdump", "100")
+    pve = Pve()
+    pve.rights = FILE_RIGHTS
+    pve.tasks.append(job)
+    pve.logs[job["upid"]] = [NAS.replace("nas", "usb"), *good(100), "TASK OK"]
+
+    assert states(await read(make_adapter, pve)) == (True, True, {("files", "usb", "not_listed")})
+
+
+@pytest.mark.parametrize(("state", "is_good"), [("ok", True), ("failed", False)])
+async def test_a_backup_that_failed_verification_is_not_good(make_adapter, state, is_good) -> None:
+    file = {"vmid": 100, "subtype": "qemu", "ctime": START, "verification": {"state": state}}
+    pve = Pve(**{CONTENT: [file]})
+    pve.rights = FILE_RIGHTS
+    pve.tasks.append(task("vzdump", "100"))
+
+    guest = (await read(make_adapter, pve)).guests[0]
+
+    assert (guest.last_good is not None) is is_good
+    assert (guest.last_failed is None) is is_good
+
+
+@pytest.mark.parametrize("of", ["100", ""])
+async def test_a_first_backup_that_runs_leaves_the_guest_open(make_adapter, of) -> None:
+    pve = Pve()
+    pve.tasks.append(task("vzdump", of, status=None))
+
+    assert states(await read(make_adapter, pve))[:2] == (False, False)
+
+
+@pytest.mark.parametrize("template", [0, 1])
+async def test_a_stopped_template_has_no_health(make_adapter, template) -> None:
+    pve = Pve()
+    pve.guest = {"status": "stopped", "template": template}
+    adapter = make_adapter(pve)
+    await adapter.discover()
+
+    health = adapter.entity_health("proxmox:sample:vm/100")
+
+    assert (health is None) is bool(template)

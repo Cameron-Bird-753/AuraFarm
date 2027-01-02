@@ -43,7 +43,7 @@ folder's Windows permissions; on Linux and macOS secret files get mode 0600.
 5. Shows what it will write, asks, and writes only then. Ctrl+C before that changes nothing; a stop during the writing says that
    it is partly written, and setup can be run again. Addresses are written before secrets, and when both changed, a running hub
    must be stopped first: it would send the new secret to the old address.
-6. A replaced secret stays beside the new one as `<name>.old-<time>`, with the same access rights. Names with a dot are never read as secrets.
+6. A replaced secret stays beside the new one as `<name>.old-<time>`, with the same access rights. Names with a dot are never read as secrets. An old file that is not readable text is kept the same way. If Windows stops half way, the old file gets its name back.
 7. Says when the folder has no saved secrets, when a secret file is in the wrong place or ends in `.txt`, and which `AURAFARM_*`
    variables win over what was written.
 

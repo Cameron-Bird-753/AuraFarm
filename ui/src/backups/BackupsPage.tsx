@@ -35,7 +35,7 @@ function noneText(guest: GuestBackup): string {
       : `None since ${dateTime(guest.history_from)}, where the task history starts`
   }
   if (guest.history_from !== null) {
-    return `None seen, but the task history only starts ${dateTime(guest.history_from)} or has holes`
+    return `None seen, but the task history only starts ${dateTime(guest.history_from)} or has holes, or a backup is running`
   }
   return 'Not known: the task history could not be read completely'
 }

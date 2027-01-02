@@ -12,7 +12,7 @@ export interface Gap {
   instance: string
   area: 'guests' | 'jobs' | 'tasks' | 'logs' | 'files' | 'rights'
   where: string | null
-  /** `not_allowed`, `too_many`, `unexpected_format` or an adapter error code. */
+  /** `not_allowed`, `too_many`, `unexpected_format`, `not_listed`, `no_task` or an adapter error code. */
   reason: string
 }
 

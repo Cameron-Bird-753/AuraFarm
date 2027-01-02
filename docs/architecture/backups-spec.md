@@ -24,7 +24,10 @@ Checked on 2027-01-01 in the published Proxmox source (`pve-manager`: `API2/Task
 So:
 - The token's own rights are read first. Without `Sys.Audit` on a node (or when the node comes without its numbers) its task list proves nothing.
 - Backup files are asked for only where the rights allow it. With `PVEAuditor` they do not, and the page uses the backup tasks and their logs instead. The owner does not have to widen the token. The cost: a file that was deleted or pruned later still counts as the last good backup, and the size is not known for Proxmox Backup Server (its logs do not have that line).
-- Where files can be listed, they win: a good task whose file is gone no longer counts.
+- Where files can be listed, they win: a good task no longer counts when its file is gone from the storage its log names. If that storage was not in the list, the task counts and the gap is `not_listed`.
+- A file counts only with a task here that made it, and when its type (VM or container) fits. Two hosts can share a storage and both have a guest 100: a file without a task is the gap `no_task`, and the guest is "Not known" unless it has a good backup of its own.
+- A file that Proxmox Backup Server could not verify (`verification.state` is `failed`) is a failed backup. Only a token that may list files shows this.
+- A number can be used again. Runs and files from before the newest `destroy`, `create` or `restore` task of that number are ignored. A change older than the newest 300 tasks of a node is not noticed.
 - Limit: a role `NoAccess` set on one node, storage or guest below `/` is not in the answer of `access/permissions`. For a node the missing numbers show it; for a storage or guest it is not noticed.
 
 `_PATHS` in `adapter.py` is the allow-list: any other path is refused before it is sent. Names inside a path are matched too.
@@ -59,13 +62,13 @@ Requests per reading and instance: 5, plus 2 per node, plus new logs, plus 1 per
 | `failed` | Failed | the newest finished attempt failed |
 | `fine` | Fine | the last good backup is not older than the limit |
 | `old` | Old | it is older, and nothing newer went unread |
-| `never` | None found | none in a history that was read completely and goes back further than the limit, or none among the files |
-| `unknown` | Not known | everything else |
+| `never` | None found | none in a history that was read completely and goes back further than the limit, or none among the files either |
+| `unknown` | Not known | everything else, such as a backup time more than 5 minutes in the future, or a first backup that is running |
 
 - The limit is `AURAFARM_BACKUP_MAX_AGE_DAYS` (default 8: a weekly job plus a day; 0.5 to 366). With daily jobs 2 fits better.
 - `services`: the services whose `entity` is the guest, and those on an inventory host whose `entity` is the guest.
 - `job_failures`: a backup job that is the newest on its node, failed and named no guest, for example because the storage was offline.
-- `gaps`: `{instance, area, where, reason}`; `area` is `guests`, `jobs`, `tasks`, `logs`, `files` or `rights`, `reason` is `not_allowed`, `too_many`, `unexpected_format` or an error code.
+- `gaps`: `{instance, area, where, reason}`; `area` is `guests`, `jobs`, `tasks`, `logs`, `files` or `rights`, `reason` is `not_allowed`, `too_many`, `unexpected_format`, `not_listed`, `no_task` or an error code.
 - `errors`: instances that gave nothing, with an error code.
 
 ## 6. `GET /api/changes`
