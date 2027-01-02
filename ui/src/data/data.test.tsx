@@ -6,7 +6,6 @@ import {
   getChatExample,
   getLogs,
   getRunbooks,
-  getStatusTiles,
 } from './index'
 import type { DataResult } from './types'
 import { useFeatureData } from './useFeatureData'
@@ -19,7 +18,6 @@ afterEach(() => {
 const LOADERS: [string, (mode: 'demo' | 'live') => Promise<DataResult<unknown>>][] = [
   ['getLogs', getLogs],
   ['getRunbooks', getRunbooks],
-  ['getStatusTiles', getStatusTiles],
   ['getChatExample', getChatExample],
 ]
 
@@ -60,7 +58,6 @@ describe('sample content', () => {
 
   it('names only demo inventory hosts and services', async () => {
     for (const line of (await getLogs('demo')).data) expect(services).toContain(line.service)
-    for (const tile of (await getStatusTiles('demo')).data) expect(services).toContain(tile.serviceId)
   })
 
   it('has runbooks and a chat example', async () => {

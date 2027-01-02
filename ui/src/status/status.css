@@ -16,10 +16,6 @@
   color: var(--health-up);
 }
 
-.status-overall[data-health='degraded'] {
-  color: var(--health-degraded);
-}
-
 .status-overall[data-health='down'] {
   color: var(--health-down);
 }
@@ -51,10 +47,6 @@
 
 .status-tile[data-health='up'] .status-tile-state {
   color: var(--health-up);
-}
-
-.status-tile[data-health='degraded'] .status-tile-state {
-  color: var(--health-degraded);
 }
 
 .status-tile[data-health='down'] .status-tile-state {
