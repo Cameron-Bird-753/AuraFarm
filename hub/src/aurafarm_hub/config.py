@@ -17,6 +17,7 @@ ENV_VARS: dict[str, str] = {
     "repo_root": "AURAFARM_ROOT",
     "inventory_dir": "AURAFARM_INVENTORY",
     "adapters_dir": "AURAFARM_ADAPTERS",
+    "runbooks_dir": "AURAFARM_RUNBOOKS",
     "data_dir": "AURAFARM_DATA",
     "secrets_dir": "AURAFARM_SECRETS",
     "db_path": "AURAFARM_DB",
@@ -48,6 +49,7 @@ class Settings(BaseModel):
     repo_root: Path = Field(default_factory=_default_repo_root)
     inventory_dir: Path = Field(default_factory=lambda: _default_repo_root() / "inventory" / "demo")
     adapters_dir: Path = Field(default_factory=lambda: _default_repo_root() / "adapters")
+    runbooks_dir: Path = Field(default_factory=lambda: _default_repo_root() / "runbooks")
     data_dir: Path = Field(default_factory=lambda: _default_repo_root() / "data")
     secrets_dir: Path = Field(default_factory=lambda: _default_repo_root() / "data" / "secrets")
     db_path: Path = Field(default_factory=lambda: _default_repo_root() / "data" / "aurafarm.db")
@@ -110,6 +112,7 @@ class Settings(BaseModel):
         values.setdefault("repo_root", root)
         values.setdefault("inventory_dir", root / "inventory" / "demo")
         values.setdefault("adapters_dir", root / "adapters")
+        values.setdefault("runbooks_dir", root / "runbooks")
         values.setdefault("data_dir", root / "data")
         values.setdefault("secrets_dir", Path(values["data_dir"]) / "secrets")
         values.setdefault("db_path", Path(values["data_dir"]) / "aurafarm.db")
