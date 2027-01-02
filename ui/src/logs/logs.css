@@ -214,6 +214,20 @@
 
 /* Two rows per line: what and when above, the message below. */
 @media (max-width: 900px) {
+  .logs-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .logs-filters select,
+  .logs-filters input {
+    width: 100%;
+  }
+
+  .logs-filter-text {
+    grid-column: 1 / -1;
+  }
+
   .logs-line {
     grid-template-columns: minmax(0, 1fr) auto auto;
     padding: var(--space-2) 0;

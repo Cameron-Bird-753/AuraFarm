@@ -12,7 +12,7 @@ AuraFarm is a homelab command center: one hub that knows what exists in the lab 
 ## Shape (repo layout)
 | Path | What |
 |---|---|
-| `hub/src/aurafarm_hub/` | FastAPI app: config, API routes, adapter registry, inventory loader, secret providers, SQLite store (`store/`, migrations), login (`auth/`) and health poller |
+| `hub/src/aurafarm_hub/` | FastAPI app: config, API routes, adapter registry, inventory loader, secret providers, SQLite store (`store/`, migrations), login (`auth/`), log feed (`logs/`: syslog receiver, cleaning, the hub's own events) and health poller |
 | `hub/tests/` | pytest tests for the hub |
 | `sdk/src/aurafarm_sdk/` | Adapter contract v1: models, `Adapter` protocol, manifest schema, global IDs, error codes |
 | `sdk/tests/` | Contract tests, run against every adapter's fixtures |
@@ -28,12 +28,14 @@ Python code is not installed as a package: pytest finds it through `pythonpath` 
 ## Hub API
 Reads: health, services and their history, topology, discovery (`hub-foundation-spec.md`, `hub-store-spec.md`), adapter instances and host and storage use (`hub-api-spec.md`). Writes: troubleshooting cases (stored in SQLite) and diagnostic checks against inventory targets (`hub/src/aurafarm_hub/checks.py`). Nothing writes to a service.
 
+Logs (`logs-spec.md`): the hub's own events, and syslog from the inventory's hosts when `AURAFARM_SYSLOG` is set. Two threads with fixed rates read and write them, through database connections of their own, so a flood does not slow the API. `/api/logs` is for admins only.
+
 Login (`auth-spec.md`): name and password, sessions in an `HttpOnly` cookie, two roles (viewer reads, admin also writes and manages users). One guard (`api/guard.py`) closes every route except health and the login routes. Writes are accepted from this machine, or through the one https address in `AURAFARM_PUBLIC_ORIGIN` (`docs/decisions/local-writes.md`, `docs/decisions/local-login.md`). `python -m aurafarm_hub user` makes the first admin and resets passwords.
 
 ## UI
-Pages: Dashboard, Services, Topology, Discovery, Console, Runbooks, Cases, Users and roles, and Settings read the hub. Logs, the runbook library, chat and the public status tiles are still sample data (demo mode) or empty (live mode). Spec: `console-spec.md`; what is not built: `ui-todo.md`.
+Pages: Dashboard, Services, Topology, Discovery, Console, Runbooks, Logs, Cases, Users and roles, and Settings read the hub. The runbook library, chat and the public status tiles are still sample data (demo mode) or empty (live mode). Spec: `console-spec.md`; what is not built: `ui-todo.md`.
 
-Login (`ui/src/auth/`, spec `auth-spec.md` section 6): a session provider reads `GET /api/auth/session` once and holds the answer in memory; signed out, every page but the status page is the login page. `ui/src/api/client.ts` is the one place that sees a 401 and ends the session. A viewer has no Users page and disabled write controls (`ui/src/auth/limits.tsx`); the hub is what refuses. Tests get their session from `ui/src/test/session.ts`.
+Login (`ui/src/auth/`, spec `auth-spec.md` section 6): a session provider reads `GET /api/auth/session` once and holds the answer in memory; signed out, every page but the status page is the login page. `ui/src/api/client.ts` is the one place that sees a 401 and ends the session. A viewer has no Users and no Logs page and disabled write controls (`ui/src/auth/limits.tsx`); the hub is what refuses. Tests get their session from `ui/src/test/session.ts`.
 
 ## Running and testing
 - Hub: `python -m aurafarm_hub` (binds 127.0.0.1 by default), demo mode by default; live mode needs `AURAFARM_MODE=live` and `AURAFARM_INVENTORY`. `AURAFARM_AUTH=off` runs demo mode without login.
@@ -43,7 +45,7 @@ Login (`ui/src/auth/`, spec `auth-spec.md` section 6): a session provider reads 
 `mocklab/` serves the recorded fixtures of `adapters/<id>/fixtures/http/sample/` on 127.0.0.1, so the hub can run in live mode (`AURAFARM_MODE=live AURAFARM_INVENTORY=inventory/mocklab`) against fake Proxmox, Home Assistant and Frigate servers. A fault command (slow, down, error, auth) makes a server misbehave so the UI's degraded states can be seen. Steps, certificate and secret names: `mocklab/README.md`. Tests never start it: they use FastAPI's `TestClient`.
 
 ## Decisions
-`docs/decisions/stack.md`, `docs/decisions/sqlite-first.md`, `docs/decisions/yaml-inventory.md`, `docs/decisions/adapter-http.md`, `docs/decisions/proxmox-rest-adapter.md`, `docs/decisions/frigate-login-post.md`, `docs/decisions/local-writes.md`, `docs/decisions/local-login.md`.
+`docs/decisions/stack.md`, `docs/decisions/sqlite-first.md`, `docs/decisions/yaml-inventory.md`, `docs/decisions/adapter-http.md`, `docs/decisions/proxmox-rest-adapter.md`, `docs/decisions/frigate-login-post.md`, `docs/decisions/local-writes.md`, `docs/decisions/local-login.md`, `docs/decisions/logs-in-sqlite.md` (proposed).
 
 ## Phases
 `docs/work-items/PHASE-foundation.md` (done), `docs/work-items/PHASE-hub-mvp.md` (done), `docs/work-items/PHASE-adapters.md` (done; spec `docs/architecture/adapter-proxmox-spec.md`). `docs/work-items/PHASE-login.md` (active; spec `docs/architecture/auth-spec.md`). The console work is specified in `console-spec.md` and `hub-api-spec.md`.

@@ -69,3 +69,6 @@ Then it needs a signed-in admin: 401 without a session, 403 `{"detail": "admin o
 
 ## 6. Login and users
 `/api/auth/session`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/password` and `/api/users`: `auth-spec.md` section 5.
+
+## 7. Logs
+`/api/logs`, `/api/logs/groups` and `/api/logs/status`, for admins only: `logs-spec.md` section 7.
