@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { getJson } from '../api/client'
+import { PAGE_MS } from '../api/refresh'
 import type { ServiceSummary } from '../api/types'
+import { useApi } from '../api/useApi'
 import { LoadError } from '../app/LoadError'
+import { OldData } from '../app/OldData'
 import { serviceIdFromHash } from '../app/useHashRoute'
 import { healthKey, type HealthKey } from './HealthBadge'
 import { ServiceCard } from './ServiceCard'
@@ -23,11 +25,6 @@ function replaceHash(hash: string) {
     window.history.replaceState(null, '', hash)
   }
 }
-
-type LoadState =
-  | { state: 'loading' }
-  | { state: 'error'; message: string }
-  | { state: 'ready'; services: ServiceSummary[] }
 
 type Grouping = 'host' | 'category'
 
@@ -68,17 +65,16 @@ function groupServices(services: ServiceSummary[], grouping: Grouping): ServiceG
 }
 
 /**
- * The services screen: load `GET /api/services` once on mount (abort on
- * unmount) and show loading, error with Retry, empty or the grouped service
+ * The services screen: load `GET /api/services`, keep it up to date,
+ * and show loading, error with Retry, empty or the grouped service
  * list. The summary line counts every health value above the groups. A card's
  * name opens the detail panel; Close and Escape close it and return focus to
  * that card's name button. The open service id lives in the URL hash, so a
  * reload reopens the panel and a hashchange opens or closes it.
  */
 export function ServicesPage() {
-  const [reloadKey, setReloadKey] = useState(0)
   const [grouping, setGrouping] = useState<Grouping>('host')
-  const [load, setLoad] = useState<LoadState>({ state: 'loading' })
+  const load = useApi<ServiceSummary[]>('/api/services', PAGE_MS)
   const [selectedId, setSelectedId] = useState<string | null>(() =>
     serviceIdFromHash(window.location.hash),
   )
@@ -93,26 +89,6 @@ export function ServicesPage() {
       window.removeEventListener('hashchange', handleHashChange)
     }
   }, [])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    setLoad({ state: 'loading' })
-    getJson<ServiceSummary[]>('/api/services', controller.signal)
-      .then((services) => {
-        if (!controller.signal.aborted) {
-          setLoad({ state: 'ready', services })
-        }
-      })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) {
-          const message = error instanceof Error ? error.message : String(error)
-          setLoad({ state: 'error', message })
-        }
-      })
-    return () => {
-      controller.abort()
-    }
-  }, [reloadKey])
 
   function openService(serviceId: string) {
     setSelectedId(serviceId)
@@ -144,18 +120,19 @@ export function ServicesPage() {
       <LoadError
         what="services"
         message={load.message}
-        onRetry={() => setReloadKey((key) => key + 1)}
+        onRetry={load.retry}
       />
     )
   }
 
-  if (load.services.length === 0) {
+  if (load.data.length === 0) {
     return <p className="services-state">No services in the inventory</p>
   }
 
   return (
     <div className="services-page">
-      <p className="services-summary">{summaryText(load.services)}</p>
+      <OldData of={[load.old]} />
+      <p className="services-summary">{summaryText(load.data)}</p>
       <div className="services-controls">
         <label htmlFor="services-group-by">Group by</label>
         <select
@@ -169,7 +146,7 @@ export function ServicesPage() {
       </div>
       <div className="services-layout">
         <div className="service-groups">
-          {groupServices(load.services, grouping).map((group) => (
+          {groupServices(load.data, grouping).map((group) => (
             <section className="service-group" key={group.name}>
               <h3 className="service-group-title">{group.name}</h3>
               <ul className="service-list">

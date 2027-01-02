@@ -8,6 +8,19 @@ import topology from '../test/fixtures/topology.json'
 import { goTo, liveHub } from '../test/hub'
 import { answer } from '../test/session'
 
+/** A hub that keeps what it saved: its list has the change as soon as the save is answered. */
+function caseHub(save: (answerIt: () => Response) => Response | Promise<Response>) {
+  let item = CASE
+  liveHub({
+    '/api/cases?limit=200': () => answer([item]),
+    '/api/cases/3': () =>
+      save(() => {
+        item = { ...CASE, status: 'resolved' }
+        return answer(item)
+      }),
+  })
+}
+
 const CASE = {
   id: 3, title: 'Docs are gone', service: 'docs', status: 'open', symptoms: '', root_cause: '', resolution: '',
   opened_at: '2026-12-25T10:00:00Z', resolved_at: null, checks: [],
@@ -38,10 +51,7 @@ describe('The focus goes where the new content is', () => {
 
   it('moves to the case that was opened, edited and saved', async () => {
     const user = userEvent.setup()
-    liveHub({
-      '/api/cases?limit=200': [CASE],
-      '/api/cases/3': () => answer({ ...CASE, status: 'resolved' }),
-    })
+    caseHub((answerIt) => answerIt())
     goTo('#/cases')
     render(<App />)
     const detail = () => screen.getByRole('region', { name: 'Case detail' })
@@ -82,18 +92,15 @@ describe('The focus goes where the new content is', () => {
 
   it('leaves the focus alone when a case is saved late', async () => {
     const user = userEvent.setup()
-    let finish: (response: Response) => void = () => undefined
-    liveHub({
-      '/api/cases?limit=200': [CASE],
-      '/api/cases/3': () => new Promise<Response>((resolve) => (finish = resolve)),
-    })
+    let finish: () => void = () => undefined
+    caseHub((answerIt) => new Promise((resolve) => (finish = () => resolve(answerIt()))))
     goTo('#/cases')
     render(<App />)
     await user.click(await screen.findByRole('button', { name: /Docs are gone/ }))
     await user.click(screen.getByRole('button', { name: 'Resolve' }))
     const search = screen.getByLabelText('Search')
     await user.click(search)
-    await act(async () => finish(answer({ ...CASE, status: 'resolved' })))
+    await act(async () => finish())
     await screen.findByRole('button', { name: 'Reopen' })
     expect(document.activeElement).toBe(search)
   })

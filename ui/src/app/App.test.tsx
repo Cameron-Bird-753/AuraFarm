@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ServiceDetail, ServiceSummary } from '../api/types'
 import { App } from './App'
+import { liveHub } from '../test/hub'
 import { withSession } from '../test/session'
 
 const HEALTH = { status: 'ok', version: '0.1.0', mode: 'demo', contract: 1 }
@@ -89,8 +90,9 @@ describe('App', () => {
     expect(screen.queryByText('LIVE')).toBeNull()
   })
 
-  it('fetches /api/health once', async () => {
-    stubApi()
+  it('asks /api/health once for the top bar and all pages', async () => {
+    // Every request is answered: one without an answer makes the top bar ask again.
+    liveHub({ '/api/health': HEALTH })
     render(<App />)
 
     await screen.findByText('Hub 0.1.0 · demo mode')

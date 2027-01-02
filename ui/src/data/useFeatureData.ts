@@ -1,14 +1,19 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useMemo } from 'react'
 
 import { useDeclareSample } from '../app/SampleData'
 import type { DataResult, HubMode } from './types'
 import { useHubMode, useHubState } from './useHubMode'
+import { useLive, type Old } from './useLive'
 
 export interface FeatureData<T> {
-  /** Null while loading or after an error. */
+  /** Null while loading, and after an error when nothing was read before. */
   result: DataResult<T> | null
-  /** Plain-text message when the load failed, else null. */
+  /** Plain-text message when there is nothing to show, else null. */
   error: string | null
+  /** Set when `result` is the last answer, but not the state of now. */
+  old: Old | null
+  /** Read again. What is on screen stays until the answer is there. */
+  retry: () => void
 }
 
 /** Loads a feature; `signal` ends the request when the page is left. */
@@ -16,43 +21,22 @@ type Load<T> = (mode: HubMode, signal: AbortSignal) => Promise<DataResult<T>>
 
 /**
  * Load a feature through one of the `ui/src/data` functions for the current
- * hub mode (`load` must be a stable function, e.g. an export of data/index.ts).
+ * hub mode (`load` must be a stable function, e.g. an export of data/index.ts),
+ * and again every `every` ms when that is given.
  * Nothing is loaded while the mode is still being checked, so a page shows its
  * loading text instead of a wrong empty state.
  * It declares sample data to the top bar while the result's source is 'sample'.
  */
-export function useFeatureData<T>(
-  load: Load<T>,
-): FeatureData<T> & { retry: () => void } {
+export function useFeatureData<T>(load: Load<T>, every: number | null = null): FeatureData<T> {
   const mode = useHubMode()
   const checking = useHubState().state === 'checking'
-  const [state, setState] = useState<FeatureData<T>>({ result: null, error: null })
-  const [attempt, setAttempt] = useState(0)
-  const retry = useCallback(() => setAttempt((count) => count + 1), [])
+  const loadNow = useMemo(
+    () => (checking ? null : (signal: AbortSignal) => load(mode, signal)),
+    [checking, load, mode],
+  )
+  const { data, error, old, refresh } = useLive(loadNow, every)
 
-  useEffect(() => {
-    const controller = new AbortController()
-    const { signal } = controller
-    setState({ result: null, error: null })
-    if (checking) {
-      return undefined
-    }
-    load(mode, signal)
-      .then((result) => {
-        if (!signal.aborted) {
-          setState({ result, error: null })
-        }
-      })
-      .catch((error: unknown) => {
-        if (!signal.aborted) {
-          setState({ result: null, error: error instanceof Error ? error.message : String(error) })
-        }
-      })
-    return () => {
-      controller.abort()
-    }
-  }, [mode, checking, load, attempt])
+  useDeclareSample(data?.source === 'sample')
 
-  useDeclareSample(state.result?.source === 'sample')
-  return { ...state, retry }
+  return { result: data, error: data === null ? (error?.message ?? null) : null, old, retry: refresh }
 }

@@ -190,6 +190,23 @@ body {
   color: var(--text-muted);
 }
 
+.old-data-line {
+  grid-column: 1 / -1;
+}
+
+/* Mounted but empty: takes no place, and no gap, in the page. */
+.old-data-line:empty {
+  position: absolute;
+}
+
+.old-data {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--health-degraded);
+  border-radius: var(--radius-sm);
+  color: var(--health-degraded);
+}
+
 .load-error {
   display: flex;
   flex-wrap: wrap;

@@ -4,6 +4,7 @@ import { useWriteLimit } from '../auth/limits'
 import { UserBar } from '../auth/UserBar'
 import { useHubState } from '../data/useHubMode'
 import { useShowsSampleData } from './SampleData'
+import { shortTime } from './time'
 import type { HashRoute } from './useHashRoute'
 
 interface NavLink {
@@ -51,14 +52,19 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   },
 ]
 
-function hubStatusText(hub: ReturnType<typeof useHubState>): string {
+/** What the top bar and the Settings page say about the hub. */
+export function hubStatusText(hub: ReturnType<typeof useHubState>): string {
   switch (hub.state) {
     case 'checking':
       return 'Checking hub…'
     case 'up':
-      return `Hub ${hub.health.version} · ${hub.health.mode} mode`
+      return hub.oldNews === null
+        ? `Hub ${hub.health.version} · ${hub.health.mode} mode`
+        : `Checking hub, last news ${shortTime(hub.oldNews)}`
     case 'down':
-      return 'Hub unreachable'
+      return hub.lastNews === null
+        ? 'Hub unreachable'
+        : `Hub not answering, last news ${shortTime(hub.lastNews)}`
   }
 }
 
@@ -71,7 +77,11 @@ function TopBar({ guest }: { guest: boolean }) {
       <h1 className="app-title">AuraFarm</h1>
       {!guest && (
         <>
-          <p className="hub-status" data-state={hub.state}>
+          <p
+            className="hub-status"
+            data-state={hub.state === 'up' && hub.oldNews !== null ? 'checking' : hub.state}
+            aria-live="polite"
+          >
             {hubStatusText(hub)}
           </p>
           {mode === 'demo' && (
