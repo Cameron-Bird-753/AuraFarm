@@ -60,7 +60,7 @@ describe('Retry after an error', () => {
     ['#/', '/api/resources', { hosts: [], storage: [], wan: null, errors: [] }, 'resources', () =>
       vi.waitFor(() => expect(screen.getAllByText('No data yet.')).toHaveLength(3))],
     ['#/console', '/api/services', services, 'services', () => screen.findByRole('option', { name: 'DNS' })],
-    ['#/runbooks', '/api/services', services, 'services', () => screen.findByRole('option', { name: 'DNS' })],
+    ['#/runbooks', '/api/runbooks', { runbooks: [], errors: [] }, 'runbooks', () => screen.findByText(/^No runbooks/)],
     ['#/cases', '/api/cases?limit=200', [], 'cases', () => screen.findByText('No cases yet.')],
     ['#/settings', '/api/instances', [], 'adapter instances', () =>
       screen.findByText('No adapter instances are configured.')],

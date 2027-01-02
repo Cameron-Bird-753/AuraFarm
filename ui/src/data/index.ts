@@ -8,7 +8,7 @@ import { getJson, send, sendJson } from '../api/client'
 import type { AdapterInstance, HubResources, HubUser, PublicService, UserRole } from '../api/types'
 
 import { SAMPLE_LOGS } from '../sample/logs'
-import { SAMPLE_CHAT, SAMPLE_RUNBOOKS } from '../sample/misc'
+import { SAMPLE_CHAT } from '../sample/misc'
 import type {
   CaseFields,
   CaseQuery,
@@ -20,7 +20,7 @@ import type {
   HubMode,
   LogLine,
   Resources,
-  Runbook,
+  RunbookRun,
 } from './types'
 
 function sample<T>(mode: HubMode, data: T, empty: T): DataResult<T> {
@@ -99,9 +99,16 @@ export async function getLogs(mode: HubMode): Promise<DataResult<LogLine[]>> {
   return sample(mode, newestFirst, [])
 }
 
-/** Runbook list (without the built-in one). Will call `GET /api/runbooks`. */
-export async function getRunbooks(mode: HubMode): Promise<DataResult<Runbook[]>> {
-  return sample(mode, [...SAMPLE_RUNBOOKS], [])
+/**
+ * Run a runbook for an inventory service with `POST /api/runbooks/{id}/run`:
+ * all of it, from one step on (`start`), or one step only (`step`).
+ */
+export function runRunbook(
+  id: string,
+  body: { service: string; start?: string; step?: string },
+  signal?: AbortSignal,
+): Promise<RunbookRun> {
+  return sendJson<RunbookRun>('POST', `/api/runbooks/${encodeURIComponent(id)}/run`, body, signal)
 }
 
 /** Cases, newest first, from `GET /api/cases`. */
@@ -117,6 +124,11 @@ export async function getCases(
     params.set('status', query.status)
   }
   return { source: 'hub', data: await getJson<CaseRecord[]>(`/api/cases?${params}`, signal) }
+}
+
+/** One case as it is now, from `GET /api/cases/{id}`. */
+export function getCase(id: number): Promise<CaseRecord> {
+  return getJson<CaseRecord>(`/api/cases/${id}`)
 }
 
 /** Open a case with `POST /api/cases`. */

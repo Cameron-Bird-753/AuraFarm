@@ -1,0 +1,76 @@
+title: The page opens with an error
+summary: You get an error page. Finds out whether the program or something behind it is broken.
+finish: The error may come and go. Run this again when you see it.
+steps:
+  - id: page
+    title: The web page
+    about: Asks for the web page as a browser would, without signing in.
+    check: http
+    target: service
+    pass:
+      text: The hub gets the page without an error. So look at your browser next.
+      next: browser
+    warn:
+      text: >-
+        Something answers, but not with the page. A number from 301 to 308 sends you to another
+        address, 401 and 403 ask you to sign in, 404 means that the address may be wrong.
+      next: browser
+    fail:
+      finding: symptom
+      text: >-
+        The hub does not get the page either: no answer, or a server error (a number from 500 on).
+        The next steps look for the cause.
+      next: program
+  - id: program
+    title: The program
+    about: Tries to connect to the service's port.
+    check: port
+    target: service
+    pass:
+      text: The port accepts connections, so the program is running. The cause is in it or behind it.
+    warn:
+      text: The port accepts connections, but slowly. The machine may be busy.
+    fail:
+      text: >-
+        The port does not accept connections, so the program has probably stopped. An error page
+        then comes from something in front of it, such as a reverse proxy. The next step checks
+        whether it stopped because of something it depends on.
+      next: needs
+  - id: needs
+    title: What it depends on
+    about: A program often shows an error when its database or storage is gone.
+    check: port
+    target: dependencies
+    pass:
+      text: Everything in this list accepts connections.
+    warn:
+      text: Everything in this list accepts connections, but something is slow.
+    fail:
+      text: >-
+        Something it depends on does not accept connections. Repair the first broken one in this
+        list.
+  - id: log
+    title: The service's log
+    about: The last lines before the error usually name the cause.
+    manual: Open the log of the service. Is there an error at the time you saw the page?
+    pass:
+      answer: Nothing unusual
+      text: Restart the service and watch the log while it starts.
+      next: stop
+    fail:
+      answer: There is an error
+      text: The log names a problem. Write it in the case, so that you find it next time.
+  - id: browser
+    title: Your browser
+    about: Old data in a browser can keep showing an error that is long gone.
+    manual: Open the page in a private window or another browser. Does it work there?
+    pass:
+      answer: It works there
+      finding: cause
+      text: Your usual browser holds old data. Clear what it stored for this page.
+    fail:
+      answer: Same error there
+      finding: symptom
+      text: >-
+        It is not your browser. Note the exact address and message, and compare the address with
+        the one on the service's page. The hub may ask for another page than you do.

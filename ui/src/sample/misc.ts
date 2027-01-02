@@ -1,23 +1,4 @@
-import type { ChatMessage, Runbook } from '../data/types'
-
-/** Sample runbooks. The built-in "Can't reach a service" runbook is a constant, not listed here. */
-export const SAMPLE_RUNBOOKS: readonly Runbook[] = [
-  {
-    id: 'cert-expiry',
-    title: 'Certificate about to expire',
-    summary: 'Find the certificate, check the renewal job, renew by hand if needed.',
-  },
-  {
-    id: 'pool-degraded',
-    title: 'Storage pool degraded',
-    summary: 'Identify the failing disk, check SMART data, plan the replacement.',
-  },
-  {
-    id: 'slow-dns',
-    title: 'DNS answers slowly',
-    summary: 'Compare resolvers, check the upstream, look at the cache.',
-  },
-]
+import type { ChatMessage } from '../data/types'
 
 export const SAMPLE_CHAT: readonly ChatMessage[] = [
   { from: 'user', text: "Why can't I reach Docs?" },

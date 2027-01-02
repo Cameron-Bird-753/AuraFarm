@@ -1,254 +1,134 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 
-import { getJson } from '../api/client'
-import type { ServiceDetail, ServiceSummary, Topology } from '../api/types'
+import type { ServiceSummary } from '../api/types'
 import { useApi } from '../api/useApi'
 import { LoadError } from '../app/LoadError'
-import { TodoBadge } from '../app/TodoBadge'
-import { useWriteLimit, WriteLimit } from '../auth/limits'
-import { runCheck, getRunbooks } from '../data'
-import type { CheckResult } from '../data/types'
-import { useFeatureData } from '../data/useFeatureData'
-import { useHubMode } from '../data/useHubMode'
-import { buildSteps, CANT_REACH, currentIndex, type RunbookStep, type StepMark } from './cantReach'
+import type { Runbook, RunbookList } from '../data/types'
+import { Walk } from './Walk'
 import './runbooks.css'
 
-type DetailState =
-  | { state: 'idle' }
-  | { state: 'loading' }
-  | { state: 'error'; message: string }
-  | { state: 'ready'; detail: ServiceDetail }
+/** One runbook: choose the service, then walk the steps. */
+function RunbookPanel({
+  id,
+  serviceId,
+  onService,
+}: {
+  id: string
+  serviceId: string
+  onService: (id: string) => void
+}) {
+  const runbook = useApi<Runbook>(`/api/runbooks/${encodeURIComponent(id)}`)
+  const services = useApi<ServiceSummary[]>('/api/services')
+  const list = services.state === 'ready' ? services.data : []
+  const chosen = list.find((service) => service.id === serviceId) ?? list[0] ?? null
 
-function Walk({ steps }: { steps: RunbookStep[] }) {
-  const canWrite = useWriteLimit() === null
-  const [marks, setMarks] = useState<Record<string, StepMark>>({})
-  const [results, setResults] = useState<Record<string, CheckResult | 'running' | { failure: string }>>({})
-
-  const epoch = useRef(0)
-  const current = currentIndex(steps, marks)
-  const failed = steps.findIndex((item) => marks[item.id] === 'fail')
-  const stopAt = failed === -1 ? -1 : failed
-
-  function run(item: RunbookStep) {
-    if (item.check === null || item.service === null) {
-      return
-    }
-    const startedEpoch = epoch.current
-    const settle = (value: CheckResult | { failure: string }) => {
-      if (epoch.current === startedEpoch) {
-        setResults((previous) => ({ ...previous, [item.id]: value }))
-      }
-    }
-    setResults((previous) => ({ ...previous, [item.id]: 'running' }))
-    runCheck(item.service, item.check)
-      .then(({ data }) => settle(data))
-      .catch((error: unknown) =>
-        settle({ failure: error instanceof Error ? error.message : String(error) }),
-      )
+  if (runbook.state === 'loading') {
+    return <p className="runbook-note">Loading the runbook…</p>
   }
-
-  function mark(item: RunbookStep, value: StepMark) {
-    setMarks((previous) => ({ ...previous, [item.id]: value }))
+  if (runbook.state === 'error') {
+    return <LoadError what="the runbook" message={runbook.message} onRetry={runbook.retry} />
   }
-
   return (
     <>
-      <WriteLimit />
-      <ol className="runbook-steps">
-        {steps.map((item, index) => {
-          const result = results[item.id]
-          const reachable = index <= current && (stopAt === -1 || index <= stopAt)
-          const likelyCause = marks[item.id] === 'fail'
-          return (
-            <li key={item.id} className="runbook-step" data-mark={marks[item.id] ?? 'none'}>
-              <p className="runbook-step-title">
-                {index + 1}. {item.title}
-                {item.target !== null && item.id !== 'client' && <> · {item.target}</>}
-              </p>
-              {item.skipped && <p className="runbook-note">skipped: not in inventory</p>}
-              {!item.skipped && (
-                <div className="runbook-buttons">
-                  {item.check !== null && (
-                    <button
-                      type="button"
-                      disabled={!canWrite || !reachable || result === 'running'}
-                      onClick={() => run(item)}
-                    >
-                      Run
-                    </button>
-                  )}
-                  <button type="button" disabled={!reachable} onClick={() => mark(item, 'pass')}>
-                    Mark pass
-                  </button>
-                  <button type="button" disabled={!reachable} onClick={() => mark(item, 'fail')}>
-                    Mark fail
-                  </button>
-                </div>
-              )}
-              {!item.skipped && item.check === null && item.id !== 'client' && (
-                <p className="runbook-note">No automatic check: look by hand.</p>
-              )}
-              {result === 'running' && <p className="runbook-note">Running…</p>}
-              {typeof result === 'object' && 'failure' in result && (
-                <p className="runbook-note" role="alert">
-                  The check could not be run: {result.failure}
-                </p>
-              )}
-              {typeof result === 'object' && 'outcome' in result && (
-                <p className="runbook-note">
-                  {result.outcome}: {result.detail}
-                </p>
-              )}
-              {marks[item.id] === 'pass' && <p className="runbook-note">Marked pass</p>}
-              {likelyCause && <p className="runbook-cause">Marked fail: likely cause here</p>}
-            </li>
-          )
-        })}
-      </ol>
-      <TodoBadge needs="raw sockets or a subprocess" id="console-checks" />
-      {current === steps.length && (
-        <p className="runbook-note">Every step passed or was skipped: nothing found on this chain.</p>
+      <h3>{runbook.data.title}</h3>
+      <p className="runbook-note">{runbook.data.summary}</p>
+      {services.state === 'error' && (
+        <LoadError what="services" message={services.message} onRetry={services.retry} />
       )}
-      <button
-        type="button"
-        onClick={() => {
-          epoch.current += 1
-          setMarks({})
-          setResults({})
-        }}
-      >
-        Start over
-      </button>
+      <div className="runbook-choice">
+        <label htmlFor="runbook-service">Service</label>
+        <select
+          id="runbook-service"
+          value={chosen?.id ?? ''}
+          disabled={list.length === 0}
+          onChange={(event) => onService(event.target.value)}
+        >
+          {list.length === 0 && (
+            <option value="">
+              {services.state === 'loading'
+                ? 'Loading…'
+                : services.state === 'error'
+                  ? 'Not loaded'
+                  : 'No services in the inventory'}
+            </option>
+          )}
+          {list.map((service) => (
+            <option key={service.id} value={service.id}>
+              {service.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <Walk key={`${id} ${chosen?.id ?? ''}`} runbook={runbook.data} service={chosen} />
     </>
   )
 }
 
-function CantReachRunbook() {
-  const mode = useHubMode()
-  const services = useApi<ServiceSummary[]>('/api/services')
-  const topology = useApi<Topology>('/api/topology')
-  const [serviceId, setServiceId] = useState('')
-  const [started, setStarted] = useState<{ service: string; attempt: number } | null>(null)
-  const [detail, setDetail] = useState<DetailState>({ state: 'idle' })
-
-  useEffect(() => {
-    if (started === null) {
-      return undefined
-    }
-    const controller = new AbortController()
-    getJson<ServiceDetail>(`/api/services/${encodeURIComponent(started.service)}`, controller.signal)
-      .then((data) => {
-        if (!controller.signal.aborted) {
-          setDetail({ state: 'ready', detail: data })
-        }
-      })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) {
-          setDetail({ state: 'error', message: error instanceof Error ? error.message : String(error) })
-        }
-      })
-    return () => {
-      controller.abort()
-    }
-  }, [started])
-
-  const list = services.state === 'ready' ? services.data : []
-  const chosen = serviceId !== '' ? serviceId : (list[0]?.id ?? '')
-
-  function start() {
-    setDetail({ state: 'loading' })
-    // A new object each time, so Start also works again for the same service.
-    setStarted((previous) => ({ service: chosen, attempt: (previous?.attempt ?? 0) + 1 }))
-  }
-
-  return (
-    <div className="runbook-run">
-      <h3>{CANT_REACH.title}</h3>
-      <p className="runbook-note">{CANT_REACH.summary}</p>
-      {services.state === 'error' && (
-        <LoadError what="services" message={services.message} onRetry={services.retry} />
-      )}
-      <label htmlFor="runbook-service">Service</label>
-      <select
-        id="runbook-service"
-        value={chosen}
-        onChange={(event) => {
-          setServiceId(event.target.value)
-          setStarted(null)
-          setDetail({ state: 'idle' })
-        }}
-        disabled={list.length === 0}
-      >
-        {list.length === 0 && (
-          <option value="">
-            {services.state === 'loading'
-              ? 'Loading…'
-              : services.state === 'error'
-                ? 'Not loaded'
-                : 'No services in the inventory'}
-          </option>
-        )}
-        {list.map((service) => (
-          <option key={service.id} value={service.id}>
-            {service.name}
-          </option>
-        ))}
-      </select>{' '}
-      <button type="button" disabled={chosen === ''} onClick={start}>
-        Start
-      </button>
-      {detail.state === 'loading' && <p className="runbook-note">Loading service…</p>}
-      {detail.state === 'error' && (
-        <p role="alert" className="runbook-note">
-          Could not load the service: {detail.message}
-        </p>
-      )}
-      {detail.state === 'ready' && started !== null && (
-        <p className="runbook-note">Walking the chain for {detail.detail.name}.</p>
-      )}
-      {/* Without the topology, steps would be skipped as "not in inventory". */}
-      {detail.state === 'ready' && topology.state === 'loading' && (
-        <p className="runbook-note">Loading topology…</p>
-      )}
-      {detail.state === 'ready' && topology.state === 'error' && (
-        <LoadError what="topology" message={topology.message} onRetry={topology.retry} />
-      )}
-      {detail.state === 'ready' && started !== null && topology.state === 'ready' && (
-        <Walk
-          key={`${started.service}-${started.attempt}-${mode}`}
-          steps={buildSteps(detail.detail, topology.data, list)}
-        />
-      )}
-    </div>
-  )
-}
-
-/** The runbooks page: the built-in "Can't reach a service" plus the sample list. */
+/** The runbooks page: the hub's runbooks (`/api/runbooks`) and the one that is open. */
 export function RunbooksPage() {
-  const { result } = useFeatureData(getRunbooks)
-  const others = result?.data ?? []
+  const library = useApi<RunbookList>('/api/runbooks')
+  const [picked, setPicked] = useState<string | null>(null)
+  const [serviceId, setServiceId] = useState('')
+  const panel = useRef<HTMLElement>(null)
+
+  if (library.state === 'loading') {
+    return <p className="runbook-note">Loading runbooks…</p>
+  }
+  if (library.state === 'error') {
+    return <LoadError what="runbooks" message={library.message} onRetry={library.retry} />
+  }
+  const { runbooks, errors } = library.data
+  const open = picked ?? runbooks[0]?.id ?? null
   return (
     <div className="runbooks">
       <section aria-labelledby="runbook-list-title">
-        <h3 id="runbook-list-title">Available runbooks</h3>
+        <h3 id="runbook-list-title">What is wrong?</h3>
+        {runbooks.length === 0 && (
+          <p className="runbook-note">
+            No runbooks. The hub reads them from its runbooks folder when it starts.
+          </p>
+        )}
         <ul className="runbook-list">
-          <li>
-            <strong>{CANT_REACH.title}</strong>
-            <span className="runbook-note"> {CANT_REACH.summary}</span>
-          </li>
-          {others.map((runbook) => (
+          {runbooks.map((runbook) => (
             <li key={runbook.id}>
-              <strong>{runbook.title}</strong>
-              <span className="runbook-note"> {runbook.summary}</span>
+              <button
+                type="button"
+                className="runbook-item"
+                aria-pressed={runbook.id === open}
+                onClick={() => {
+                  setPicked(runbook.id)
+                  // The steps are below the whole list on a phone.
+                  panel.current?.focus()
+                }}
+              >
+                <strong>{runbook.title}</strong>
+                <span className="runbook-note">{runbook.summary}</span>
+              </button>
             </li>
           ))}
         </ul>
-        {result !== null && others.length === 0 && (
-          <p className="runbook-note">No other runbooks yet.</p>
+        {errors.length > 0 && (
+          <div className="runbook-errors">
+            <p>
+              {errors.length === 1
+                ? 'One runbook is left out, because of an error in its file:'
+                : `${errors.length} runbooks are left out, because of errors in their files:`}
+            </p>
+            <ul>
+              {errors.map((error) => (
+                <li key={error.file}>
+                  <strong>{error.file}</strong>: {error.message}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
-        <TodoBadge needs="/api/runbooks" id="runbooks-list" />
       </section>
-      <CantReachRunbook />
+      {open !== null && (
+        <section ref={panel} tabIndex={-1} className="runbook-run" aria-label="Runbook">
+          <RunbookPanel key={open} id={open} serviceId={serviceId} onService={setServiceId} />
+        </section>
+      )}
     </div>
   )
 }

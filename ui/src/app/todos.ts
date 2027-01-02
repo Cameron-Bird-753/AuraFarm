@@ -44,13 +44,6 @@ export const TODOS: readonly Todo[] = [
     roadmap: 'Phase 2: UI (Chat panel)',
   },
   {
-    id: 'runbooks-list',
-    page: 'Runbooks',
-    text: 'Runbook library',
-    needs: '/api/runbooks',
-    roadmap: 'Phase 2: UI (Guided runbooks)',
-  },
-  {
     id: 'logs-feed',
     page: 'Logs',
     text: 'Log search across all sources',

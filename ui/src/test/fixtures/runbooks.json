@@ -1,0 +1,1196 @@
+{
+  "list": {
+    "runbooks": [
+      {
+        "id": "cant-reach-service",
+        "title": "I can't reach a service",
+        "summary": "Follows the way from your device to the service and names the first broken link.",
+        "steps": 8
+      },
+      {
+        "id": "slow-service",
+        "title": "A service is slow",
+        "summary": "Finds out whether your device, the service or something it depends on is slow.",
+        "steps": 4
+      },
+      {
+        "id": "after-restart",
+        "title": "Is everything back after a restart?",
+        "summary": "After a restart or an update, checks the service and everything that depends on it.",
+        "steps": 6
+      },
+      {
+        "id": "certificate-warning",
+        "title": "The browser warns about a certificate",
+        "summary": "Checks the certificate that proves a service is the right one, and what to do about the warning.",
+        "steps": 5
+      },
+      {
+        "id": "page-shows-error",
+        "title": "The page opens with an error",
+        "summary": "You get an error page. Finds out whether the program or something behind it is broken.",
+        "steps": 5
+      }
+    ],
+    "errors": []
+  },
+  "detail": {
+    "id": "cant-reach-service",
+    "title": "I can't reach a service",
+    "summary": "Follows the way from your device to the service and names the first broken link.",
+    "finish": "Nothing the hub could check is broken from where the hub is. So look at what lies between your device and the service: the wrong Wi-Fi or VLAN, a VPN, or a firewall rule that lets the hub in but not you.",
+    "steps": [
+      {
+        "id": "client",
+        "title": "Your own device",
+        "about": "If nothing else opens either, the problem is your device or its network, not the service.",
+        "manual": "On the device with the problem, open a website and another service. Does one of them open?",
+        "check": null,
+        "target": null,
+        "pass": {
+          "text": "Your device has a network. The problem is further on.",
+          "next": "dns-server",
+          "finding": "fine",
+          "answer": "Something opens"
+        },
+        "warn": null,
+        "fail": {
+          "text": "The problem is your device or its network. Check its Wi-Fi or cable, and whether a VPN is on.",
+          "next": null,
+          "finding": "cause",
+          "answer": "Nothing opens"
+        },
+        "unknown_next": "dns-server"
+      },
+      {
+        "id": "dns-server",
+        "title": "DNS server",
+        "about": "The DNS server turns names into addresses. Tries to connect to its port 53.",
+        "manual": null,
+        "check": "port",
+        "target": "dns",
+        "pass": {
+          "text": "The DNS server accepts connections.",
+          "next": "name",
+          "finding": "fine",
+          "answer": null
+        },
+        "warn": {
+          "text": "A DNS server accepts connections, so names can be looked up. But one is slow or does not answer, see the lines above. Devices that ask that one wait longer or get no answer.",
+          "next": "name",
+          "finding": "fine",
+          "answer": null
+        },
+        "fail": {
+          "text": "No DNS server accepts connections, so names cannot be looked up. Start it again first. Many other services will look broken until it is back. The check uses TCP: a DNS server that only uses UDP looks broken here although it works.",
+          "next": null,
+          "finding": "cause",
+          "answer": null
+        },
+        "unknown_next": "name"
+      },
+      {
+        "id": "name",
+        "title": "Name lookup",
+        "about": "The hub looks up the name in the service's web address, or the name of its machine.",
+        "manual": null,
+        "check": "dns",
+        "target": "service",
+        "pass": {
+          "text": "The hub gets an address for the name.",
+          "next": "proxy",
+          "finding": "fine",
+          "answer": null
+        },
+        "warn": {
+          "text": "The hub gets an address for the name, but not the one of the machine. That is normal behind a reverse proxy. Otherwise the DNS record may be old.",
+          "next": "proxy",
+          "finding": "fine",
+          "answer": null
+        },
+        "fail": {
+          "text": "The hub gets no address for the name. Check its record on your DNS server. If you open this service by its number and not by a name, this is not the cause: go on past this step.",
+          "next": null,
+          "finding": "cause",
+          "answer": null
+        },
+        "unknown_next": "proxy"
+      },
+      {
+        "id": "proxy",
+        "title": "Reverse proxy",
+        "about": "A reverse proxy takes requests for several services and passes each one on.",
+        "manual": null,
+        "check": "port",
+        "target": "proxy",
+        "pass": {
+          "text": "The reverse proxy accepts connections.",
+          "next": "host",
+          "finding": "fine",
+          "answer": null
+        },
+        "warn": {
+          "text": "The reverse proxy accepts connections, but slowly. Everything behind it is slow too.",
+          "next": "host",
+          "finding": "fine",
+          "answer": null
+        },
+        "fail": {
+          "text": "The reverse proxy does not accept connections, so what is behind it cannot be reached through it. Look at it first. Other services are affected too.",
+          "next": null,
+          "finding": "cause",
+          "answer": null
+        },
+        "unknown_next": "host"
+      },
+      {
+        "id": "host",
+        "title": "The machine it runs on",
+        "about": "Tries a few ports on the machine. Even a refusal shows that it is up.",
+        "manual": null,
+        "check": "port",
+        "target": "host",
+        "pass": {
+          "text": "The machine is up.",
+          "next": "service",
+          "finding": "fine",
+          "answer": null
+        },
+        "warn": null,
+        "fail": {
+          "text": "None of these ports answers, not even with a refusal. The machine may be off or have lost its network, or a firewall blocks the hub. Look at it in Proxmox or go to the machine.",
+          "next": null,
+          "finding": "cause",
+          "answer": null
+        },
+        "unknown_next": "service"
+      },
+      {
+        "id": "service",
+        "title": "The service itself",
+        "about": "Tries to connect to the service's port.",
+        "manual": null,
+        "check": "port",
+        "target": "service",
+        "pass": {
+          "text": "The service accepts connections.",
+          "next": "web",
+          "finding": "fine",
+          "answer": null
+        },
+        "warn": {
+          "text": "The service accepts connections, but slowly. The machine may be busy.",
+          "next": "web",
+          "finding": "fine",
+          "answer": null
+        },
+        "fail": {
+          "text": "The service does not accept connections. It may have stopped, still be starting, or a firewall blocks the hub. The last step checks whether something it depends on is broken. A service that only uses UDP always looks broken here, because the check uses TCP.",
+          "next": "needs",
+          "finding": "cause",
+          "answer": null
+        },
+        "unknown_next": "web"
+      },
+      {
+        "id": "web",
+        "title": "Its web page",
+        "about": "Asks for the web page as a browser would, without signing in.",
+        "manual": null,
+        "check": "http",
+        "target": "service",
+        "pass": {
+          "text": "The web page answers.",
+          "next": "needs",
+          "finding": "fine",
+          "answer": null
+        },
+        "warn": {
+          "text": "Something answers at the web address, but not with the page. A number from 301 to 308 sends you to another address, 401 and 403 ask you to sign in: both are normal. 404 means that the address may be wrong.",
+          "next": "needs",
+          "finding": "fine",
+          "answer": null
+        },
+        "fail": {
+          "text": "The web address gives no answer, or a server error (a number from 500 on). The next step checks what the service depends on. If that is fine, read the log of the service.",
+          "next": "needs",
+          "finding": "cause",
+          "answer": null
+        },
+        "unknown_next": "needs"
+      },
+      {
+        "id": "needs",
+        "title": "What it depends on",
+        "about": "Tries to connect to the other services this one depends on. The deepest one comes first.",
+        "manual": null,
+        "check": "port",
+        "target": "dependencies",
+        "pass": {
+          "text": "Everything in this list accepts connections.",
+          "next": null,
+          "finding": "fine",
+          "answer": null
+        },
+        "warn": {
+          "text": "Everything in this list accepts connections, but something is slow.",
+          "next": null,
+          "finding": "fine",
+          "answer": null
+        },
+        "fail": {
+          "text": "Something it depends on does not accept connections. Repair the first broken one in this list, before the service itself. The others may be broken only because of it.",
+          "next": null,
+          "finding": "cause",
+          "answer": null
+        },
+        "unknown_next": null
+      }
+    ]
+  },
+  "details": {
+    "cant-reach-service": {
+      "id": "cant-reach-service",
+      "title": "I can't reach a service",
+      "summary": "Follows the way from your device to the service and names the first broken link.",
+      "finish": "Nothing the hub could check is broken from where the hub is. So look at what lies between your device and the service: the wrong Wi-Fi or VLAN, a VPN, or a firewall rule that lets the hub in but not you.",
+      "steps": [
+        {
+          "id": "client",
+          "title": "Your own device",
+          "about": "If nothing else opens either, the problem is your device or its network, not the service.",
+          "manual": "On the device with the problem, open a website and another service. Does one of them open?",
+          "check": null,
+          "target": null,
+          "pass": {
+            "text": "Your device has a network. The problem is further on.",
+            "next": "dns-server",
+            "finding": "fine",
+            "answer": "Something opens"
+          },
+          "warn": null,
+          "fail": {
+            "text": "The problem is your device or its network. Check its Wi-Fi or cable, and whether a VPN is on.",
+            "next": null,
+            "finding": "cause",
+            "answer": "Nothing opens"
+          },
+          "unknown_next": "dns-server"
+        },
+        {
+          "id": "dns-server",
+          "title": "DNS server",
+          "about": "The DNS server turns names into addresses. Tries to connect to its port 53.",
+          "manual": null,
+          "check": "port",
+          "target": "dns",
+          "pass": {
+            "text": "The DNS server accepts connections.",
+            "next": "name",
+            "finding": "fine",
+            "answer": null
+          },
+          "warn": {
+            "text": "A DNS server accepts connections, so names can be looked up. But one is slow or does not answer, see the lines above. Devices that ask that one wait longer or get no answer.",
+            "next": "name",
+            "finding": "fine",
+            "answer": null
+          },
+          "fail": {
+            "text": "No DNS server accepts connections, so names cannot be looked up. Start it again first. Many other services will look broken until it is back. The check uses TCP: a DNS server that only uses UDP looks broken here although it works.",
+            "next": null,
+            "finding": "cause",
+            "answer": null
+          },
+          "unknown_next": "name"
+        },
+        {
+          "id": "name",
+          "title": "Name lookup",
+          "about": "The hub looks up the name in the service's web address, or the name of its machine.",
+          "manual": null,
+          "check": "dns",
+          "target": "service",
+          "pass": {
+            "text": "The hub gets an address for the name.",
+            "next": "proxy",
+            "finding": "fine",
+            "answer": null
+          },
+          "warn": {
+            "text": "The hub gets an address for the name, but not the one of the machine. That is normal behind a reverse proxy. Otherwise the DNS record may be old.",
+            "next": "proxy",
+            "finding": "fine",
+            "answer": null
+          },
+          "fail": {
+            "text": "The hub gets no address for the name. Check its record on your DNS server. If you open this service by its number and not by a name, this is not the cause: go on past this step.",
+            "next": null,
+            "finding": "cause",
+            "answer": null
+          },
+          "unknown_next": "proxy"
+        },
+        {
+          "id": "proxy",
+          "title": "Reverse proxy",
+          "about": "A reverse proxy takes requests for several services and passes each one on.",
+          "manual": null,
+          "check": "port",
+          "target": "proxy",
+          "pass": {
+            "text": "The reverse proxy accepts connections.",
+            "next": "host",
+            "finding": "fine",
+            "answer": null
+          },
+          "warn": {
+            "text": "The reverse proxy accepts connections, but slowly. Everything behind it is slow too.",
+            "next": "host",
+            "finding": "fine",
+            "answer": null
+          },
+          "fail": {
+            "text": "The reverse proxy does not accept connections, so what is behind it cannot be reached through it. Look at it first. Other services are affected too.",
+            "next": null,
+            "finding": "cause",
+            "answer": null
+          },
+          "unknown_next": "host"
+        },
+        {
+          "id": "host",
+          "title": "The machine it runs on",
+          "about": "Tries a few ports on the machine. Even a refusal shows that it is up.",
+          "manual": null,
+          "check": "port",
+          "target": "host",
+          "pass": {
+            "text": "The machine is up.",
+            "next": "service",
+            "finding": "fine",
+            "answer": null
+          },
+          "warn": null,
+          "fail": {
+            "text": "None of these ports answers, not even with a refusal. The machine may be off or have lost its network, or a firewall blocks the hub. Look at it in Proxmox or go to the machine.",
+            "next": null,
+            "finding": "cause",
+            "answer": null
+          },
+          "unknown_next": "service"
+        },
+        {
+          "id": "service",
+          "title": "The service itself",
+          "about": "Tries to connect to the service's port.",
+          "manual": null,
+          "check": "port",
+          "target": "service",
+          "pass": {
+            "text": "The service accepts connections.",
+            "next": "web",
+            "finding": "fine",
+            "answer": null
+          },
+          "warn": {
+            "text": "The service accepts connections, but slowly. The machine may be busy.",
+            "next": "web",
+            "finding": "fine",
+            "answer": null
+          },
+          "fail": {
+            "text": "The service does not accept connections. It may have stopped, still be starting, or a firewall blocks the hub. The last step checks whether something it depends on is broken. A service that only uses UDP always looks broken here, because the check uses TCP.",
+            "next": "needs",
+            "finding": "cause",
+            "answer": null
+          },
+          "unknown_next": "web"
+        },
+        {
+          "id": "web",
+          "title": "Its web page",
+          "about": "Asks for the web page as a browser would, without signing in.",
+          "manual": null,
+          "check": "http",
+          "target": "service",
+          "pass": {
+            "text": "The web page answers.",
+            "next": "needs",
+            "finding": "fine",
+            "answer": null
+          },
+          "warn": {
+            "text": "Something answers at the web address, but not with the page. A number from 301 to 308 sends you to another address, 401 and 403 ask you to sign in: both are normal. 404 means that the address may be wrong.",
+            "next": "needs",
+            "finding": "fine",
+            "answer": null
+          },
+          "fail": {
+            "text": "The web address gives no answer, or a server error (a number from 500 on). The next step checks what the service depends on. If that is fine, read the log of the service.",
+            "next": "needs",
+            "finding": "cause",
+            "answer": null
+          },
+          "unknown_next": "needs"
+        },
+        {
+          "id": "needs",
+          "title": "What it depends on",
+          "about": "Tries to connect to the other services this one depends on. The deepest one comes first.",
+          "manual": null,
+          "check": "port",
+          "target": "dependencies",
+          "pass": {
+            "text": "Everything in this list accepts connections.",
+            "next": null,
+            "finding": "fine",
+            "answer": null
+          },
+          "warn": {
+            "text": "Everything in this list accepts connections, but something is slow.",
+            "next": null,
+            "finding": "fine",
+            "answer": null
+          },
+          "fail": {
+            "text": "Something it depends on does not accept connections. Repair the first broken one in this list, before the service itself. The others may be broken only because of it.",
+            "next": null,
+            "finding": "cause",
+            "answer": null
+          },
+          "unknown_next": null
+        }
+      ]
+    },
+    "slow-service": {
+      "id": "slow-service",
+      "title": "A service is slow",
+      "summary": "Finds out whether your device, the service or something it depends on is slow.",
+      "finish": "The hub measures only how long a connection takes, not how long the service works on an answer. Run this again while it is slow, and read the log of the service.",
+      "steps": [
+        {
+          "id": "client",
+          "title": "Your own device",
+          "about": "One slow device points to its network. Several point to the service.",
+          "manual": "Open the service on a second device, best one with a cable. Is it slow there too?",
+          "check": null,
+          "target": null,
+          "pass": {
+            "text": "The service is fast for others. Look at the Wi-Fi and the load of the slow device.",
+            "next": null,
+            "finding": "cause",
+            "answer": "It is fast there"
+          },
+          "warn": null,
+          "fail": {
+            "text": "It is not your device. The next steps look at the service.",
+            "next": "service",
+            "finding": "symptom",
+            "answer": "It is slow there too"
+          },
+          "unknown_next": "service"
+        },
+        {
+          "id": "service",
+          "title": "The service itself",
+          "about": "Measures how long a connection takes. More than one second is slow.",
+          "manual": null,
+          "check": "port",
+          "target": "service",
+          "pass": {
+            "text": "Connecting is fast. The slow part is inside the program or behind it.",
+            "next": "needs",
+            "finding": "fine",
+            "answer": null
+          },
+          "warn": {
+            "text": "Even connecting is slow. The machine or the network to it is busy.",
+            "next": "needs",
+            "finding": "cause",
+            "answer": null
+          },
+          "fail": {
+            "text": "The service does not accept connections at all. The next step checks what it depends on. For more, use the runbook \"I can't reach a service\".",
+            "next": "needs",
+            "finding": "cause",
+            "answer": null
+          },
+          "unknown_next": "needs"
+        },
+        {
+          "id": "needs",
+          "title": "What it depends on",
+          "about": "A slow database or storage makes everything in front of it slow.",
+          "manual": null,
+          "check": "port",
+          "target": "dependencies",
+          "pass": {
+            "text": "Connecting to everything in this list is fast. It can still be slow in its own work.",
+            "next": "load",
+            "finding": "fine",
+            "answer": null
+          },
+          "warn": {
+            "text": "Connecting to something it depends on is slow. Look at that one first.",
+            "next": "load",
+            "finding": "cause",
+            "answer": null
+          },
+          "fail": {
+            "text": "Something it depends on does not accept connections. The service may be waiting for it.",
+            "next": null,
+            "finding": "cause",
+            "answer": null
+          },
+          "unknown_next": "load"
+        },
+        {
+          "id": "load",
+          "title": "The load of the machine",
+          "about": "The Dashboard shows the processor, memory and storage of each Proxmox machine.",
+          "manual": "Look at the service's machine on the Dashboard. Is there room left in all three?",
+          "check": null,
+          "target": null,
+          "pass": {
+            "text": "The machine is not the cause. Read the service's log for slow or repeated work.",
+            "next": null,
+            "finding": "fine",
+            "answer": "There is room"
+          },
+          "warn": null,
+          "fail": {
+            "text": "Find out what uses the machine, or move a service to another one.",
+            "next": null,
+            "finding": "cause",
+            "answer": "It is full or busy"
+          },
+          "unknown_next": null
+        }
+      ]
+    },
+    "after-restart": {
+      "id": "after-restart",
+      "title": "Is everything back after a restart?",
+      "summary": "After a restart or an update, checks the service and everything that depends on it.",
+      "finish": "Nothing the hub could check is missing.",
+      "steps": [
+        {
+          "id": "host",
+          "title": "The machine it runs on",
+          "about": "Tries a few ports on the machine. Even a refusal shows that it is up.",
+          "manual": null,
+          "check": "port",
+          "target": "host",
+          "pass": {
+            "text": "The machine is up.",
+            "next": "service",
+            "finding": "fine",
+            "answer": null
+          },
+          "warn": null,
+          "fail": {
+            "text": "None of these ports answers, not even with a refusal. Give the machine a few minutes, then look at its console.",
+            "next": null,
+            "finding": "cause",
+            "answer": null
+          },
+          "unknown_next": "service"
+        },
+        {
+          "id": "service",
+          "title": "The service itself",
+          "about": "Tries to connect to the service's port.",
+          "manual": null,
+          "check": "port",
+          "target": "service",
+          "pass": {
+            "text": "The service accepts connections again.",
+            "next": "web",
+            "finding": "fine",
+            "answer": null
+          },
+          "warn": {
+            "text": "The service accepts connections, but slowly. It may still be starting.",
+            "next": "web",
+            "finding": "fine",
+            "answer": null
+          },
+          "fail": {
+            "text": "The service does not accept connections yet. Check that it is set to start with its machine, then start it. The next step checks whether it waits for something it depends on.",
+            "next": "needs",
+            "finding": "cause",
+            "answer": null
+          },
+          "unknown_next": "web"
+        },
+        {
+          "id": "web",
+          "title": "Its web page",
+          "about": "A program can accept connections before its page is ready.",
+          "manual": null,
+          "check": "http",
+          "target": "service",
+          "pass": {
+            "text": "The web page is back.",
+            "next": "needs",
+            "finding": "fine",
+            "answer": null
+          },
+          "warn": {
+            "text": "Something answers at the web address, but not with the page. A number from 301 to 308 sends you to another address, 401 and 403 ask you to sign in: both are normal.",
+            "next": "needs",
+            "finding": "fine",
+            "answer": null
+          },
+          "fail": {
+            "text": "The web address gives no answer, or a server error (a number from 500 on). Wait a minute and run this step again. The next step checks what the service depends on.",
+            "next": "needs",
+            "finding": "cause",
+            "answer": null
+          },
+          "unknown_next": "needs"
+        },
+        {
+          "id": "needs",
+          "title": "What it depends on",
+          "about": "A service does not start properly when something it depends on is not back.",
+          "manual": null,
+          "check": "port",
+          "target": "dependencies",
+          "pass": {
+            "text": "Everything in this list accepts connections.",
+            "next": "dependents",
+            "finding": "fine",
+            "answer": null
+          },
+          "warn": {
+            "text": "Everything in this list accepts connections, but something is slow.",
+            "next": "dependents",
+            "finding": "fine",
+            "answer": null
+          },
+          "fail": {
+            "text": "Something it depends on is not back. Start the first broken one in this list, then the service.",
+            "next": null,
+            "finding": "cause",
+            "answer": null
+          },
+          "unknown_next": "dependents"
+        },
+        {
+          "id": "dependents",
+          "title": "What depends on it",
+          "about": "Services that lost their connection do not always find it again by themselves.",
+          "manual": null,
+          "check": "port",
+          "target": "dependents",
+          "pass": {
+            "text": "Everything that depends on it accepts connections.",
+            "next": "try",
+            "finding": "fine",
+            "answer": null
+          },
+          "warn": {
+            "text": "Everything that depends on it accepts connections, but something is slow.",
+            "next": "try",
+            "finding": "fine",
+            "answer": null
+          },
+          "fail": {
+            "text": "Something that depends on it does not accept connections. Restart the first broken one in this list.",
+            "next": null,
+            "finding": "cause",
+            "answer": null
+          },
+          "unknown_next": "try"
+        },
+        {
+          "id": "try",
+          "title": "Try it yourself",
+          "about": "The hub only sees that the services accept connections, not that they do their work.",
+          "manual": "Open a service that depends on this one, or this one, and use it. Does it work?",
+          "check": null,
+          "target": null,
+          "pass": {
+            "text": "You are done.",
+            "next": null,
+            "finding": "fine",
+            "answer": "It works"
+          },
+          "warn": null,
+          "fail": {
+            "text": "Restart the one you tried, and look at its log if that does not help.",
+            "next": null,
+            "finding": "cause",
+            "answer": "It does not work"
+          },
+          "unknown_next": null
+        }
+      ]
+    },
+    "certificate-warning": {
+      "id": "certificate-warning",
+      "title": "The browser warns about a certificate",
+      "summary": "Checks the certificate that proves a service is the right one, and what to do about the warning.",
+      "finish": "If a step above has a remark, start there. Otherwise compare the address in your browser with the one on the service's page.",
+      "steps": [
+        {
+          "id": "name",
+          "title": "Name lookup",
+          "about": "A name that leads to the wrong machine also brings the wrong certificate.",
+          "manual": null,
+          "check": "dns",
+          "target": "service",
+          "pass": {
+            "text": "The hub gets an address for the name.",
+            "next": "connection",
+            "finding": "fine",
+            "answer": null
+          },
+          "warn": {
+            "text": "The hub gets an address for the name, but not the one of the machine. That is normal behind a reverse proxy. Otherwise you may be talking to the wrong machine.",
+            "next": "connection",
+            "finding": "fine",
+            "answer": null
+          },
+          "fail": {
+            "text": "The hub gets no address for the name. Check its record on your DNS server first.",
+            "next": null,
+            "finding": "cause",
+            "answer": null
+          },
+          "unknown_next": "connection"
+        },
+        {
+          "id": "connection",
+          "title": "The connection",
+          "about": "Connects to the web address. Without a connection there is no certificate to look at.",
+          "manual": null,
+          "check": "port",
+          "target": "address",
+          "pass": {
+            "text": "Something accepts connections at the web address.",
+            "next": "certificate",
+            "finding": "fine",
+            "answer": null
+          },
+          "warn": {
+            "text": "Something accepts connections at the web address, but slowly.",
+            "next": "certificate",
+            "finding": "fine",
+            "answer": null
+          },
+          "fail": {
+            "text": "Nothing accepts connections at the web address, so the certificate cannot be read. The service or its reverse proxy has probably stopped. Use the runbook \"I can't reach a service\".",
+            "next": null,
+            "finding": "cause",
+            "answer": null
+          },
+          "unknown_next": "certificate"
+        },
+        {
+          "id": "certificate",
+          "title": "The certificate",
+          "about": "Reads how long the certificate is valid, for which name, and whether the hub trusts it.",
+          "manual": null,
+          "check": "tls",
+          "target": "service",
+          "pass": {
+            "text": "The certificate is valid, for the right name, and the hub trusts who issued it.",
+            "next": "clock",
+            "finding": "fine",
+            "answer": null
+          },
+          "warn": {
+            "text": "The name is right, but the line above has a remark. \"Expires in\" a few days: renew it soon. \"Does not verify\": the hub does not know who issued it. That is normal for a certificate you made yourself, and the browser warns until your device trusts it.",
+            "next": "renew",
+            "finding": "fine",
+            "answer": null
+          },
+          "fail": {
+            "text": "The line above says what is wrong. \"Expired\": renew it, see the last step. \"For another name\": renewing does not help. Open the service by a name the certificate has, or get one for this name. \"Handshake failed\": no certificate could be read at the web address.",
+            "next": "renew",
+            "finding": "cause",
+            "answer": null
+          },
+          "unknown_next": "clock"
+        },
+        {
+          "id": "clock",
+          "title": "The clock of your device",
+          "about": "With a wrong date, a good certificate looks too old or too new.",
+          "manual": "Compare the date and time of your device with another clock. Are they right?",
+          "check": null,
+          "target": null,
+          "pass": {
+            "text": "The clock is not the cause.",
+            "next": null,
+            "finding": "fine",
+            "answer": "They are right"
+          },
+          "warn": null,
+          "fail": {
+            "text": "Set the clock, best to automatic, and open the page again.",
+            "next": null,
+            "finding": "cause",
+            "answer": "They are wrong"
+          },
+          "unknown_next": null
+        },
+        {
+          "id": "renew",
+          "title": "The renewal",
+          "about": "Most certificates are renewed by a job on the service or on the reverse proxy.",
+          "manual": "Look at the last run of the renewal job. Did it work?",
+          "check": null,
+          "target": null,
+          "pass": {
+            "text": "Then the service or the proxy may still use the old certificate. Restart it, so that it loads the new one.",
+            "next": null,
+            "finding": "fine",
+            "answer": "It worked"
+          },
+          "warn": null,
+          "fail": {
+            "text": "The log of the job says why, often a wrong DNS record or a password that ran out.",
+            "next": null,
+            "finding": "cause",
+            "answer": "It failed"
+          },
+          "unknown_next": null
+        }
+      ]
+    },
+    "page-shows-error": {
+      "id": "page-shows-error",
+      "title": "The page opens with an error",
+      "summary": "You get an error page. Finds out whether the program or something behind it is broken.",
+      "finish": "The error may come and go. Run this again when you see it.",
+      "steps": [
+        {
+          "id": "page",
+          "title": "The web page",
+          "about": "Asks for the web page as a browser would, without signing in.",
+          "manual": null,
+          "check": "http",
+          "target": "service",
+          "pass": {
+            "text": "The hub gets the page without an error. So look at your browser next.",
+            "next": "browser",
+            "finding": "fine",
+            "answer": null
+          },
+          "warn": {
+            "text": "Something answers, but not with the page. A number from 301 to 308 sends you to another address, 401 and 403 ask you to sign in, 404 means that the address may be wrong.",
+            "next": "browser",
+            "finding": "fine",
+            "answer": null
+          },
+          "fail": {
+            "text": "The hub does not get the page either: no answer, or a server error (a number from 500 on). The next steps look for the cause.",
+            "next": "program",
+            "finding": "symptom",
+            "answer": null
+          },
+          "unknown_next": "program"
+        },
+        {
+          "id": "program",
+          "title": "The program",
+          "about": "Tries to connect to the service's port.",
+          "manual": null,
+          "check": "port",
+          "target": "service",
+          "pass": {
+            "text": "The port accepts connections, so the program is running. The cause is in it or behind it.",
+            "next": "needs",
+            "finding": "fine",
+            "answer": null
+          },
+          "warn": {
+            "text": "The port accepts connections, but slowly. The machine may be busy.",
+            "next": "needs",
+            "finding": "fine",
+            "answer": null
+          },
+          "fail": {
+            "text": "The port does not accept connections, so the program has probably stopped. An error page then comes from something in front of it, such as a reverse proxy. The next step checks whether it stopped because of something it depends on.",
+            "next": "needs",
+            "finding": "cause",
+            "answer": null
+          },
+          "unknown_next": "needs"
+        },
+        {
+          "id": "needs",
+          "title": "What it depends on",
+          "about": "A program often shows an error when its database or storage is gone.",
+          "manual": null,
+          "check": "port",
+          "target": "dependencies",
+          "pass": {
+            "text": "Everything in this list accepts connections.",
+            "next": "log",
+            "finding": "fine",
+            "answer": null
+          },
+          "warn": {
+            "text": "Everything in this list accepts connections, but something is slow.",
+            "next": "log",
+            "finding": "fine",
+            "answer": null
+          },
+          "fail": {
+            "text": "Something it depends on does not accept connections. Repair the first broken one in this list.",
+            "next": null,
+            "finding": "cause",
+            "answer": null
+          },
+          "unknown_next": "log"
+        },
+        {
+          "id": "log",
+          "title": "The service's log",
+          "about": "The last lines before the error usually name the cause.",
+          "manual": "Open the log of the service. Is there an error at the time you saw the page?",
+          "check": null,
+          "target": null,
+          "pass": {
+            "text": "Restart the service and watch the log while it starts.",
+            "next": null,
+            "finding": "fine",
+            "answer": "Nothing unusual"
+          },
+          "warn": null,
+          "fail": {
+            "text": "The log names a problem. Write it in the case, so that you find it next time.",
+            "next": null,
+            "finding": "cause",
+            "answer": "There is an error"
+          },
+          "unknown_next": null
+        },
+        {
+          "id": "browser",
+          "title": "Your browser",
+          "about": "Old data in a browser can keep showing an error that is long gone.",
+          "manual": "Open the page in a private window or another browser. Does it work there?",
+          "check": null,
+          "target": null,
+          "pass": {
+            "text": "Your usual browser holds old data. Clear what it stored for this page.",
+            "next": null,
+            "finding": "cause",
+            "answer": "It works there"
+          },
+          "warn": null,
+          "fail": {
+            "text": "It is not your browser. Note the exact address and message, and compare the address with the one on the service's page. The hub may ask for another page than you do.",
+            "next": null,
+            "finding": "symptom",
+            "answer": "Same error there"
+          },
+          "unknown_next": null
+        }
+      ]
+    }
+  },
+  "stopped": {
+    "runbook": "cant-reach-service",
+    "service": "media",
+    "checked_at": "2027-01-01T10:00:00+00:00",
+    "duration_ms": 0,
+    "timed_out": false,
+    "steps": [
+      {
+        "id": "client",
+        "state": "manual",
+        "text": null,
+        "next": "dns-server",
+        "links": [],
+        "note": null,
+        "late": false
+      },
+      {
+        "id": "dns-server",
+        "state": "pass",
+        "text": "The DNS server accepts connections.",
+        "next": "name",
+        "links": [
+          {
+            "service": "dns",
+            "name": "DNS",
+            "check": "port",
+            "port": 53,
+            "state": "pass",
+            "detail": "Port accepts connections",
+            "duration_ms": 0
+          }
+        ],
+        "note": null,
+        "late": false
+      },
+      {
+        "id": "name",
+        "state": "fail",
+        "text": "The hub gets no address for the name. Check its record on your DNS server. If you open this service by its number and not by a name, this is not the cause: go on past this step.",
+        "next": null,
+        "links": [
+          {
+            "service": "media",
+            "name": "Media server",
+            "check": "dns",
+            "port": null,
+            "state": "fail",
+            "detail": "No answer",
+            "duration_ms": 0
+          }
+        ],
+        "note": null,
+        "late": false
+      }
+    ]
+  },
+  "past": {
+    "runbook": "cant-reach-service",
+    "service": "media",
+    "checked_at": "2027-01-01T10:00:00+00:00",
+    "duration_ms": 1,
+    "timed_out": false,
+    "steps": [
+      {
+        "id": "proxy",
+        "state": "not_checked",
+        "text": null,
+        "next": "host",
+        "links": [
+          {
+            "service": null,
+            "name": "Media server",
+            "check": "port",
+            "port": null,
+            "state": "not_checked",
+            "detail": "the inventory lists no reverse proxy that it depends on",
+            "duration_ms": null
+          }
+        ],
+        "note": null,
+        "late": false
+      },
+      {
+        "id": "host",
+        "state": "pass",
+        "text": "The machine is up.",
+        "next": "service",
+        "links": [
+          {
+            "service": null,
+            "name": "pve2",
+            "check": "port",
+            "port": 8096,
+            "state": "pass",
+            "detail": "It is up: port 8096 (Media server) accepts connections",
+            "duration_ms": 0
+          }
+        ],
+        "note": null,
+        "late": false
+      },
+      {
+        "id": "service",
+        "state": "warn",
+        "text": "The service accepts connections, but slowly. The machine may be busy.",
+        "next": "web",
+        "links": [
+          {
+            "service": "media",
+            "name": "Media server",
+            "check": "port",
+            "port": 8096,
+            "state": "warn",
+            "detail": "Connected after 1.8 s",
+            "duration_ms": 0
+          }
+        ],
+        "note": null,
+        "late": false
+      },
+      {
+        "id": "web",
+        "state": "pass",
+        "text": "The web page answers.",
+        "next": "needs",
+        "links": [
+          {
+            "service": "media",
+            "name": "Media server",
+            "check": "http",
+            "port": 8096,
+            "state": "pass",
+            "detail": "HTTP 200",
+            "duration_ms": 0
+          }
+        ],
+        "note": null,
+        "late": false
+      },
+      {
+        "id": "needs",
+        "state": "warn",
+        "text": "Everything in this list accepts connections, but something is slow.",
+        "next": null,
+        "links": [
+          {
+            "service": "storage",
+            "name": "Storage",
+            "check": "port",
+            "port": 445,
+            "state": "warn",
+            "detail": "Connected after 1.8 s",
+            "duration_ms": 0
+          },
+          {
+            "service": "media-share",
+            "name": "Media share",
+            "check": "port",
+            "port": 445,
+            "state": "pass",
+            "detail": "Port accepts connections",
+            "duration_ms": 0
+          }
+        ],
+        "note": "Left out, as they have their own step: DNS",
+        "late": false
+      }
+    ]
+  },
+  "name": {
+    "runbook": "cant-reach-service",
+    "service": "media",
+    "checked_at": "2027-01-01T10:00:00+00:00",
+    "duration_ms": 0,
+    "timed_out": false,
+    "steps": [
+      {
+        "id": "name",
+        "state": "fail",
+        "text": "The hub gets no address for the name. Check its record on your DNS server. If you open this service by its number and not by a name, this is not the cause: go on past this step.",
+        "next": null,
+        "links": [
+          {
+            "service": "media",
+            "name": "Media server",
+            "check": "dns",
+            "port": null,
+            "state": "fail",
+            "detail": "No answer",
+            "duration_ms": 0
+          }
+        ],
+        "note": null,
+        "late": false
+      }
+    ]
+  }
+}

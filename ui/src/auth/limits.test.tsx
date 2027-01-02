@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '../api/types'
 import { App } from '../app/App'
 import { ConsolePage } from '../console/ConsolePage'
+import runbooks from '../test/fixtures/runbooks.json'
 import services from '../test/fixtures/services.json'
 import topology from '../test/fixtures/topology.json'
 import { ADMIN, answer, VIEWER, withSession } from '../test/session'
@@ -40,6 +41,12 @@ function open(hash: string, user: SessionUser) {
       }
       if (path === '/api/topology') {
         return answer(topology)
+      }
+      if (path === '/api/runbooks') {
+        return answer(runbooks.list)
+      }
+      if (path === '/api/runbooks/cant-reach-service') {
+        return answer(runbooks.detail)
       }
       const one = services.find((item) => path === `/api/services/${item.id}`)
       if (one !== undefined) {
@@ -98,11 +105,12 @@ describe.each([
     const user = userEvent.setup()
     open('#/runbooks', who)
     await screen.findByRole('option', { name: 'DNS' })
-    await user.click(screen.getByRole('button', { name: 'Start' }))
-    await user.click((await screen.findAllByRole('button', { name: 'Mark pass' }))[0])
+    await user.click(screen.getByRole('button', { name: 'Something opens: Your own device' }))
 
-    expect(screen.getByText('Marked pass')).toBeDefined()
-    expect(disabled('Run').every(Boolean)).toBe(limited)
+    expect(screen.getByText('fine')).toBeDefined()
+    expect(disabled('Run the checks')).toEqual([limited])
+    const steps = screen.getAllByRole('button', { name: /^Run this step/ }) as HTMLButtonElement[]
+    expect(steps.every((button) => button.disabled === limited)).toBe(true)
     expectLine()
   })
 })

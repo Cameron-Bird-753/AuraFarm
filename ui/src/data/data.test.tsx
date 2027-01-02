@@ -2,11 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { SampleDataProvider, useShowsSampleData } from '../app/SampleData'
-import {
-  getChatExample,
-  getLogs,
-  getRunbooks,
-} from './index'
+import { getChatExample, getLogs } from './index'
 import type { DataResult } from './types'
 import { useFeatureData } from './useFeatureData'
 import { HubModeProvider, useHubMode } from './useHubMode'
@@ -17,7 +13,6 @@ afterEach(() => {
 
 const LOADERS: [string, (mode: 'demo' | 'live') => Promise<DataResult<unknown>>][] = [
   ['getLogs', getLogs],
-  ['getRunbooks', getRunbooks],
   ['getChatExample', getChatExample],
 ]
 
@@ -60,8 +55,7 @@ describe('sample content', () => {
     for (const line of (await getLogs('demo')).data) expect(services).toContain(line.service)
   })
 
-  it('has runbooks and a chat example', async () => {
-    expect((await getRunbooks('demo')).data.length).toBeGreaterThan(0)
+  it('has a chat example', async () => {
     expect((await getChatExample('demo')).data.length).toBeGreaterThan(1)
   })
 
@@ -73,7 +67,7 @@ describe('sample content', () => {
 })
 
 function Probe() {
-  const { result, error } = useFeatureData(getRunbooks)
+  const { result, error } = useFeatureData(getChatExample)
   const flagged = useShowsSampleData()
   return <p>{`${error !== null ? 'error' : result === null ? 'loading' : result.source}:${flagged ? 'flag' : 'noflag'}`}</p>
 }

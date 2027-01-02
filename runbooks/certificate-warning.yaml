@@ -1,0 +1,76 @@
+title: The browser warns about a certificate
+summary: Checks the certificate that proves a service is the right one, and what to do about the warning.
+finish: >-
+  If a step above has a remark, start there. Otherwise compare the address in your browser with the
+  one on the service's page.
+steps:
+  - id: name
+    title: Name lookup
+    about: A name that leads to the wrong machine also brings the wrong certificate.
+    check: dns
+    target: service
+    pass:
+      text: The hub gets an address for the name.
+    warn:
+      text: >-
+        The hub gets an address for the name, but not the one of the machine. That is normal behind
+        a reverse proxy. Otherwise you may be talking to the wrong machine.
+    fail:
+      text: The hub gets no address for the name. Check its record on your DNS server first.
+  - id: connection
+    title: The connection
+    about: Connects to the web address. Without a connection there is no certificate to look at.
+    check: port
+    target: address
+    pass:
+      text: Something accepts connections at the web address.
+    warn:
+      text: Something accepts connections at the web address, but slowly.
+    fail:
+      text: >-
+        Nothing accepts connections at the web address, so the certificate cannot be read. The
+        service or its reverse proxy has probably stopped. Use the runbook "I can't reach a
+        service".
+  - id: certificate
+    title: The certificate
+    about: Reads how long the certificate is valid, for which name, and whether the hub trusts it.
+    check: tls
+    target: service
+    pass:
+      text: The certificate is valid, for the right name, and the hub trusts who issued it.
+      next: clock
+    warn:
+      text: >-
+        The name is right, but the line above has a remark. "Expires in" a few days: renew it soon.
+        "Does not verify": the hub does not know who issued it. That is normal for a certificate you
+        made yourself, and the browser warns until your device trusts it.
+      next: renew
+    fail:
+      text: >-
+        The line above says what is wrong. "Expired": renew it, see the last step. "For another
+        name": renewing does not help. Open the service by a name the certificate has, or get one
+        for this name. "Handshake failed": no certificate could be read at the web address.
+      next: renew
+  - id: clock
+    title: The clock of your device
+    about: With a wrong date, a good certificate looks too old or too new.
+    manual: Compare the date and time of your device with another clock. Are they right?
+    pass:
+      answer: They are right
+      text: The clock is not the cause.
+      next: stop
+    fail:
+      answer: They are wrong
+      text: Set the clock, best to automatic, and open the page again.
+  - id: renew
+    title: The renewal
+    about: Most certificates are renewed by a job on the service or on the reverse proxy.
+    manual: Look at the last run of the renewal job. Did it work?
+    pass:
+      answer: It worked
+      text: >-
+        Then the service or the proxy may still use the old certificate. Restart it, so that it
+        loads the new one.
+    fail:
+      answer: It failed
+      text: The log of the job says why, often a wrong DNS record or a password that ran out.

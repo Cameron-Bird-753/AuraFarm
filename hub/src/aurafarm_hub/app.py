@@ -26,6 +26,7 @@ from aurafarm_hub.api import (
     health,
     instances,
     resources,
+    runbooks,
     services,
     status,
     topology,
@@ -39,6 +40,7 @@ from aurafarm_hub.config import LOOPBACK_NAMES, Settings, load_settings
 from aurafarm_hub.inventory import Inventory, load_inventory
 from aurafarm_hub.poller import Poller
 from aurafarm_hub.registry import INSTANCES_FILE, Registry, instance_key
+from aurafarm_hub.runbooks import MAX_RUNS, load_runbooks
 from aurafarm_hub.store import Store, StoreError
 from aurafarm_hub.ui import UiRoute
 
@@ -165,6 +167,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.throttle = Throttle()
     app.state.hash_slots = HashSlots()
     app.state.inventory = load_inventory(app.state.settings.inventory_dir)
+    app.state.runbooks = load_runbooks(app.state.settings.runbooks_dir)
+    app.state.run_slots = asyncio.Semaphore(MAX_RUNS)
     app.state.registry = Registry(app.state.settings)
     inventory = app.state.inventory
     app.state.registry.track(item.entity for item in (*inventory.hosts, *inventory.services))
@@ -180,6 +184,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(backups.router)
     app.include_router(cases.router)
     app.include_router(checks.router)
+    app.include_router(runbooks.router)
     app.include_router(users.router)
     app.include_router(status.router)
     # Last, and never for /api: the built UI needs no login, the login page is part of it.
