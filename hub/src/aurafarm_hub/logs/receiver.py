@@ -31,7 +31,8 @@ MAX_CONNECTIONS = 32
 _SOCKET_BUFFER = 1 << 20
 #: A datagram is never larger, and Windows drops one that does not fit.
 _DATAGRAM = 65535
-_TCP_READ = 8192
+#: Small, because it may hold as many empty lines as bytes.
+_TCP_READ = 512
 _WAIT_SECONDS = 0.2
 
 #: ``deliver(source, peer, data, cut)``
@@ -121,6 +122,7 @@ class _Connection:
         self.peer = peer
         self.framer = Framer()
         self.last = time.monotonic()
+        self.read_at = self.last
 
 
 class SyslogReceiver:
@@ -213,28 +215,43 @@ class SyslogReceiver:
 
     def _run(self) -> None:
         assert self._selector is not None
+        line_seconds = SLICE_SECONDS / READS_PER_SLICE
+        paid_until = 0.0
         while not self._stop.is_set():
-            ready = self._selector.select(_WAIT_SECONDS)
-            began = time.monotonic()
-            read = 0
-            for key, _ in ready:
-                try:
-                    read += self._read(key.fileobj)  # type: ignore[arg-type]
-                except Exception:  # one broken sender must not end the thread
-                    logger.warning("reading syslog failed", exc_info=True)
-                    read = READS_PER_SLICE
-            if read >= READS_PER_SLICE:
-                # One TCP read can hold many short lines, so the pause grows with them.
-                pause = read / READS_PER_SLICE * SLICE_SECONDS
-                self._stop.wait(max(0.0, began + pause - time.monotonic()))
+            ready = [key.fileobj for key, _ in self._selector.select(_WAIT_SECONDS)]
+            cost = self._read_round(ready)  # type: ignore[arg-type]
+            now = time.monotonic()
+            # Counted over all rounds: many small ones must not add up to more than the limit.
+            paid_until = max(paid_until, now - SLICE_SECONDS) + cost * line_seconds
+            if paid_until >= now:
+                self._stop.wait(paid_until - now + SLICE_SECONDS)
 
-    def _read(self, ready: socket.socket) -> int:
-        """Read from one socket and return how many lines that cost."""
-        if ready is self._udp:
-            return self._read_datagrams(ready)
-        if ready is self._tcp:
-            return self._accept(ready)
-        return self._read_stream(ready)
+    def _read_round(self, ready: list[socket.socket]) -> int:
+        """Read a little from each side and return how many lines that cost.
+
+        Datagrams come first, and TCP stops at its share, so neither can starve the other.
+        """
+        cost = 0
+        streams = [item for item in ready if item in self._connections]
+        # The one that waited longest comes first, because the round may end before the last.
+        streams.sort(key=lambda item: self._connections[item].read_at)
+        if self._udp in ready:
+            cost += self._guarded(self._read_datagrams, self._udp)
+        if self._tcp in ready:
+            cost += self._guarded(self._accept, self._tcp)
+        spent = 0
+        for stream in streams:
+            if spent >= READS_PER_SLICE:
+                break
+            spent += self._guarded(self._read_stream, stream)
+        return cost + spent
+
+    def _guarded(self, read: Callable[[socket.socket], int], ready: socket.socket) -> int:
+        try:
+            return read(ready)
+        except Exception:  # one broken sender must not end the thread
+            logger.warning("reading syslog failed", exc_info=True)
+            return READS_PER_SLICE
 
     def _read_datagrams(self, udp: socket.socket) -> int:
         for count in range(READS_PER_SLICE):
@@ -273,6 +290,7 @@ class SyslogReceiver:
         connection = self._connections.get(opened)
         if connection is None:
             return 0  # Dropped for a newer one in this same round.
+        connection.read_at = time.monotonic()
         try:
             data = opened.recv(_TCP_READ)
         except BlockingIOError:

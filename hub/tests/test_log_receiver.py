@@ -55,6 +55,16 @@ def test_only_the_inventory_and_the_list_may_send() -> None:
         assert not senders.may_send(peer), peer
 
 
+def test_an_ipv4_sender_written_as_ipv6_is_allowed() -> None:
+    senders = Senders(Inventory(), parse_allowed("::ffff:10.0.0.9, ::ffff:10.1.0.0/112"))
+
+    assert senders.may_send("10.0.0.9")
+    assert senders.may_send("::ffff:10.1.2.3")
+    assert not senders.may_send("10.0.0.8")
+    with pytest.raises(ValueError, match="everybody"):
+        parse_allowed("::ffff:0:0/96")
+
+
 def test_many_strange_senders_are_not_all_remembered() -> None:
     senders = Senders(_inventory())
 
@@ -266,6 +276,55 @@ def test_reading_is_bounded(receiver: SyslogReceiver, heard: _Heard) -> None:
 
     # 10,000 a second, and one read of 4,096 lines that may come before its pause.
     assert count <= seconds * 10_000 + 3 * 4096
+
+
+@pytest.mark.parametrize("allowed", [HERE, "10.0.0.1"])
+def test_many_small_rounds_are_bounded_too(
+    heard: _Heard, monkeypatch: pytest.MonkeyPatch, allowed: str
+) -> None:
+    """One datagram per round, accepted or refused, and always another one waiting."""
+    receiver = _receiver(heard, allowed)
+    read = receiver._read_datagrams
+    rounds = []
+
+    def one_more(udp: socket.socket) -> int:
+        rounds.append(1)
+        cost = read(udp)
+        _send(receiver.udp_port, b"next")
+        return max(cost, 50)
+
+    monkeypatch.setattr(receiver, "_read_datagrams", one_more)
+    receiver.start()
+    try:
+        began = time.monotonic()
+        _send(receiver.udp_port, b"first")
+        time.sleep(0.5)
+        count, seconds = len(rounds), time.monotonic() - began
+    finally:
+        receiver.stop()
+
+    assert 2 < count <= (seconds * 10_000 + 200) / 50
+
+
+def test_blank_lines_over_tcp_do_not_hold_up_udp(receiver: SyslogReceiver, heard: _Heard) -> None:
+    senders = [socket.create_connection((HERE, receiver.tcp_port), timeout=5) for _ in range(6)]
+    try:
+        for sender in senders:
+            sender.setblocking(False)
+            try:
+                while True:
+                    sender.send(b"\n" * 65536)
+            except BlockingIOError:
+                pass
+        time.sleep(0.1)
+        for number in range(3):
+            began = time.monotonic()
+            _send(receiver.udp_port, b"%d" % number)
+            heard.wait(lambda count=number + 1: len(heard.lines) == count)
+            assert time.monotonic() - began < 0.5
+    finally:
+        for sender in senders:
+            sender.close()
 
 
 def test_a_port_that_is_taken_opens_nothing(heard: _Heard) -> None:

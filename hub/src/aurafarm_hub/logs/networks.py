@@ -21,6 +21,10 @@ def parse_allowed(text: str) -> list[Network]:
             network = ip_network(part)
         except ValueError:
             raise ValueError(f"{part!r} is not an address or a network") from None
+        mapped = network.network_address.ipv4_mapped if isinstance(network, IPv6Network) else None
+        if mapped is not None and network.prefixlen >= 96:
+            # Senders are compared as IPv4, so the list has to be IPv4 too.
+            network = IPv4Network((mapped, network.prefixlen - 96))
         if network.prefixlen == 0:
             raise ValueError(f"{part!r} would let everybody send")
         networks.append(network)
