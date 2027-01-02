@@ -149,3 +149,15 @@ def test_a_mistake_in_the_file_stops_the_start(tmp_path: Path, status: str, mess
         load_inventory(_inventory(tmp_path, status))
 
     assert message in str(caught.value)
+
+
+def test_live_mode_does_not_publish_the_demo_folder(caplog: pytest.LogCaptureFixture) -> None:
+    app = create_app(Settings(inventory_dir=DEMO, mode="live"))
+
+    body = TestClient(app, base_url="http://127.0.0.1:8470").get("/api/status").json()
+
+    assert body == {"services": []}
+    assert [record.getMessage() for record in caplog.records] == [
+        "live mode uses the demo inventory: its status.yaml is ignored, "
+        "so the public status page shows nothing"
+    ]

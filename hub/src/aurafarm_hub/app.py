@@ -138,6 +138,22 @@ def _warn_about_unknown_instances(inventory: Inventory, registry: Registry) -> N
                 )
 
 
+def _hide_demo_services(inventory: Inventory, settings: Settings) -> Inventory:
+    """In live mode nothing of the demo folder is public: its services are invented."""
+    demo = settings.repo_root / "inventory" / "demo"
+    if (
+        settings.mode != "live"
+        or not inventory.public
+        or settings.inventory_dir.resolve() != demo.resolve()
+    ):
+        return inventory
+    _logger.warning(
+        "live mode uses the demo inventory: its status.yaml is ignored, "
+        "so the public status page shows nothing"
+    )
+    return inventory.model_copy(update={"public": []})
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the hub application, using ``settings`` or the environment."""
     settings = settings if settings is not None else load_settings()
@@ -161,7 +177,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.check_slots = asyncio.Semaphore(MAX_CHECKS)
     app.state.throttle = Throttle()
     app.state.hash_slots = HashSlots()
-    app.state.inventory = load_inventory(app.state.settings.inventory_dir)
+    app.state.inventory = _hide_demo_services(load_inventory(settings.inventory_dir), settings)
     app.state.registry = Registry(app.state.settings)
     _warn_about_unknown_instances(app.state.inventory, app.state.registry)
     app.include_router(health.router)

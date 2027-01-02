@@ -60,7 +60,7 @@ export function StatusPage() {
       {tiles?.length === 0 && !signedOut && (
         <p className="status-note">
           No services are shown on this page yet. An admin chooses them in the file status.yaml,
-          next to the inventory.
+          next to the inventory. A degraded service shows as up here.
         </p>
       )}
       {tiles !== null && tiles.length > 0 && (

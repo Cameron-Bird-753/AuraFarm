@@ -35,7 +35,8 @@ Rules:
   exactly those parameters, compares with `hmac.compare_digest`, and is false for malformed text.
 - Session token: `secrets.token_urlsafe(32)`. Only its SHA-256 is stored. Idle limit 7 days, absolute limit 30 days.
   `last_seen_at` is written at most every 5 minutes. An expired session, or one of a disabled user, is no session; expired
-  rows are deleted at the next login.
+  rows are deleted at the next login. A request with the header `X-AuraFarm-Automatic` (an open page that reads again by itself)
+  does not write `last_seen_at`; that is all the header does, so it can only make its own session end sooner.
 - Changing a password or role, or disabling a user, deletes that user's sessions in the same transaction. A user who
   changes their own password keeps the current session.
 - The last enabled admin cannot be disabled or made a viewer. The check and the change are one transaction
@@ -138,7 +139,7 @@ values; an unknown field is named `(unknown field)`.
   again too, so a first visitor gets the first-admin command and not "You were signed out".
   A 503 `login is unavailable` from the session call: a page that says so in place of the app, and the same checking. Signed out: the login page on every route except `#/status`. Signed in: the app; the hash
   the user asked for is kept.
-- All tabs share the cookie: on window focus, and when the hub answers `admin only`, a signed-in tab reads the session again. Another
+- All tabs share the cookie: on window focus, about every minute while the tab is visible and the hub answers, and when the hub answers `admin only`, a signed-in tab reads the session again. Another
   user or none starts the page afresh; the same user, or no answer within 10 s, changes nothing. A signed-out tab asks on focus
   too and goes on as the user who signed in elsewhere, but not while its login form holds text or a sign-in is running.
 - `auth=off`: `GET /api/auth/session` answers user `local`, role `admin`, `setup_needed` false. The Users page says `Login is off` and
@@ -155,8 +156,9 @@ values; an unknown field is named `(unknown field)`.
   `Only an admin can do this`. `#/users` typed by hand shows that line.
 - The status page reads only `GET /api/status` (section 8), signed in or not. While nothing is public it says `Sign in to see
   service status` to somebody who is signed out.
-- Open pages read their data again by themselves (`ui-foundation-spec.md` section 4). That counts as use of the session, so an open,
-  visible tab does not reach the idle limit; the absolute limit still ends it. The first 401 shows the login page and stops
+- Open pages read their data again by themselves (`ui-foundation-spec.md` section 4). Those reads carry `X-AuraFarm-Automatic`
+  (section 3), so an open tab that nobody uses reaches the idle limit. Opening a page, **Try again**, a change and window
+  focus count as use. The first 401 shows the login page and stops
   the reading.
 - Users page: the real list; add user; change role; disable and enable (with a confirm step); set a new password. The table of
   the roadmap's roles stays below as "Planned roles". The sample users are removed; the `users-rbac` TODO becomes "MFA, SSO and
@@ -183,5 +185,6 @@ at its start. Without the file, or with an empty list, nothing is public: that i
   reason or error text. The name is shown as it is written, so do not write a host name there.
 - An unknown service, one that is listed twice, a missing name or any other field stops the start with a message.
 - It uses the shared health results (at most 30 s old), so visitors cannot make the hub ask a service more often than that.
-- `inventory/demo/` has such a file, with invented services. Live mode never uses that folder.
+- `inventory/demo/` has such a file, with invented services. In live mode the hub ignores the `status.yaml` of that
+  folder, also when `AURAFARM_INVENTORY` names it, and logs a warning at start.
 - Tests (`hub/tests/test_status.py`) compare the whole answer and check that the other routes stay closed.

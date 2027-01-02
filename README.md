@@ -45,6 +45,9 @@ add a file `status.yaml` to the inventory folder and start the hub again:
   name: Name lookups    # the only text that visitors see, with up or down
 ```
 
+A service that is degraded shows as up there: it answers, and its problem is not public.
+Live mode ignores the `status.yaml` of `inventory/demo` and says so at start.
+
 ### Use it from another machine
 
 Without more settings you can sign in and write only on the hub's machine. From
