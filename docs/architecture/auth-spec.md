@@ -47,7 +47,7 @@ Rules:
   the `user` command as the same account as the hub.
 
 Command line (`python -m aurafarm_hub user ...`, same environment variables as the hub):
-`user add <name> --role admin|viewer`, `user passwd <name>`, `user list`. Each prints the database path it used. Roles and disabling are done
+`user add <name> --role admin|viewer`, `user passwd <name>`, `user list`, and `user first-admin`, which asks for a name and password only when there is no enabled admin. Each prints the database path it used. Roles and disabling are done
 in the UI: an enabled admin always remains. Passwords are asked twice with `getpass`, or read as one line with `--password-stdin`; never
 an argument. `main(argv=None)` means no arguments (tests call `main(env={})`); the `__main__` block passes `sys.argv[1:]`. Without a subcommand the hub starts as today. This is how the first admin is made and how a forgotten password is
 reset: whoever can run it already controls the database file.

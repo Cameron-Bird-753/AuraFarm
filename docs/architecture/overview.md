@@ -12,7 +12,7 @@ AuraFarm is a homelab command center: one hub that knows what exists in the lab 
 ## Shape (repo layout)
 | Path | What |
 |---|---|
-| `hub/src/aurafarm_hub/` | FastAPI app: config, API routes, adapter registry, inventory loader, secret providers, SQLite store (`store/`, migrations), login (`auth/`) and health poller |
+| `hub/src/aurafarm_hub/` | FastAPI app: config, API routes, adapter registry, inventory loader, secret providers, SQLite store (`store/`, migrations), login (`auth/`), guided setup (`setup/`), the built UI (`ui.py`) and health poller |
 | `hub/tests/` | pytest tests for the hub |
 | `sdk/src/aurafarm_sdk/` | Adapter contract v1: models, `Adapter` protocol, manifest schema, global IDs, error codes |
 | `sdk/tests/` | Contract tests, run against every adapter's fixtures |
@@ -20,6 +20,7 @@ AuraFarm is a homelab command center: one hub that knows what exists in the lab 
 | `inventory/` | YAML inventory (hosts, VLANs, services, dependencies); `inventory/demo/` is the fake homelab |
 | `mocklab/` | `mocklab/src/aurafarm_mocklab/`: a local fake Proxmox / Home Assistant / Frigate server built from the adapters' recorded fixtures (read-only, 127.0.0.1 only); `inventory/mocklab/` is the live inventory that points at it |
 | `ui/` | React 19 + TypeScript + Vite web UI |
+| `start-aurafarm.ps1` | Installs, sets up and starts everything on Windows (`first-run-spec.md`) |
 | `agent/` | Rescue agent (later) |
 | `docs/` | architecture, decisions, work items |
 
@@ -36,7 +37,8 @@ Pages: Dashboard, Services, Topology, Discovery, Console, Runbooks, Cases, Users
 Login (`ui/src/auth/`, spec `auth-spec.md` section 6): a session provider reads `GET /api/auth/session` once and holds the answer in memory; signed out, every page but the status page is the login page. `ui/src/api/client.ts` is the one place that sees a 401 and ends the session. A viewer has no Users page and disabled write controls (`ui/src/auth/limits.tsx`); the hub is what refuses. Tests get their session from `ui/src/test/session.ts`.
 
 ## Running and testing
-- Hub: `python -m aurafarm_hub` (binds 127.0.0.1 by default), demo mode by default; live mode needs `AURAFARM_MODE=live` and `AURAFARM_INVENTORY`. `AURAFARM_AUTH=off` runs demo mode without login.
+- Your own lab: `start-aurafarm.ps1`, or `python -m aurafarm_hub setup` and then `start` (`first-run-spec.md`). The settings are in `aurafarm.yaml` in the person's private folder; environment variables win. The hub serves `ui/dist` itself.
+- Hub by hand: `python -m aurafarm_hub` (binds 127.0.0.1 by default), demo mode by default; live mode needs `AURAFARM_MODE=live` and `AURAFARM_INVENTORY`. `AURAFARM_AUTH=off` runs demo mode without login.
 - Tests: `python -m pytest -q` and `ruff check .`, `ruff format --check .` from the repo root; UI: `cd ui && npm test`. CI job `test` runs all of them.
 
 ## Testing live mode without a lab
