@@ -627,6 +627,16 @@ def run(
     if args.if_needed:
         ready = with_saved_config(env, repo_root)
         config = ready.get(CONFIG_VAR)
+        named = args.private_folder
+        moved = config and named is not None and named.resolve() != Path(config).parent.resolve()
+        if moved:
+            return run(
+                argparse.Namespace(private_folder=named, if_needed=False),
+                env,
+                talk=talk,
+                make_transport=make_transport,
+                repo_root=repo_root,
+            )
         if config and not Path(config).exists():
             print(
                 f"error: {config} is not there. Connect that drive, or run "
