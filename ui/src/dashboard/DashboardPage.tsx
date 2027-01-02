@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 
 import type { Discovery, ServiceSummary, Topology } from '../api/types'
+import { PAGE_MS } from '../api/refresh'
 import { useApi } from '../api/useApi'
+import { LabSetup } from '../app/LabSetup'
 import { LoadError } from '../app/LoadError'
+import { OldData } from '../app/OldData'
 import { TodoBadge } from '../app/TodoBadge'
 import { useHubState } from '../data/useHubMode'
 import { healthKey, type HealthKey } from '../services/HealthBadge'
@@ -36,7 +39,7 @@ function Summary({
   for (const service of services) {
     counts[healthKey(service.health?.status ?? null)] += 1
   }
-  const mode = hub.state === 'up' ? hub.health.mode : 'unknown'
+  const mode = (hub.state !== 'checking' && hub.health?.mode) || 'unknown'
   return (
     <ul className="dash-summary" aria-label="Summary">
       {HEALTH_ORDER.map((key) => (
@@ -68,9 +71,9 @@ function Summary({
  * category with pins first, and the resource panels.
  */
 export function DashboardPage() {
-  const services = useApi<ServiceSummary[]>('/api/services')
-  const topology = useApi<Topology>('/api/topology')
-  const discovery = useApi<Discovery>('/api/discovery')
+  const services = useApi<ServiceSummary[]>('/api/services', PAGE_MS)
+  const topology = useApi<Topology>('/api/topology', PAGE_MS)
+  const discovery = useApi<Discovery>('/api/discovery', PAGE_MS)
   const [grouping, setGrouping] = useState<Grouping>('host')
   const { pins, isPinned, toggle } = usePins()
   // A pinned card moves to another group, where its button is a new one.
@@ -98,6 +101,10 @@ export function DashboardPage() {
 
   return (
     <div className="dash">
+      <LabSetup empty={services.state === 'ready' && services.data.length === 0} />
+      <OldData
+        of={[services, topology, discovery].map((item) => (item.state === 'ready' ? item.old : null))}
+      />
       {services.state === 'ready' && <Summary services={services.data} discovery={discoveryData} />}
       {discovery.state === 'error' && (
         <LoadError what="discovery" message={discovery.message} onRetry={discovery.retry} />

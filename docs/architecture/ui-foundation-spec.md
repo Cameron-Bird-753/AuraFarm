@@ -33,3 +33,13 @@ Shared names for orders af-1006 to af-1008. Each order reads only the sections i
 - Loading, error (with Retry) and 404 ("This service is no longer in the inventory") states.
 - Selected service id is kept in the URL hash (`#/service/<id>`), so a reload reopens it; an unknown id in the hash shows the 404 state.
 - `ui/src/test/fixtures/service-detail.json`: a detail response with a chain of 3 dependencies, one `degraded`.
+
+## 4. Data that stays up to date
+One timer, `startRefresh` in `ui/src/api/refresh.ts`, is behind everything that updates itself. Pages use it through `useApi(path, PAGE_MS)`, `useFeatureData(load, PAGE_MS)` or `useLive(load)`; without the second argument the first two read once (lists for a form). Do not write another `setInterval`.
+- The top bar asks `/api/health` every 15 s, and at once when any request gets no answer. Live pages read every 30 s after the last answer.
+- One request at a time for each source. An answer that takes over 30 s (health: 10 s) is given up. `refresh()` after a change drops the answer that is on its way, as it may be from before the change.
+- A hidden tab asks nothing, and catches up when it is shown.
+- While the hub does not answer only the top bar asks, after 5, 10, 20 and then every 30 s. When the hub is back every page reads again at once. A route that fails while the hub is up is tried after 30 s, 1, 2, 4 and then every 5 minutes.
+- Data stays on screen when it cannot be read again, and `OldData` above it says since when and why. The top bar says "Hub not answering, last news <time>". The status page shows no old state at all.
+- An update never replaces a form, a dialog or the element with the focus: keep `key`s stable, do not show a loading text when there is data, and do not move the focus. A Retry button that goes away by itself hands the focus to the area around it (`RetryButton`).
+- The hub shares answers between tabs: health 30 s, metrics 15 s, discovery 5 minutes ("Run again" asks anew).

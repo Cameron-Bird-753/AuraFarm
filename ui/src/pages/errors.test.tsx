@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getJson } from '../api/client'
+import { TOP_BAR_MS } from '../api/refresh'
 import { App } from '../app/App'
 import services from '../test/fixtures/services.json'
 import { failing, goTo, liveHub, never } from '../test/hub'
@@ -59,7 +60,7 @@ describe('Retry after an error', () => {
     ['#/', '/api/resources', { hosts: [], storage: [], wan: null, errors: [] }, 'resources', () =>
       vi.waitFor(() => expect(screen.getAllByText('No data yet.')).toHaveLength(3))],
     ['#/console', '/api/services', services, 'services', () => screen.findByRole('option', { name: 'DNS' })],
-    ['#/runbooks', '/api/services', services, 'services', () => screen.findByRole('option', { name: 'DNS' })],
+    ['#/runbooks', '/api/runbooks', { runbooks: [], errors: [] }, 'runbooks', () => screen.findByText(/^No runbooks/)],
     ['#/cases', '/api/cases?limit=200', [], 'cases', () => screen.findByText('No cases yet.')],
     ['#/settings', '/api/instances', [], 'adapter instances', () =>
       screen.findByText('No adapter instances are configured.')],
@@ -109,8 +110,9 @@ describe('Retry after an error', () => {
       await act(() => vi.advanceTimersByTimeAsync(5_000))
       expect(screen.getByText('Hub 0.1.0 · live mode')).toBeDefined()
       const calls = state.calls
-      await act(() => vi.advanceTimersByTimeAsync(20_000))
-      expect(state.calls).toBe(calls)
+      // And then at the pace of the top bar.
+      await act(() => vi.advanceTimersByTimeAsync(TOP_BAR_MS))
+      expect(state.calls).toBe(calls + 1)
     } finally {
       vi.useRealTimers()
     }

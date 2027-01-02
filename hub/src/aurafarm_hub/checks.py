@@ -36,6 +36,8 @@ SLOW_SECONDS = 1.0
 #: A certificate with fewer days left is a warning.
 EXPIRY_WARN_DAYS = 14
 _HTTPS_PORTS = frozenset({443, 8006, 8443, 8971})
+#: The port of plain http: never a guess for a certificate.
+_HTTP_PORT = 80
 #: Lookups cannot be cancelled, so a hung resolver may only ever hold these threads.
 _LOOKUPS = ThreadPoolExecutor(max_workers=MAX_CHECKS, thread_name_prefix="aurafarm-dns")
 
@@ -56,6 +58,8 @@ class Target:
     addresses: tuple[str, ...] = ()
     url: str = ""
     server_name: str = ""
+    #: Whether clients really use ``server_name``, so that a certificate has to name it.
+    must_name: bool = False
 
 
 def _url_parts(service: Service) -> tuple[str, str, int | None] | None:
@@ -127,8 +131,15 @@ def resolve_target(inventory: Inventory, service: Service, kind: Kind, port: int
 
     server_name = url[1] if url else ""
     if url is not None and url[0] == "https" and port is None:
-        return Target(kind, port=url[2] or 443, address=url[1], server_name=server_name)
-    chosen = port if port is not None else first
+        return Target(
+            kind, port=url[2] or 443, address=url[1], server_name=server_name, must_name=True
+        )
+    if url is not None and port is None:
+        raise TargetError("this service uses plain http, so there is no certificate to check")
+    chosen = port
+    if chosen is None:
+        likely = [item for item in service.ports if item != _HTTP_PORT]
+        chosen = next((item for item in likely if item in _HTTPS_PORTS), next(iter(likely), first))
     if chosen is None or not address:
         raise TargetError("the inventory has no HTTPS URL or port for this service")
     return Target(kind, port=chosen, address=address, server_name=server_name or address)
@@ -252,12 +263,38 @@ def evaluate_certificate(cert: dict[str, Any], verified: bool, now: float) -> tu
     return "pass", detail
 
 
+def certificate_names(cert: dict[str, Any], name: str) -> bool:
+    """Whether the certificate is for ``name``, by the rules of a browser."""
+    wanted = name.lower().rstrip(".")
+    for kind, value in cert.get("subjectAltName", ()):
+        entry = str(value).lower()
+        if kind == "IP Address":
+            if (
+                _is_address(entry)
+                and _is_address(wanted)
+                and ip_address(entry) == ip_address(wanted)
+            ):
+                return True
+        elif kind == "DNS" and not _is_address(wanted):
+            if entry == wanted:
+                return True
+            # A star stands for exactly one part of the name.
+            if entry.startswith("*.") and wanted.partition(".")[2] == entry[2:]:
+                return True
+    return False
+
+
 async def _tls(target: Target, now: float) -> tuple[Outcome, str]:
     try:
         cert, verified = await fetch_certificate(target)
+    except ConnectionRefusedError:
+        return "fail", "Connection refused"
     except (OSError, UnicodeError, ValueError):
         return "fail", "TLS handshake failed"
-    return evaluate_certificate(cert, verified, now)
+    outcome, detail = evaluate_certificate(cert, verified, now)
+    if target.must_name and not verified and not certificate_names(cert, target.server_name):
+        return "fail", f"It is for another name, not for {target.server_name}. {detail}"
+    return outcome, detail
 
 
 async def probe(target: Target, now: float) -> tuple[Outcome, str]:

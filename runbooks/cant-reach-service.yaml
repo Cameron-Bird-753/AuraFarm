@@ -1,0 +1,120 @@
+# The main runbook: the way from your device to the service, one link at a time.
+title: I can't reach a service
+summary: Follows the way from your device to the service and names the first broken link.
+finish: >-
+  Nothing the hub could check is broken from where the hub is. So look at what lies between your
+  device and the service: the wrong Wi-Fi or VLAN, a VPN, or a firewall rule that lets the hub in
+  but not you.
+steps:
+  - id: client
+    title: Your own device
+    about: If nothing else opens either, the problem is your device or its network, not the service.
+    manual: On the device with the problem, open a website and another service. Does one of them open?
+    pass:
+      answer: Something opens
+      text: Your device has a network. The problem is further on.
+    fail:
+      answer: Nothing opens
+      text: >-
+        The problem is your device or its network. Check its Wi-Fi or cable, and whether a VPN is
+        on.
+  - id: dns-server
+    title: DNS server
+    about: The DNS server turns names into addresses. Tries to connect to its port 53.
+    check: port
+    target: dns
+    pass:
+      text: The DNS server accepts connections.
+    warn:
+      text: >-
+        A DNS server accepts connections, so names can be looked up. But one is slow or does not
+        answer, see the lines above. Devices that ask that one wait longer or get no answer.
+    fail:
+      text: >-
+        No DNS server accepts connections, so names cannot be looked up. Start it again first. Many
+        other services will look broken until it is back. The check uses TCP: a DNS server that
+        only uses UDP looks broken here although it works.
+  - id: name
+    title: Name lookup
+    about: The hub looks up the name in the service's web address, or the name of its machine.
+    check: dns
+    target: service
+    pass:
+      text: The hub gets an address for the name.
+    warn:
+      text: >-
+        The hub gets an address for the name, but not the one of the machine. That is normal
+        behind a reverse proxy. Otherwise the DNS record may be old.
+    fail:
+      text: >-
+        The hub gets no address for the name. Check its record on your DNS server. If you open this
+        service by its number and not by a name, this is not the cause: go on past this step.
+  - id: proxy
+    title: Reverse proxy
+    about: A reverse proxy takes requests for several services and passes each one on.
+    check: port
+    target: proxy
+    pass:
+      text: The reverse proxy accepts connections.
+    warn:
+      text: The reverse proxy accepts connections, but slowly. Everything behind it is slow too.
+    fail:
+      text: >-
+        The reverse proxy does not accept connections, so what is behind it cannot be reached
+        through it. Look at it first. Other services are affected too.
+  - id: host
+    title: The machine it runs on
+    about: Tries a few ports on the machine. Even a refusal shows that it is up.
+    check: port
+    target: host
+    pass:
+      text: The machine is up.
+    fail:
+      text: >-
+        None of these ports answers, not even with a refusal. The machine may be off or have lost
+        its network, or a firewall blocks the hub. Look at it in Proxmox or go to the machine.
+  - id: service
+    title: The service itself
+    about: Tries to connect to the service's port.
+    check: port
+    target: service
+    pass:
+      text: The service accepts connections.
+    warn:
+      text: The service accepts connections, but slowly. The machine may be busy.
+    fail:
+      text: >-
+        The service does not accept connections. It may have stopped, still be starting, or a
+        firewall blocks the hub. The last step checks whether something it depends on is broken. A
+        service that only uses UDP always looks broken here, because the check uses TCP.
+      next: needs
+  - id: web
+    title: Its web page
+    about: Asks for the web page as a browser would, without signing in.
+    check: http
+    target: service
+    pass:
+      text: The web page answers.
+    warn:
+      text: >-
+        Something answers at the web address, but not with the page. A number from 301 to 308 sends
+        you to another address, 401 and 403 ask you to sign in: both are normal. 404 means that the
+        address may be wrong.
+    fail:
+      text: >-
+        The web address gives no answer, or a server error (a number from 500 on). The next step
+        checks what the service depends on. If that is fine, read the log of the service.
+      next: needs
+  - id: needs
+    title: What it depends on
+    about: Tries to connect to the other services this one depends on. The deepest one comes first.
+    check: port
+    target: dependencies
+    pass:
+      text: Everything in this list accepts connections.
+    warn:
+      text: Everything in this list accepts connections, but something is slow.
+    fail:
+      text: >-
+        Something it depends on does not accept connections. Repair the first broken one in this
+        list, before the service itself. The others may be broken only because of it.

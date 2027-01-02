@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 
+import { PAGE_MS } from '../api/refresh'
 import type { ServiceSummary } from '../api/types'
 import { useApi } from '../api/useApi'
 import { LoadError } from '../app/LoadError'
+import { OldData } from '../app/OldData'
 import { useWriteLimit, WriteLimit } from '../auth/limits'
 import { createCase, getCases, updateCase } from '../data'
-import type { CaseFields, CaseQuery, CaseRecord, HubMode } from '../data/types'
+import type { CaseFields, CaseQuery, CaseRecord, DataResult, HubMode } from '../data/types'
 import { useFeatureData } from '../data/useFeatureData'
 import './cases.css'
 
@@ -44,13 +46,23 @@ function changed(previous: CaseRecord, next: CaseFields): Partial<CaseFields> {
   )
 }
 
+/** Whether two readings of a case differ in a field that the form can change. */
+function differ(left: CaseRecord, right: CaseRecord): boolean {
+  return (Object.keys(EMPTY) as (keyof CaseFields)[]).some(
+    (key) => JSON.stringify(left[key]) !== JSON.stringify(right[key]),
+  )
+}
+
 /** The form for a new case (`existing` null) or an edit. */
 function CaseForm({
   existing,
+  changedElsewhere = false,
   onSaved,
   onCancel,
 }: {
   existing: CaseRecord | null
+  /** The case has other fields now than when the form was opened. */
+  changedElsewhere?: boolean
   onSaved: (saved: CaseRecord) => void
   onCancel: () => void
 }) {
@@ -96,6 +108,12 @@ function CaseForm({
   return (
     <form className="cases-form" onSubmit={submit}>
       <h3>{existing === null ? 'New case' : 'Edit case'}</h3>
+      {changedElsewhere && (
+        <p className="cases-note" role="status">
+          This case was changed somewhere else meanwhile. Save replaces only the fields that you
+          change here; Cancel shows the case as it is now.
+        </p>
+      )}
       <label htmlFor="case-title">Title</label>
       <input
         id="case-title"
@@ -237,12 +255,18 @@ function CaseDetail({
   )
 }
 
+/**
+ * `item` is the case as it was when the panel opened, and `list` the list of that
+ * moment: every other list was read later, so a case in it is newer than `item`.
+ */
 type Panel =
   | { kind: 'none' }
   | { kind: 'new' }
   /** `saved`: shown because the hub answered a save, not because of a click. */
-  | { kind: 'view'; item: CaseRecord; saved?: boolean }
-  | { kind: 'edit'; item: CaseRecord }
+  | { kind: 'view'; item: CaseRecord; list: CaseList; saved?: boolean }
+  | { kind: 'edit'; item: CaseRecord; list: CaseList }
+
+type CaseList = DataResult<CaseRecord[]> | null
 
 /** Case history from `/api/cases`: search, open, edit and resolve. */
 export function CasesPage() {
@@ -250,9 +274,13 @@ export function CasesPage() {
   const [query, setQuery] = useState<CaseQuery>({ text: '', status: '' })
   const [panel, setPanel] = useState<Panel>({ kind: 'none' })
   const load = useCallback((_mode: HubMode, signal: AbortSignal) => getCases(query, signal), [query])
-  const { result, error, retry } = useFeatureData(load)
+  const { result, error, old, retry } = useFeatureData(load, PAGE_MS)
   const cases = result?.data ?? []
   const openId = panel.kind === 'view' || panel.kind === 'edit' ? panel.item.id : null
+  const newer =
+    (panel.kind === 'view' || panel.kind === 'edit') && result !== null && result !== panel.list
+      ? { item: cases.find((item) => item.id === openId) ?? null }
+      : null
   // The detail is below the whole list on a phone: go where the new content is.
   const detail = useRef<HTMLElement>(null)
   const shown = useRef(panel)
@@ -267,16 +295,23 @@ export function CasesPage() {
       }
     }
   }, [panel])
+  // A list that was read while a save was on its way came after the save began.
+  const latest = useRef(result)
+  useEffect(() => {
+    latest.current = result
+  }, [result])
   const filtered = query.text.trim() !== '' || query.status !== ''
 
   /** Show the saved case, unless the user has moved on to another one meanwhile. */
   function saved(item: CaseRecord, from: number | null) {
+    // The list on screen may be from before the save, also one that came during it. So may
+    // be one on its way: `retry` drops it.
+    const list = latest.current
     setPanel((current) => {
       const showing = current.kind === 'view' || current.kind === 'edit' ? current.item.id : null
-      return showing === from ? { kind: 'view', item, saved: true } : current
+      return showing === from ? { kind: 'view', item, list, saved: true } : current
     })
-    // A new query object makes a new loader, so the list is read again.
-    setQuery((current) => ({ ...current }))
+    retry()
   }
 
   return (
@@ -307,6 +342,7 @@ export function CasesPage() {
           <option value="resolved">resolved</option>
         </select>
       </div>
+      <OldData of={[old]} />
       {error !== null && <LoadError what="cases" message={error} onRetry={retry} />}
       {result === null && error === null && <p className="cases-note">Loading cases…</p>}
       {result !== null && cases.length === 0 && (
@@ -323,7 +359,7 @@ export function CasesPage() {
                 type="button"
                 className="cases-item"
                 aria-pressed={item.id === openId}
-                onClick={() => setPanel({ kind: 'view', item })}
+                onClick={() => setPanel({ kind: 'view', item, list: result })}
               >
                 <span className="cases-title">{item.title}</span>
                 <span className="cases-note">
@@ -344,17 +380,27 @@ export function CasesPage() {
             <CaseForm
               key={panel.item.id}
               existing={panel.item}
+              changedElsewhere={newer?.item != null && differ(panel.item, newer.item)}
               onSaved={(item) => saved(item, panel.item.id)}
-              onCancel={() => setPanel({ kind: 'view', item: panel.item })}
+              onCancel={() => setPanel({ kind: 'view', item: panel.item, list: panel.list })}
             />
           )}
           {panel.kind === 'view' && (
-            <CaseDetail
-              key={panel.item.id}
-              item={panel.item}
-              onEdit={() => setPanel({ kind: 'edit', item: panel.item })}
-              onSaved={(item) => saved(item, panel.item.id)}
-            />
+            <>
+              {newer !== null && newer.item === null && (
+                <p className="cases-note" role="status">
+                  Not in the list shown here, so changes made somewhere else do not appear.
+                </p>
+              )}
+              <CaseDetail
+                key={panel.item.id}
+                item={newer?.item ?? panel.item}
+                onEdit={() =>
+                  setPanel({ kind: 'edit', item: newer?.item ?? panel.item, list: result })
+                }
+                onSaved={(item) => saved(item, panel.item.id)}
+              />
+            </>
           )}
         </section>
       </div>

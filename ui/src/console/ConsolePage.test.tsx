@@ -6,7 +6,7 @@ import { App } from '../app/App'
 import services from '../test/fixtures/services.json'
 import topology from '../test/fixtures/topology.json'
 import { withSession } from '../test/session'
-import { copyLine } from './checks'
+import { canRun, copyLine } from './checks'
 
 function jsonResponse(body: unknown): Response {
   return { ok: true, status: 200, statusText: '', json: async () => body } as unknown as Response
@@ -255,6 +255,18 @@ describe('Copy', () => {
 })
 
 describe('checks helpers', () => {
+  it.each([
+    ['plain http', 'http://docs.lab:3000', [3000], false],
+    ['plain http on a port that often has TLS', 'http://docs.lab', [443], false],
+    ['https', 'HTTPS://pve.lab:8006', [], true],
+    ['no address, a TLS port', null, [80, 8443], true],
+    ['no address, an unusual port', null, [80, 9443], true],
+    ['no address, only the port of plain http', null, [80], false],
+    ['nothing', null, [], false],
+  ])('offers the TLS check for %s: %s %s', (_what, url, ports, offered) => {
+    expect(canRun('tls', { url, ports })).toBe(offered)
+  })
+
   it('formats the copy line', () => {
     const base = {
       id: 1,

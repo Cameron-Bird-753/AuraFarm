@@ -9,23 +9,11 @@ import { createCase, runCheck } from '../data'
 import type { CheckKind } from '../data/types'
 import { useHubMode } from '../data/useHubMode'
 import { ChatPanel } from './ChatPanel'
-import { CHECK_BUTTONS, checkLabel, copyLine, NOT_BUILT, type TimelineEntry } from './checks'
+import { canRun, CHECK_BUTTONS, checkLabel, copyLine, type TimelineEntry } from './checks'
 import './console.css'
 
-/** Whether the inventory has what a check of `kind` needs for `service`. */
-function canRun(kind: CheckKind, service: ServiceSummary): boolean {
-  if (NOT_BUILT.includes(kind)) {
-    return false
-  }
-  if (kind === 'dns') {
-    return true
-  }
-  if (kind === 'port') {
-    return service.ports.length > 0
-  }
-  const url = service.url ?? ''
-  return service.ports.length > 0 || url.startsWith(kind === 'tls' ? 'https:' : 'http')
-}
+/** The most checks that one case holds (the limit of the hub). */
+const CASE_CHECKS = 50
 
 type SaveState = { state: 'idle' | 'saving' } | { state: 'saved'; id: number; service: string } | { state: 'error'; message: string }
 
@@ -63,6 +51,11 @@ function ConsoleBody() {
       : entries.filter((entry) => entry.service === target.id && entry.result !== null)
 
   function start(kind: CheckKind, service: string, name: string, chosen: number | undefined) {
+    const same = (entry: TimelineEntry) =>
+      entry.kind === kind && entry.service === service && entry.port === chosen
+    if (entries.some((entry) => entry.result === null && same(entry))) {
+      return // a double click
+    }
     const id = nextId.current
     nextId.current += 1
     const entry: TimelineEntry = {
@@ -103,15 +96,17 @@ function ConsoleBody() {
     }
     setSave({ state: 'saving' })
     const service = target.id
-    const ids = saveable.map((entry) => entry.id)
+    // All of them, or what is not saved yet when that is more than a case holds.
+    const wanted =
+      saveable.length <= CASE_CHECKS
+        ? saveable
+        : saveable.filter((entry) => !savedEntries.has(entry.id)).slice(0, CASE_CHECKS)
+    const ids = wanted.map((entry) => entry.id)
     createCase({
       title: `Console checks: ${target.name}`.slice(0, 200),
       service: target.id,
-      // Oldest first, and no more than a case holds.
-      checks: saveable
-        .slice(0, 50)
-        .reverse()
-        .map((entry) => copyLine(entry).slice(0, 1000)),
+      // Oldest first.
+      checks: [...wanted].reverse().map((entry) => copyLine(entry).slice(0, 1000)),
     })
       .then((created) => {
         setSavedEntries((current) => new Set([...current, ...ids]))

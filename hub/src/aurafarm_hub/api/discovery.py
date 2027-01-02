@@ -1,8 +1,9 @@
 """Discovery proposals: compare what adapters find with the YAML inventory.
 
-See ``docs/architecture/hub-store-spec.md`` section 3. The endpoint asks every
-discover-capable instance once, saves what it reported when the store is open,
-and returns the differences with the inventory. It never writes the YAML files.
+See ``docs/architecture/hub-store-spec.md`` section 3. The endpoint takes what every
+discover-capable instance answered last, asking again when that is too old, saves it
+once when the store is open, and returns the differences with the inventory. It
+never writes the YAML files.
 """
 
 from __future__ import annotations
@@ -13,17 +14,27 @@ from typing import Any
 
 from aurafarm_sdk.ids import parse_id
 from aurafarm_sdk.manifest import Capability
-from aurafarm_sdk.models import Entity
-from fastapi import APIRouter, Request
+from aurafarm_sdk.models import Entity, ErrorCode
+from fastapi import APIRouter, Query, Request
 
 from aurafarm_hub.inventory import Inventory
-from aurafarm_hub.registry import DiscoveryError, Registry, ask_each, instance_key
+from aurafarm_hub.registry import (
+    DISCOVERY_MAX_AGE,
+    Discovered,
+    DiscoveryError,
+    Registry,
+    ask_each,
+    instance_key,
+)
 from aurafarm_hub.store import Store
 
 router = APIRouter()
 
+#: ``fresh=true`` still reuses an answer this young: holding the button down asks nothing more.
+FRESH_MAX_AGE = 5.0
 
-def _inventory_entities(inventory: Inventory) -> list[tuple[str, str]]:
+
+def inventory_entities(inventory: Inventory) -> list[tuple[str, str]]:
     """Return ``(item, entity)`` for every host and service that names one."""
     items: list[tuple[str, str]] = []
     for host in inventory.hosts:
@@ -68,7 +79,7 @@ def _missing_items(
 ) -> list[dict[str, str]]:
     """Return inventory entities an answering instance did not report, sorted by item."""
     missing: list[dict[str, str]] = []
-    for item, entity in _inventory_entities(inventory):
+    for item, entity in inventory_entities(inventory):
         adapter, name, _ = parse_id(entity)
         key = instance_key(adapter, name)
         if key not in registry.instances or key not in answered or entity in reported:
@@ -78,21 +89,12 @@ def _missing_items(
     return missing
 
 
-async def _discover(registry: Registry, key: str) -> list[Entity] | DiscoveryError:
-    """Return what ``key`` reports, or why it failed, so one failure stays one failure."""
-    try:
-        return await registry.discover(key)
-    except DiscoveryError as exc:
-        return exc
-
-
 @router.get("/api/discovery")
-async def discovery(request: Request) -> dict[str, Any]:
-    """Ask discover-capable instances and propose inventory changes."""
+async def discovery(request: Request, fresh: bool = Query(False)) -> dict[str, Any]:
+    """Propose inventory changes; ``checked_at`` is the time of the oldest answer used."""
     inventory: Inventory = request.app.state.inventory
     registry: Registry = request.app.state.registry
     store: Store | None = request.app.state.store
-    checked_at = datetime.now(UTC)
 
     keys = sorted(key for key in registry.instances if registry.supports(key, Capability.DISCOVER))
     answered: set[str] = set()
@@ -100,25 +102,33 @@ async def discovery(request: Request) -> dict[str, Any]:
     instances: dict[str, str] = {}
     entities: list[Entity] = []
     errors: list[dict[str, str]] = []
-    answers = await ask_each(lambda key: _discover(registry, key), keys)
-    for key, found in answers.items():
+    max_age = FRESH_MAX_AGE if fresh else DISCOVERY_MAX_AGE
+    answers = await ask_each(
+        lambda key: registry.discovered(key, max_age=max_age),
+        keys,
+        lambda: Discovered(datetime.now(UTC), DiscoveryError(ErrorCode.TIMEOUT)),
+    )
+    for key, answer in answers.items():
+        found = answer.result
         if isinstance(found, DiscoveryError):
             errors.append({"instance": key, "reason": _error_reason(found, registry.redact)})
             continue
         answered.add(key)
-        if store is not None:
-            store.save_entities(key, found, checked_at)
+        if store is not None and not answer.saved:
+            store.save_entities(key, found, answer.checked_at)
+            answer.saved = True
         for entity in found:
             reported.add(entity.id)
             instances[entity.id] = key
             entities.append(entity)
 
-    inventory_entities = _inventory_entities(inventory)
-    inventory_ids = {entity for _, entity in inventory_entities}
+    checked_at = min((item.checked_at for item in answers.values()), default=datetime.now(UTC))
+    named = inventory_entities(inventory)
+    inventory_ids = {entity for _, entity in named}
     return {
         "new": _new_proposals(entities, inventory_ids, instances),
         "missing": _missing_items(inventory, registry, answered, reported),
-        "matched": sum(1 for _, entity in inventory_entities if entity in reported),
+        "matched": sum(1 for _, entity in named if entity in reported),
         "errors": sorted(errors, key=lambda item: item["instance"]),
         "checked_at": checked_at.isoformat(),
     }

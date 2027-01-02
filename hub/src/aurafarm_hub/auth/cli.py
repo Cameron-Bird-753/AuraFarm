@@ -1,4 +1,4 @@
-"""The ``user`` command: ``python -m aurafarm_hub user add|passwd|list``.
+"""The command line, and its ``user`` command: ``python -m aurafarm_hub user add|passwd|list``.
 
 It makes the first admin and resets forgotten passwords. Whoever can run it already
 controls the database file, so it asks for no login.
@@ -13,6 +13,7 @@ import sys
 import warnings
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import NoReturn
 
 from pydantic import ValidationError
@@ -42,10 +43,17 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
     """Parse the command line; without a subcommand ``command`` is ``None``."""
     parser = _Parser(
         prog="python -m aurafarm_hub",
-        description="Run the AuraFarm hub, or manage its users.",
+        description="Run the AuraFarm hub, connect your lab, or manage its users.",
         allow_abbrev=False,
     )
     commands = parser.add_subparsers(dest="command")
+    setup = commands.add_parser("setup", help="connect your own lab", allow_abbrev=False)
+    setup.add_argument("--private-folder", type=Path, help="where your settings and secrets go")
+    setup.add_argument(
+        "--if-needed", action="store_true", help="do nothing when the hub is configured"
+    )
+    start = commands.add_parser("start", help="run the hub and open it", allow_abbrev=False)
+    start.add_argument("--no-browser", action="store_true", help="only print the address")
     user = commands.add_parser("user", help="manage users", allow_abbrev=False)
     actions = user.add_subparsers(dest="action", required=True)
     add = actions.add_parser("add", help="add a user", allow_abbrev=False)
@@ -58,6 +66,7 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
             "--password-stdin", action="store_true", help="read the password as one line"
         )
     actions.add_parser("list", help="list the users", allow_abbrev=False)
+    actions.add_parser("first-admin", help="add an admin if there is none", allow_abbrev=False)
     return parser.parse_args(argv)
 
 
@@ -85,6 +94,9 @@ def _settings(env: Mapping[str, str] | None) -> Settings:
 
 def _run(args: argparse.Namespace, settings: Settings) -> None:
     path = settings.db_path.resolve()
+    if args.action == "first-admin":
+        _first_admin(path)
+        return
     print(f"database: {path}")
     if args.action != "add" and not path.exists():
         raise _CommandError("there is no database at this path; 'user add' creates it")
@@ -108,6 +120,29 @@ def _run(args: argparse.Namespace, settings: Settings) -> None:
 def _list(store: Store) -> None:
     for user in store.list_users():
         print(f"{user.username}  {user.role}{'  disabled' if user.disabled else ''}")
+
+
+def _first_admin(path: Path) -> None:
+    """Ask for an admin until there is one; say nothing when there already is."""
+    store = Store.open(path)
+    try:
+        if any(user.role == "admin" and not user.disabled for user in store.list_users()):
+            return
+        print("Nobody can sign in yet. Make the first admin of AuraFarm.")
+        while True:
+            try:
+                name = normalize_username(input("Name [admin]: ").strip() or "admin")
+                if store.find_user(name) is not None:
+                    raise UserExistsError("that name is taken")
+                print("Choose a password of at least 12 characters. It is not shown.")
+                user = store.create_user(name, "admin", hash_password(_ask()), datetime.now(UTC))
+            except (_CommandError, UserExistsError, ValueError) as exc:
+                print(f"Not yet: {exc}")
+                continue
+            print(f"added {user.username} (admin)")
+            return
+    finally:
+        store.close()
 
 
 def _add(store: Store, name: str, args: argparse.Namespace) -> None:

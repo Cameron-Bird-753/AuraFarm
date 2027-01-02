@@ -1,15 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useRef } from 'react'
 
 import { getJson } from '../api/client'
 import type { Discovery, DiscoveryEntity } from '../api/types'
+import { LabSetup, SETUP_COMMAND } from '../app/LabSetup'
 import { LoadError } from '../app/LoadError'
+import { OldData } from '../app/OldData'
+import { useLive } from '../data/useLive'
+import { useHubMode } from '../data/useHubMode'
 import { reasonText } from '../services/reasons'
 import './discovery.css'
-
-type LoadState =
-  | { state: 'loading' }
-  | { state: 'error'; message: string }
-  | { state: 'ready'; discovery: Discovery }
 
 interface KindGroup {
   kind: string
@@ -45,65 +44,63 @@ function formatTime(iso: string): string {
 }
 
 /**
- * The discovery screen: load `GET /api/discovery` once on mount (abort on
- * unmount) and show what the adapters found next to what the inventory lists.
+ * The discovery screen: read `GET /api/discovery`, keep it up to date,
+ * and show what the adapters found next to what the inventory lists.
  * API text is plain text only, and the page never changes the YAML.
  */
 export function DiscoveryPage() {
-  const [reloadKey, setReloadKey] = useState(0)
-  const [load, setLoad] = useState<LoadState>({ state: 'loading' })
+  const live = useHubMode() === 'live'
+  // Only "Run again" makes the hub ask the services; the page itself takes the shared answer.
+  const fresh = useRef(false)
+  const load = useCallback((signal: AbortSignal) => {
+    const path = fresh.current ? '/api/discovery?fresh=true' : '/api/discovery'
+    fresh.current = false
+    return getJson<Discovery>(path, signal)
+  }, [])
+  const { data: discovery, error, old, asked, refresh } = useLive(load)
 
-  useEffect(() => {
-    const controller = new AbortController()
-    setLoad({ state: 'loading' })
-    getJson<Discovery>('/api/discovery', controller.signal)
-      .then((discovery) => {
-        if (!controller.signal.aborted) {
-          setLoad({ state: 'ready', discovery })
-        }
-      })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) {
-          const message = error instanceof Error ? error.message : String(error)
-          setLoad({ state: 'error', message })
-        }
-      })
-    return () => {
-      controller.abort()
-    }
-  }, [reloadKey])
-
-  function reload() {
-    setReloadKey((key) => key + 1)
+  function runAgain() {
+    fresh.current = true
+    refresh()
   }
 
-  if (load.state === 'loading') {
+  if (discovery === null && error === null) {
     return <p className="discovery-state">Loading discovery…</p>
   }
 
-  if (load.state === 'error') {
-    return <LoadError what="discovery" message={load.message} onRetry={reload} />
+  if (discovery === null) {
+    return <LoadError what="discovery" message={error?.message ?? ''} onRetry={refresh} />
   }
 
-  const discovery = load.discovery
   const groups = groupByKind(discovery.new)
 
   return (
     <div className="discovery-page">
+      <OldData of={[old]} />
       <div className="discovery-toolbar">
         <p className="discovery-meta">
           Checked{' '}
           <time dateTime={discovery.checked_at}>{formatTime(discovery.checked_at)}</time>
           <span className="discovery-matched">Matched: {discovery.matched}</span>
         </p>
-        {/* Pressing it replaces the page with a loading text: take the focus back after that. */}
-        <button type="button" autoFocus={reloadKey > 0} onClick={reload}>
+        {/* Not disabled while it runs: that would take the focus away. */}
+        <button type="button" aria-disabled={asked} onClick={asked ? undefined : runAgain}>
           Run again
         </button>
+        <span className="discovery-meta" role="status">
+          {asked && 'Running…'}
+        </span>
       </div>
       <p className="discovery-proposals">
         Proposals only: the inventory YAML is never changed by the hub.
       </p>
+      {live && discovery.new.length > 0 && (
+        <p className="discovery-proposals">
+          To add machines and cameras from this list, run <code>{SETUP_COMMAND}</code> on the
+          hub&apos;s computer.
+        </p>
+      )}
+      <LabSetup />
 
       <section className="discovery-section" aria-labelledby="discovery-new-title">
         <h3 id="discovery-new-title">{NEW_TITLE}</h3>

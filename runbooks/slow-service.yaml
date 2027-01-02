@@ -1,0 +1,58 @@
+title: A service is slow
+summary: Finds out whether your device, the service or something it depends on is slow.
+finish: >-
+  The hub measures only how long a connection takes, not how long the service works on an answer. Run
+  this again while it is slow, and read the log of the service.
+steps:
+  - id: client
+    title: Your own device
+    about: One slow device points to its network. Several point to the service.
+    manual: Open the service on a second device, best one with a cable. Is it slow there too?
+    pass:
+      answer: It is fast there
+      finding: cause
+      text: The service is fast for others. Look at the Wi-Fi and the load of the slow device.
+      next: stop
+    fail:
+      answer: It is slow there too
+      finding: symptom
+      text: It is not your device. The next steps look at the service.
+      next: service
+  - id: service
+    title: The service itself
+    about: Measures how long a connection takes. More than one second is slow.
+    check: port
+    target: service
+    pass:
+      text: Connecting is fast. The slow part is inside the program or behind it.
+    warn:
+      finding: cause
+      text: Even connecting is slow. The machine or the network to it is busy.
+    fail:
+      text: >-
+        The service does not accept connections at all. The next step checks what it depends on. For
+        more, use the runbook "I can't reach a service".
+      next: needs
+  - id: needs
+    title: What it depends on
+    about: A slow database or storage makes everything in front of it slow.
+    check: port
+    target: dependencies
+    pass:
+      text: Connecting to everything in this list is fast. It can still be slow in its own work.
+    warn:
+      finding: cause
+      text: Connecting to something it depends on is slow. Look at that one first.
+    fail:
+      text: >-
+        Something it depends on does not accept connections. The service may be waiting for it.
+  - id: load
+    title: The load of the machine
+    about: The Dashboard shows the processor, memory and storage of each Proxmox machine.
+    manual: Look at the service's machine on the Dashboard. Is there room left in all three?
+    pass:
+      answer: There is room
+      text: The machine is not the cause. Read the service's log for slow or repeated work.
+    fail:
+      answer: It is full or busy
+      text: Find out what uses the machine, or move a service to another one.

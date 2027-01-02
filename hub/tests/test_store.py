@@ -52,7 +52,7 @@ def _write_migrations(folder: Path, files: dict[str, str]) -> Path:
 def test_memory_store_has_the_latest_schema_version() -> None:
     store = Store.open(":memory:")
     try:
-        assert store.schema_version() == 3
+        assert store.schema_version() == 4
     finally:
         store.close()
 
@@ -100,15 +100,16 @@ def test_reopening_applies_nothing_new(tmp_path: Path) -> None:
 
     store = Store.open(db_path)
     try:
-        assert store.schema_version() == 3
+        assert store.schema_version() == 4
     finally:
         store.close()
 
-    assert _query(db_path, "SELECT version FROM schema_migrations") == [(1,), (2,), (3,)]
+    assert _query(db_path, "SELECT version FROM schema_migrations") == [(1,), (2,), (3,), (4,)]
     assert _query(db_path, "SELECT name FROM schema_migrations") == [
         ("0001_initial.sql",),
         ("0002_cases.sql",),
         ("0003_auth.sql",),
+        ("0004_logs.sql",),
     ]
 
 
@@ -120,7 +121,7 @@ def test_open_creates_a_missing_parent_folder(tmp_path: Path) -> None:
     try:
         assert db_path.parent.is_dir()
         assert db_path.exists()
-        assert store.schema_version() == 3
+        assert store.schema_version() == 4
     finally:
         store.close()
 
@@ -196,8 +197,8 @@ def test_connections_that_open_a_new_database_together_all_succeed(tmp_path: Pat
         path = tmp_path / f"hub-{number}.db"
         start = threading.Barrier(6)
         with ThreadPoolExecutor(6) as pool:
-            assert list(pool.map(open_it, [path] * 6)) == [3] * 6
-        assert _query(path, "SELECT version FROM schema_migrations") == [(1,), (2,), (3,)]
+            assert list(pool.map(open_it, [path] * 6)) == [4] * 6
+        assert _query(path, "SELECT version FROM schema_migrations") == [(1,), (2,), (3,), (4,)]
 
 
 @pytest.mark.skipif(os.name != "posix", reason="file modes exist on POSIX only")
@@ -214,7 +215,7 @@ def test_only_the_owner_can_read_the_database(tmp_path: Path) -> None:
             Path(f"{new}{end}").chmod(0o644)
         with closing(Store.open(new)) as again:
             assert modes(new) == {0o600}
-            assert again.schema_version() == 3
+            assert again.schema_version() == 4
 
 
 def test_protecting_a_database_keeps_its_content(tmp_path: Path) -> None:
@@ -223,7 +224,7 @@ def test_protecting_a_database_keeps_its_content(tmp_path: Path) -> None:
     assert path.read_bytes() == b""
     with closing(Store.open(path)) as store:
         make_private(path)
-        assert store.schema_version() == 3
+        assert store.schema_version() == 4
 
 
 def test_closed_store_refuses_queries() -> None:

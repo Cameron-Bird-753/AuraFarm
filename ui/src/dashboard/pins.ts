@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 /** localStorage key holding the pinned service ids (a JSON array of strings). */
 export const PINS_KEY = 'aurafarm.pins'
@@ -30,6 +30,19 @@ export function usePins(): {
   toggle: (id: string) => void
 } {
   const [pins, setPins] = useState<string[]>(loadPins)
+
+  // Another tab changed them: without this, the next toggle here would undo that.
+  useEffect(() => {
+    function onStorage(event: StorageEvent) {
+      if (event.key === PINS_KEY) {
+        setPins(loadPins())
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    return () => {
+      window.removeEventListener('storage', onStorage)
+    }
+  }, [])
 
   function toggle(id: string) {
     const next = pins.includes(id) ? pins.filter((pin) => pin !== id) : [...pins, id]

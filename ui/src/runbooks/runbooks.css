@@ -7,6 +7,7 @@
 @media (min-width: 1100px) {
   .runbooks {
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    align-items: start;
   }
 }
 
@@ -40,42 +41,11 @@
   color: var(--text-muted);
 }
 
-.runbook-step {
-  padding: var(--space-2) var(--space-3);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-}
-
-.runbook-step[data-mark='pass'] {
-  border-left: 3px solid var(--health-up);
-}
-
-.runbook-step[data-mark='fail'] {
-  border-left: 3px solid var(--health-down);
-}
-
-.runbook-step-title {
-  margin: 0 0 var(--space-1);
-  font-weight: 600;
-}
-
-.runbook-cause {
-  margin: var(--space-1) 0 0;
-  color: var(--health-down);
-  font-weight: 600;
-}
-
-.runbook-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.runbooks select,
-.runbooks button {
+.runbooks button,
+.runbooks select {
   max-width: 100%;
-  padding: 0.3rem 0.6rem;
+  min-height: 2.25rem;
+  padding: 0.3rem 0.8rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg);
@@ -87,11 +57,173 @@
   cursor: pointer;
 }
 
-.runbooks button:disabled {
+.runbooks button:disabled,
+.runbooks button[aria-disabled='true'] {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
+.runbooks button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.runbooks .runbook-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+}
+
+.runbooks .runbook-main {
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.runbook-errors {
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.runbook-errors p {
+  margin: 0;
+  color: var(--health-degraded);
+}
+
+.runbook-errors ul {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-4);
+}
+
+.runbook-choice,
+.runbook-save,
+.runbook-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.runbook-choice {
+  margin: var(--space-3) 0;
+}
+
+.runbook-save select {
+  min-width: 0;
+}
+
+.runbook-save p {
+  flex-basis: 100%;
+}
+
 .runbook-run .write-limit {
   margin: var(--space-2) 0;
+}
+
+.runbook-verdict {
+  margin: var(--space-3) 0;
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.runbook-verdict[data-kind='none'] {
+  margin: 0;
+  border: 0;
+}
+
+.runbook-verdict p {
+  margin: var(--space-1) 0;
+}
+
+.runbook-verdict-text {
+  font-weight: 600;
+}
+
+.runbook-verdict[data-kind='broken'] {
+  border-color: var(--health-down);
+}
+
+.runbook-verdict[data-kind='clear'] {
+  border-color: var(--health-up);
+}
+
+.runbook-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  border-radius: var(--radius-sm);
+  overflow-wrap: anywhere;
+}
+
+.runbook-step p {
+  margin: 0;
+}
+
+.runbook-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.runbook-step h4 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.runbook-step .pill {
+  align-self: start;
+  color: var(--text-muted);
+}
+
+.runbook-step .pill[data-state='not_checked'],
+.runbook-step .pill[data-state='partial'] {
+  border-style: dashed;
+  color: var(--text);
+}
+
+.runbook-step[data-state='not_checked'],
+.runbook-step[data-state='partial'] {
+  border-left-style: dashed;
+}
+
+.runbook-step[data-state='pass'] {
+  border-left-color: var(--health-up);
+}
+
+.runbook-step .pill[data-state='pass'] {
+  color: var(--health-up);
+}
+
+.runbook-step[data-state='warn'] {
+  border-left-color: var(--health-degraded);
+}
+
+.runbook-step .pill[data-state='warn'] {
+  color: var(--health-degraded);
+}
+
+.runbook-step[data-state='fail'] {
+  border-left-color: var(--health-down);
+}
+
+.runbook-step .pill[data-state='fail'] {
+  color: var(--health-down);
+}
+
+.runbook-links {
+  margin: 0;
+  padding-left: var(--space-4);
+  font-size: 0.9rem;
+}
+
+.runbook-links li[data-state='fail'] span {
+  color: var(--health-down);
 }

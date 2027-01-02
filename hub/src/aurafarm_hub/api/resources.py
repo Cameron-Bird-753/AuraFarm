@@ -5,17 +5,16 @@ See ``docs/architecture/hub-api-spec.md`` section 2.
 
 from __future__ import annotations
 
-import asyncio
 import math
 from typing import Any
 
 from aurafarm_sdk.ids import parse_id
 from aurafarm_sdk.manifest import Capability
-from aurafarm_sdk.models import Metric
+from aurafarm_sdk.models import ErrorCode, Metric
 from fastapi import APIRouter, Request
 
 from aurafarm_hub.inventory import Inventory
-from aurafarm_hub.registry import MetricsError, Registry
+from aurafarm_hub.registry import MetricsError, Registry, ask_each
 
 router = APIRouter()
 
@@ -93,11 +92,11 @@ def _storage_row(
     return None
 
 
-async def _collect(registry: Registry, key: str) -> tuple[str, list[Metric], str | None]:
+async def _collect(registry: Registry, key: str) -> tuple[list[Metric], str | None]:
     try:
-        return key, await registry.metrics(key), None
+        return await registry.metrics(key), None
     except MetricsError as exc:
-        return key, [], exc.reason.value
+        return [], exc.reason.value
 
 
 @router.get("/api/resources")
@@ -109,7 +108,10 @@ async def get_resources(request: Request) -> dict[str, Any]:
     hosts: list[dict[str, Any]] = []
     storage: list[dict[str, Any]] = []
     errors: list[dict[str, str]] = []
-    for key, metrics, reason in await asyncio.gather(*(_collect(registry, key) for key in keys)):
+    answers = await ask_each(
+        lambda key: _collect(registry, key), keys, lambda: ([], ErrorCode.TIMEOUT.value)
+    )
+    for key, (metrics, reason) in answers.items():
         if reason is not None:
             errors.append({"instance": key, "reason": reason})
         for entity_id, values in sorted(_by_entity(metrics).items()):

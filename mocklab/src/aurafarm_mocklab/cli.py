@@ -7,6 +7,7 @@ import asyncio
 import contextlib
 import re
 import sys
+import time
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -110,7 +111,7 @@ def build_configs(
     """One uvicorn config per spec, always bound to ``BIND_HOST``."""
     configs: list[uvicorn.Config] = []
     for spec in specs:
-        app = create_app(spec.fixture_dir)
+        app = create_app(spec.fixture_dir, now=time.time())
         app.state.fault = faults.get(spec.adapter, "ok")
         configs.append(
             uvicorn.Config(

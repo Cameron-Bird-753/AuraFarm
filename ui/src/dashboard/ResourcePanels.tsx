@@ -1,4 +1,6 @@
+import { PAGE_MS } from '../api/refresh'
 import { LoadError } from '../app/LoadError'
+import { OldData } from '../app/OldData'
 import { TodoBadge } from '../app/TodoBadge'
 import { getResources } from '../data'
 import { useFeatureData } from '../data/useFeatureData'
@@ -24,7 +26,7 @@ function Bar({ value, max, label }: { value: number; max: number; label: string 
 
 /** Host CPU and RAM, storage and WAN (not built yet), from `/api/resources`. */
 export function ResourcePanels() {
-  const { result, error, retry } = useFeatureData(getResources)
+  const { result, error, old, retry } = useFeatureData(getResources, PAGE_MS)
   const resources = result?.data
   const note = (count: number | undefined) => {
     if (count === undefined) {
@@ -37,6 +39,7 @@ export function ResourcePanels() {
 
   return (
     <div className="dash-panels">
+      <OldData of={[old]} />
       {error !== null && <LoadError what="resources" message={error} onRetry={retry} />}
       {/* Above all panels: a failed instance is missing from hosts and storage alike. */}
       {resources !== undefined && resources.errors.length > 0 && (

@@ -1,191 +1,303 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { ServiceDetail, ServiceSummary, Topology } from '../api/types'
 import { App } from '../app/App'
+import type { SessionUser } from '../api/types'
+import fixture from '../test/fixtures/runbooks.json'
 import services from '../test/fixtures/services.json'
-import topology from '../test/fixtures/topology.json'
-import { withSession } from '../test/session'
-import { buildSteps, currentIndex } from './cantReach'
+import { failing, goTo, liveHub, never } from '../test/hub'
+import { answer, VIEWER } from '../test/session'
 
-function jsonResponse(body: unknown): Response {
-  return { ok: true, status: 200, statusText: '', json: async () => body } as unknown as Response
+const DETAIL = '/api/runbooks/cant-reach-service'
+const RUN = `${DETAIL}/run`
+
+const CASE = {
+  id: 7,
+  title: 'Media is gone',
+  service: 'media',
+  status: 'open',
+  symptoms: '',
+  root_cause: '',
+  resolution: '',
+  opened_at: '2027-01-01T09:00:00Z',
+  resolved_at: null,
+  checks: ['an older line'],
 }
 
-const SERVICES = services as unknown as ServiceSummary[]
+interface Sent {
+  service: string
+  start?: string
+  step?: string
+}
 
-const MEDIA_DETAIL = {
-  ...services.find((service) => service.id === 'media'),
-  dependencies: [
-    { id: 'media-share', name: 'Media share', health_status: 'degraded' },
-    { id: 'dns', name: 'DNS', health_status: 'up' },
-  ],
-} as unknown as ServiceDetail
-
-function stubApi(mode: 'demo' | 'live'): void {
-  const answers: Record<string, unknown> = {
-    '/api/health': { status: 'ok', version: '0.1.0', mode, contract: 1 },
-    '/api/services': services,
-    '/api/topology': topology,
-    '/api/services/media': MEDIA_DETAIL,
-  }
-  vi.stubGlobal(
-    'fetch',
-    withSession(async (input: unknown, init?: RequestInit) => {
-      const path = String(input)
-      if (path === '/api/checks') {
-        const sent = JSON.parse(String(init?.body)) as { kind: string; service: string }
-        return jsonResponse({ ...sent, port: null, outcome: 'pass', detail: 'ok', duration_ms: 3 })
-      }
-      if (path in answers) {
-        return jsonResponse(answers[path])
-      }
-      throw new TypeError(`unexpected fetch: ${path}`)
-    }),
+/** The recorded answers of the demo hub for the media server. */
+function runs(init?: RequestInit): Response {
+  const sent = JSON.parse(String(init?.body)) as Sent
+  return answer(
+    sent.step === 'name' ? fixture.name : sent.start === undefined ? fixture.stopped : fixture.past,
   )
 }
 
-beforeEach(() => {
-  window.history.replaceState(null, '', '#/runbooks')
-})
+async function open(replies: Parameters<typeof liveHub>[0] = {}, who?: SessionUser) {
+  const user = userEvent.setup()
+  const hub = liveHub(
+    {
+      '/api/runbooks': fixture.list,
+      [DETAIL]: fixture.detail,
+      [RUN]: runs,
+      '/api/cases?limit=200&status=open': [CASE],
+      ...replies,
+    },
+    who,
+  )
+  render(<App />)
+  await screen.findByRole('option', { name: 'Media server' })
+  await user.selectOptions(screen.getByLabelText('Service'), 'media')
+  const sent = (path: string, method: string) =>
+    hub.mock.calls
+      .filter((call) => call[0] === path && call[1]?.method === method)
+      .map((call) => JSON.parse(String(call[1]?.body)) as Record<string, unknown>)
+  return { user, sent }
+}
 
-afterEach(() => {
-  vi.unstubAllGlobals()
-})
+const step = (title: string) =>
+  within(screen.getByRole('listitem', { name: new RegExp(`^Step \\d+: ${title}$`) }))
+const click = (user: ReturnType<typeof userEvent.setup>, name: string | RegExp) =>
+  user.click(screen.getByRole('button', { name }))
 
-describe('buildSteps', () => {
-  const steps = buildSteps(MEDIA_DETAIL, topology as Topology, SERVICES)
-
-  it('has the nine steps in order', () => {
-    expect(steps.map((step) => step.title)).toEqual([
-      'Client',
-      'Gateway',
-      'DNS',
-      'Firewall',
-      'Reverse proxy',
-      'Host',
-      'VM or container',
-      'App',
-      'Storage',
-    ])
-  })
-
-  it('takes targets from the service detail and topology', () => {
-    const byId = Object.fromEntries(steps.map((step) => [step.id, step]))
-    expect(byId.host.target).toBe('pve2')
-    expect(byId.dns.target).toBe('Media server')
-    expect(byId.storage.target).toBe('Media share')
-    expect(byId.gateway.skipped).toBe(true)
-    expect(byId.firewall.target).toBe('opnsense')
-    expect(byId.app.target).toBe('Media server')
-  })
-
-  it('skips steps that have nothing in the inventory', () => {
-    const byId = Object.fromEntries(steps.map((step) => [step.id, step]))
-    expect(byId.proxy.skipped).toBe(true)
-    expect(byId.gateway.target).toBeNull()
-    expect(byId.client.skipped).toBe(false)
-  })
-
-  it('finds the current step', () => {
-    expect(currentIndex(steps, {})).toBe(0)
-    // the gateway step is skipped (not in this inventory), so DNS is next
-    expect(currentIndex(steps, { client: 'pass' })).toBe(2)
-    expect(currentIndex(steps, { client: 'pass', dns: 'pass' })).toBe(3)
-    expect(currentIndex(steps, { client: 'pass', dns: 'pass', firewall: 'pass' })).toBe(5)
-    expect(currentIndex(steps, { client: 'fail' })).toBe(0)
-  })
-})
+beforeEach(() => goTo('#/runbooks'))
+afterEach(() => vi.unstubAllGlobals())
 
 describe('Runbooks page', () => {
-  it('lists the built-in runbook and the sample ones in demo mode', async () => {
-    stubApi('demo')
-    render(<App />)
+  it('shows every step before anything ran, without a TODO or sample data', async () => {
+    await open()
 
-    expect((await screen.findAllByText("Can't reach a service")).length).toBeGreaterThan(0)
-    expect(await screen.findByText('Storage pool degraded')).toBeDefined()
-    expect(await screen.findByText('sample data')).toBeDefined()
-  })
-
-  it('keeps only the built-in runbook in live mode, with the TODO', async () => {
-    stubApi('live')
-    render(<App />)
-
-    expect(await screen.findByText('No other runbooks yet.')).toBeDefined()
-    expect(screen.queryByText('Storage pool degraded')).toBeNull()
-    expect(screen.getByText('TODO: needs /api/runbooks')).toBeDefined()
+    expect(screen.getAllByRole('listitem', { name: /^Step/ })).toHaveLength(8)
+    expect(step('Name lookup').getByText('not run yet')).toBeDefined()
+    expect(step('Your own device').getByText('for you to check')).toBeDefined()
+    expect(screen.queryByText(/TODO/)).toBeNull()
     expect(screen.queryByText('sample data')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Save to case' })).toBeNull()
   })
 
-  it('walks the steps and stops at the first fail', async () => {
-    const user = userEvent.setup()
-    stubApi('demo')
+  it('stops at the first broken link, and goes on past it', async () => {
+    const { user, sent } = await open()
+    await click(user, 'Run the checks')
+
+    expect(await screen.findByText(/^The problem is here: Name lookup \(Media server\)\./)).toBeDefined()
+    expect(step('Name lookup').getByText(/No answer/)).toBeDefined()
+    expect(step('Reverse proxy').getByText('Not reached: the walk stopped above.')).toBeDefined()
+
+    await click(user, 'Go on past this')
+    expect(document.activeElement).toBe(screen.getByRole('listitem', { name: /Reverse proxy/ }))
+    expect(await step('What it depends on').findByText('passed, with a remark')).toBeDefined()
+    expect(step('Reverse proxy').getByText('not checked', { selector: '.pill' })).toBeDefined()
+    expect(screen.queryByText(/Not reached/)).toBeNull()
+    expect(sent(RUN, 'POST')).toEqual([{ service: 'media' }, { service: 'media', start: 'proxy' }])
+  })
+
+  it('runs one step again and keeps the others', async () => {
+    const { user, sent } = await open()
+    await click(user, 'Run the checks')
+    await screen.findByText(/^The problem is here/)
+    await click(user, 'Run again: Name lookup')
+
+    await vi.waitFor(() => expect(sent(RUN, 'POST')).toHaveLength(2))
+    expect(sent(RUN, 'POST')[1]).toEqual({ service: 'media', step: 'name' })
+    expect(step('DNS server').getByText('passed', { selector: '.pill' })).toBeDefined()
+  })
+
+  it('offers to go on after a broken step was repaired', async () => {
+    const repaired = structuredClone(fixture.name)
+    repaired.steps[0].state = 'pass'
+    const { user, sent } = await open({
+      [RUN]: (init?: RequestInit) =>
+        String(init?.body).includes('"step"') ? answer(repaired) : runs(init),
+    })
+    await click(user, 'Run the checks')
+    await screen.findByText(/^The problem is here/)
+    await click(user, 'Run again: Name lookup')
+    expect(await screen.findByText(/^Nothing broken so far/)).toBeDefined()
+    await user.click(step('Reverse proxy').getByRole('button', { name: 'Go on from here' }))
+
+    expect(sent(RUN, 'POST').at(-1)).toEqual({ service: 'media', start: 'proxy' })
+  })
+
+  it('does not send a second run while one is going on', async () => {
+    const { user, sent } = await open({ [RUN]: never })
+    await click(user, 'Run the checks')
+    expect(screen.getByText(/The hub is checking/)).toBeDefined()
+    await click(user, 'Running…')
+    await click(user, 'Run this step: DNS server')
+
+    expect(sent(RUN, 'POST')).toHaveLength(1)
+    await click(user, 'Start over')
+    expect(screen.queryByText(/The hub is checking/)).toBeNull()
+  })
+
+  it('says why a run failed and when it ran out of time', async () => {
+    const late = structuredClone(fixture.stopped)
+    late.timed_out = true
+    late.steps = late.steps.slice(0, 2)
+    let busy = true
+    const { user } = await open({
+      [RUN]: () =>
+        busy ? answer({ detail: 'other runbooks are running; try again in a moment' }, 429) : answer(late),
+    })
+    await click(user, 'Run the checks')
+    expect((await screen.findByRole('alert')).textContent).toContain('try again in a moment')
+    busy = false
+    await click(user, 'Run the checks')
+
+    expect(await screen.findByText(/The time for this run was up/)).toBeDefined()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(step('Name lookup').getByRole('button', { name: 'Go on from here' })).toBeDefined()
+  })
+
+  it('keeps the results when running all again fails', async () => {
+    let fails = false
+    const { user } = await open({
+      [RUN]: (init?: RequestInit) => (fails ? answer({ detail: 'busy' }, 429) : runs(init)),
+    })
+    await click(user, 'Run the checks')
+    await screen.findByText(/^The problem is here/)
+    fails = true
+    await click(user, 'Run all again')
+
+    expect((await screen.findByRole('alert')).textContent).toContain('busy')
+    expect(screen.getByText(/^The problem is here: Name lookup/)).toBeDefined()
+    expect(step('DNS server').getByText('passed', { selector: '.pill' })).toBeDefined()
+  })
+
+  it('names the port that was asked and what was left out', async () => {
+    const { user } = await open({ [RUN]: () => answer(fixture.past) })
+    await click(user, 'Run the checks')
+
+    expect(await screen.findByText('Media server, port 8096')).toBeDefined()
+    expect(step('What it depends on').getByText(/^Left out.*: DNS$/)).toBeDefined()
+  })
+
+  it('forgets the walk when another service is chosen', async () => {
+    const { user } = await open()
+    await click(user, 'Run the checks')
+    await screen.findByText(/^The problem is here/)
+    await user.selectOptions(screen.getByLabelText('Service'), 'docs')
+
+    expect(screen.queryByText(/^The problem is here/)).toBeNull()
+  })
+
+  it('lets a viewer follow the manual steps only', async () => {
+    const { user } = await open({}, VIEWER)
+    const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement
+
+    expect(button('Run the checks').disabled).toBe(true)
+    expect(button('Run this step: DNS server').disabled).toBe(true)
+    await click(user, 'Nothing opens: Your own device')
+    expect(screen.getByText('The problem is here: Your own device.')).toBeDefined()
+    expect(button('Save to case').disabled).toBe(true)
+  })
+
+  it('shows text from the hub as plain text', async () => {
+    const nasty = structuredClone(fixture.stopped)
+    nasty.steps[2].links[0].detail = '<img src=x onerror=alert(1)>'
+    const { user } = await open({ [RUN]: () => answer(nasty) })
+    await click(user, 'Run the checks')
+
+    expect(await screen.findByText(/<img src=x/)).toBeDefined()
+    expect(document.querySelector('.runbook-run img')).toBeNull()
+  })
+})
+
+describe('Saving a walk', () => {
+  it('opens a new case with the verdict and every step', async () => {
+    const { user, sent } = await open({ '/api/cases': () => answer({ ...CASE, id: 8 }, 201) })
+    await click(user, 'Run the checks')
+    await screen.findByText(/^The problem is here/)
+    await click(user, 'Save to case')
+
+    expect(await screen.findByText(/Saved in case 8/)).toBeDefined()
+    const [body] = sent('/api/cases', 'POST') as { title: string; service: string; checks: string[] }[]
+    expect(body).toMatchObject({ title: "I can't reach a service: Media server", service: 'media' })
+    expect(body.checks).toHaveLength(4)
+    expect(body.checks[1]).toBe('Your own device: for you to check')
+    expect(body.checks[3]).toMatch(/Name lookup: broken \| Media server: No answer$/)
+
+    // The same walk is not saved twice by accident.
+    await click(user, 'Save to case')
+    expect(sent('/api/cases', 'POST')).toHaveLength(1)
+    await user.selectOptions(screen.getByLabelText('Save to'), '7')
+    await user.selectOptions(screen.getByLabelText('Save to'), '')
+    await click(user, 'Save to case')
+    expect(sent('/api/cases', 'POST')).toHaveLength(1)
+  })
+
+  it('adds to an open case without losing lines added meanwhile', async () => {
+    const now = { ...CASE, checks: ['an older line', 'added by somebody'] }
+    const { user, sent } = await open({ '/api/cases/7': () => answer(now) })
+    await click(user, 'Run the checks')
+    await screen.findByRole('option', { name: 'case 7: Media is gone' })
+    await user.selectOptions(screen.getByLabelText('Save to'), '7')
+    await click(user, 'Save to case')
+
+    expect(await screen.findByText(/Saved in case 7/)).toBeDefined()
+    const [body] = sent('/api/cases/7', 'PATCH') as { checks: string[] }[]
+    expect(Object.keys(body)).toEqual(['checks'])
+    expect(body.checks.slice(0, 2)).toEqual(now.checks)
+    expect(body.checks).toHaveLength(6)
+  })
+
+  it('refuses a case that is full, and says so', async () => {
+    const full = { ...CASE, checks: Array.from({ length: 48 }, () => 'x') }
+    const { user, sent } = await open({ '/api/cases/7': full })
+    await click(user, 'Run the checks')
+    await screen.findByRole('option', { name: 'case 7: Media is gone' })
+    await user.selectOptions(screen.getByLabelText('Save to'), '7')
+    await click(user, 'Save to case')
+
+    expect((await screen.findByRole('alert')).textContent).toContain('no room for 4 more lines')
+    expect(sent('/api/cases/7', 'PATCH')).toHaveLength(0)
+  })
+})
+
+describe('What the page can load', () => {
+  it('names the files that were left out', async () => {
+    await open({
+      '/api/runbooks': { ...fixture.list, errors: [{ file: 'mine.yaml', message: 'step 1.shell: unknown field' }] },
+    })
+    expect(screen.getByText('mine.yaml')).toBeDefined()
+    expect(screen.getByText(/step 1.shell: unknown field/)).toBeDefined()
+  })
+
+  it('says that there are no runbooks', async () => {
+    liveHub({ '/api/runbooks': { runbooks: [], errors: [] } })
     render(<App />)
-
-    await screen.findByRole('option', { name: 'Media server' })
-    await user.selectOptions(screen.getByLabelText('Service'), 'media')
-    await user.click(screen.getByRole('button', { name: 'Start' }))
-    expect(await screen.findByText(/Host · pve2/)).toBeDefined()
-    expect(screen.getAllByText('skipped: not in inventory').length).toBeGreaterThanOrEqual(2)
-
-    // Only the first step can be worked on.
-    const pass = () => screen.getAllByRole('button', { name: 'Mark pass' }) as HTMLButtonElement[]
-    expect(pass().map((button) => button.disabled).slice(0, 3)).toEqual([false, true, true])
-
-    await user.click(pass()[0])
-    await user.click(pass()[1])
-    const fail = screen.getAllByRole('button', { name: 'Mark fail' })
-    await user.click(fail[2])
-    expect(screen.getByText('Marked fail: likely cause here')).toBeDefined()
-    // Later steps stay disabled while the walk is stopped.
-    expect(pass().slice(3).every((button) => button.disabled)).toBe(true)
-
-    // Passing the failed step lets the walk go on.
-    await user.click(pass()[2])
-    expect(screen.queryByText('Marked fail: likely cause here')).toBeNull()
-    expect(pass()[3].disabled).toBe(false)
+    expect(await screen.findByText(/^No runbooks\./)).toBeDefined()
   })
 
-  it('runs a step on an inventory service, in live mode too', async () => {
+  it('shows the steps without services, and reads the services again', async () => {
     const user = userEvent.setup()
-    stubApi('live')
+    const { state, reply } = failing(services, () => answer({}, 500))
+    liveHub({ '/api/runbooks': fixture.list, [DETAIL]: fixture.detail, '/api/services': reply })
     render(<App />)
-
-    await screen.findByRole('option', { name: 'Media server' })
-    await user.selectOptions(screen.getByLabelText('Service'), 'media')
-    await user.click(screen.getByRole('button', { name: 'Start' }))
-    await screen.findByText(/Host · pve2/)
-    await user.click(screen.getAllByRole('button', { name: 'Mark pass' })[0])
-    await user.click(screen.getAllByRole('button', { name: 'Run' })[0])
-    expect(await screen.findByText('pass: ok')).toBeDefined()
-    const calls = vi.mocked(fetch).mock.calls.filter((call) => call[0] === '/api/checks')
-    expect(calls.map((call) => JSON.parse(String(call[1]?.body)))).toEqual([
-      { kind: 'dns', service: 'media' },
-    ])
-    expect(screen.getByText('TODO: needs raw sockets or a subprocess')).toBeDefined()
+    const retry = await screen.findByRole('button', { name: 'Retry: services' })
+    const run = () => screen.getByRole('button', { name: 'Run the checks' }) as HTMLButtonElement
+    expect(screen.getByRole('option', { name: 'Not loaded' })).toBeDefined()
+    expect(run().disabled).toBe(true)
+    state.broken = false
+    await user.click(retry)
+    expect(await screen.findByRole('option', { name: 'DNS' })).toBeDefined()
+    expect(run().disabled).toBe(false)
   })
 
-  it('gives no Run button to a step without an inventory service', () => {
-    const steps = buildSteps(MEDIA_DETAIL, topology as Topology, SERVICES)
-    const byId = Object.fromEntries(steps.map((step) => [step.id, step]))
-    expect(byId.firewall.check).toBeNull()
-    expect(byId.dns).toMatchObject({ check: 'dns', service: 'media' })
-    expect(byId.host).toMatchObject({ check: 'port', service: 'media' })
-    expect(byId.storage).toMatchObject({ check: 'port', service: 'media-share' })
-  })
-
-  it('drops the walk when another service is chosen', async () => {
+  it('reads a runbook again after an error', async () => {
     const user = userEvent.setup()
-    stubApi('demo')
+    const { state, reply } = failing(fixture.detail, () => answer({}, 500))
+    liveHub({ '/api/runbooks': fixture.list, [DETAIL]: reply })
     render(<App />)
-
-    await screen.findByRole('option', { name: 'Media server' })
-    await user.selectOptions(screen.getByLabelText('Service'), 'media')
-    await user.click(screen.getByRole('button', { name: 'Start' }))
-    await screen.findByText('Walking the chain for Media server.')
-    await user.selectOptions(screen.getByLabelText('Service'), 'dns')
-    expect(screen.queryByText('Walking the chain for Media server.')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Mark pass' })).toBeNull()
+    const retry = await screen.findByRole('button', { name: 'Retry: the runbook' })
+    state.broken = false
+    await user.click(retry)
+    expect(await screen.findByRole('button', { name: 'Run the checks' })).toBeDefined()
   })
 })

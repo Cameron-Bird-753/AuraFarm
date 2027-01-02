@@ -117,3 +117,21 @@ def test_missing_fixture_folder_is_an_error(tmp_path: Path) -> None:
 
 def test_head_falls_back_to_the_get_fixture() -> None:
     assert _client().head("/api2/json/version").status_code == 200
+
+
+def test_times_move_with_the_clock_of_the_fixture(tmp_path: Path) -> None:
+    fixture = {
+        "method": "GET",
+        "path": "/x",
+        "query": {},
+        "status": 200,
+        "clock": 1000,
+        "body": {"data": [{"starttime": 900, "vmid": 900}]},
+    }
+    (tmp_path / "x.json").write_text(json.dumps(fixture), encoding="utf-8")
+
+    def served(now: float | None) -> object:
+        return TestClient(create_app(tmp_path, now=now)).get("/x").json()["data"]
+
+    assert served(5000.7) == [{"starttime": 4900, "vmid": 900}]
+    assert served(None) == [{"starttime": 900, "vmid": 900}]

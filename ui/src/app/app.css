@@ -190,6 +190,23 @@ body {
   color: var(--text-muted);
 }
 
+.old-data-line {
+  grid-column: 1 / -1;
+}
+
+/* Mounted but empty: takes no place, and no gap, in the page. */
+.old-data-line:empty {
+  position: absolute;
+}
+
+.old-data {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--health-degraded);
+  border-radius: var(--radius-sm);
+  color: var(--health-degraded);
+}
+
 .load-error {
   display: flex;
   flex-wrap: wrap;
@@ -241,7 +258,6 @@ body {
 
 /* These scroll sideways instead of breaking words. */
 .table-scroll,
-.logs-scroll,
 .users-scroll {
   overflow-wrap: normal;
 }
@@ -294,4 +310,23 @@ body {
   .app-main {
     padding: var(--space-3);
   }
+}
+
+/* What is missing in the lab and the next step. */
+.lab-note {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--demo);
+  border-radius: var(--radius-sm);
+  overflow-wrap: anywhere;
+}
+
+.lab-note h3 {
+  margin: 0 0 var(--space-2);
+}
+
+.lab-note p,
+.lab-note ul {
+  margin: 0 0 var(--space-2);
 }

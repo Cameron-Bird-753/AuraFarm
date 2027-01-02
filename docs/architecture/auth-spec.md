@@ -5,7 +5,7 @@ OAuth/SSO and the roadmap's finer roles come later; section 7 says what is prepa
 No new packages: `hashlib.scrypt`, `secrets`, `hmac` and `sqlite3` from the standard library.
 
 ## 1. Roles
-- `viewer`: every read. `admin`: every read, every write, and user management.
+- `viewer`: every read, except users and logs. `admin`: every read, every write, and user management.
 - They are the first two steps of the roadmap's tiers: viewer = View, admin = all tiers. Roles are checked in the hub; the
   UI only hides what would be refused.
 
@@ -35,7 +35,8 @@ Rules:
   exactly those parameters, compares with `hmac.compare_digest`, and is false for malformed text.
 - Session token: `secrets.token_urlsafe(32)`. Only its SHA-256 is stored. Idle limit 7 days, absolute limit 30 days.
   `last_seen_at` is written at most every 5 minutes. An expired session, or one of a disabled user, is no session; expired
-  rows are deleted at the next login.
+  rows are deleted at the next login. A request with the header `X-AuraFarm-Automatic` (an open page that reads again by itself)
+  does not write `last_seen_at`; that is all the header does, so it can only make its own session end sooner.
 - Changing a password or role, or disabling a user, deletes that user's sessions in the same transaction. A user who
   changes their own password keeps the current session.
 - The last enabled admin cannot be disabled or made a viewer. The check and the change are one transaction
@@ -47,17 +48,18 @@ Rules:
   the `user` command as the same account as the hub.
 
 Command line (`python -m aurafarm_hub user ...`, same environment variables as the hub):
-`user add <name> --role admin|viewer`, `user passwd <name>`, `user list`. Each prints the database path it used. Roles and disabling are done
+`user add <name> --role admin|viewer`, `user passwd <name>`, `user list`, and `user first-admin`, which asks for a name and password only when there is no enabled admin. Each prints the database path it used. Roles and disabling are done
 in the UI: an enabled admin always remains. Passwords are asked twice with `getpass`, or read as one line with `--password-stdin`; never
 an argument. `main(argv=None)` means no arguments (tests call `main(env={})`); the `__main__` block passes `sys.argv[1:]`. Without a subcommand the hub starts as today. This is how the first admin is made and how a forgotten password is
 reset: whoever can run it already controls the database file.
 
 ## 4. Guard (order af-1034)
 `hub/src/aurafarm_hub/api/guard.py` stays the one application-wide dependency, so a new route is protected without opting in.
-1. **Public routes**, an explicit list of (method, path): `GET /api/health`, `GET /api/auth/session`, `POST /api/auth/login`,
+1. **Public routes**, an explicit list of (method, path): `GET /api/health`, `GET /api/status` (section 8),
+   `GET /api/auth/session`, `POST /api/auth/login`,
    `POST /api/auth/logout`. Everything else needs a session: 401 `{"detail": "sign in"}`.
 2. **Every method other than GET, HEAD and OPTIONS needs `admin`:** 403 `{"detail": "admin only"}`. Exceptions: login, logout and
-   `POST /api/auth/password`. `GET /api/users` also needs `admin`.
+   `POST /api/auth/password`. `GET /api/users` and `GET /api/logs`, with everything below them, also need `admin`.
 3. **Every write, login included, passes the request checks first** (403): `Content-Type: application/json`, and one of
    - local: today's rules (loopback bind, client and Host, and a loopback Origin when one is sent);
    - public: `public_origin` is set, `Host` is exactly its host and port, and `Origin` is present and exactly `public_origin`.
@@ -137,7 +139,7 @@ values; an unknown field is named `(unknown field)`.
   again too, so a first visitor gets the first-admin command and not "You were signed out".
   A 503 `login is unavailable` from the session call: a page that says so in place of the app, and the same checking. Signed out: the login page on every route except `#/status`. Signed in: the app; the hash
   the user asked for is kept.
-- All tabs share the cookie: on window focus, and when the hub answers `admin only`, a signed-in tab reads the session again. Another
+- All tabs share the cookie: on window focus, about every minute while the tab is visible and the hub answers, and when the hub answers `admin only`, a signed-in tab reads the session again. Another
   user or none starts the page afresh; the same user, or no answer within 10 s, changes nothing. A signed-out tab asks on focus
   too and goes on as the user who signed in elsewhere, but not while its login form holds text or a sign-in is running.
 - `auth=off`: `GET /api/auth/session` answers user `local`, role `admin`, `setup_needed` false. The Users page says `Login is off` and
@@ -150,9 +152,14 @@ values; an unknown field is named `(unknown field)`.
   (`ui/src/api/client.ts`) reports it in one place. Nothing about the session is kept in `localStorage`.
 - Top bar: name, role and **Sign out**. Settings: **Change password** (current, new, repeat). Both hidden with `auth=off`, where a
   pill says `login off`.
-- A viewer sees no Users page link, and the write controls of Cases, Console and Runbooks are disabled with the line
+- A viewer sees no Users and no Logs page link, and the write controls of Cases, Console and Runbooks are disabled with the line
   `Only an admin can do this`. `#/users` typed by hand shows that line.
-- The status page makes no service request while signed out: it says `Sign in to see service status`.
+- The status page reads only `GET /api/status` (section 8), signed in or not. While nothing is public it says `Sign in to see
+  service status` to somebody who is signed out.
+- Open pages read their data again by themselves (`ui-foundation-spec.md` section 4). Those reads carry `X-AuraFarm-Automatic`
+  (section 3), so an open tab that nobody uses reaches the idle limit. Opening a page, **Try again**, a change and window
+  focus count as use. The first 401 shows the login page and stops
+  the reading.
 - Users page: the real list; add user; change role; disable and enable (with a confirm step); set a new password. The table of
   the roadmap's roles stays below as "Planned roles". The sample users are removed; the `users-rbac` TODO becomes "MFA, SSO and
   the planned roles".
@@ -162,3 +169,22 @@ values; an unknown field is named `(unknown field)`.
   session. SSO = its own route that ends in the same "make a session" function. Finer roles = new values of `users.role` and a
   tier on each route in place of "admin for every write".
 - Not built now: any of these, "remember me", password reset by mail, an audit page, API tokens, serving the UI from the hub.
+
+## 8. The public status page
+An admin chooses what people without login may see, in the optional file `status.yaml` next to `services.yaml`; the hub reads it
+at its start. Without the file, or with an empty list, nothing is public: that is the default.
+
+```yaml
+- service: dns            # an id from services.yaml
+  name: Name lookups      # what everybody may read: 1 to 60 characters, one line
+```
+
+- `GET /api/status` needs no session and answers `{"services": [{"name", "status"}]}` in the order of the file, the same for
+  everybody. `status` is `up`, `down` or `unknown` (the service has no health source). `degraded` is sent as `up`: the service
+  answers, and that it has a problem is not public. Nothing else is in the answer: no id, host, address, URL, version, time,
+  reason or error text. The name is shown as it is written, so do not write a host name there.
+- An unknown service, one that is listed twice, a missing name or any other field stops the start with a message.
+- It uses the shared health results (at most 30 s old), so visitors cannot make the hub ask a service more often than that.
+- `inventory/demo/` has such a file, with invented services. In live mode the hub ignores the `status.yaml` of that
+  folder, also when `AURAFARM_INVENTORY` names it, and logs a warning at start.
+- Tests (`hub/tests/test_status.py`) compare the whole answer and check that the other routes stay closed.

@@ -12,6 +12,7 @@ import {
 import {
   ApiError,
   getJson,
+  markAutomatic,
   onAdminRefused,
   onSessionEnded,
   send,
@@ -45,6 +46,8 @@ interface SessionValue {
   signOut: () => Promise<void>
   /** The login form tells whether it holds text, so that it is not taken away. */
   setFormInUse: (inUse: boolean) => void
+  /** The top bar tells that the hub answered: now and then the user is checked as well. */
+  onHubUp: () => void
 }
 
 const SessionContext = createContext<SessionValue>({
@@ -53,6 +56,7 @@ const SessionContext = createContext<SessionValue>({
   signIn: () => Promise.reject(new Error('no session provider')),
   signOut: () => Promise.reject(new Error('no session provider')),
   setFormInUse: () => undefined,
+  onHubUp: () => undefined,
 })
 
 function fromHub(body: AuthSession): SessionState {
@@ -69,13 +73,16 @@ function isUnavailable(error: unknown): boolean {
 /** How long to wait before asking again, when the hub could not say who is signed in. */
 export const RETRY_MS = 5_000
 
-/** How long a tab waits to hear whether its user is still the one signed in. */
-const VERIFY_MS = 10_000
+/** How long to wait for an answer: a hub that hangs must not hold up the page for ever. */
+const LIMIT_MS = 10_000
+
+/** The least time between two checks of the user in an open tab, without a focus. */
+export const VERIFY_MS = 60_000
 
 /**
  * Reads `/api/auth/session` once, or until the hub answers, and ends the session
  * when any call answers 401. All tabs share the hub's cookie, so a tab that is used
- * again asks whether its user is still the one signed in.
+ * again asks whether its user is still the one signed in, and an open one every minute.
  */
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<SessionState>({ state: 'checking' })
@@ -84,6 +91,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const latest = useRef<SessionState>(session)
   const formInUse = useRef(false)
   const signingIn = useRef(false)
+  const hubAnswered = useRef<() => void>(() => undefined)
 
   const change = useCallback((next: SessionState) => {
     latest.current = next
@@ -93,6 +101,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let running: AbortController | null = null
     let timer: number | undefined
+    let giveUp: number | undefined
 
     /** Take over what a reading found; the same as before changes nothing. */
     function settle(next: SessionState) {
@@ -106,34 +115,45 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       change(next)
     }
 
-    function read() {
+    function read(byItself: boolean) {
       if (running !== null) {
         return
       }
       window.clearTimeout(timer)
       const controller = new AbortController()
       running = controller
+      if (byItself) {
+        markAutomatic(controller.signal)
+      }
+      const noAnswer = (next: SessionState) => {
+        running = null
+        window.clearTimeout(giveUp)
+        settle(next)
+        timer = window.setTimeout(read, RETRY_MS, true)
+      }
+      giveUp = window.setTimeout(() => {
+        controller.abort()
+        noAnswer({ state: 'down' })
+      }, LIMIT_MS)
       getJson<AuthSession>('/api/auth/session', controller.signal)
         .then((body) => {
           if (controller.signal.aborted) {
             return
           }
           running = null
+          window.clearTimeout(giveUp)
           settle(fromHub(body))
         })
         .catch((error: unknown) => {
-          if (controller.signal.aborted) {
-            return
+          if (!controller.signal.aborted) {
+            noAnswer({ state: isUnavailable(error) ? 'unavailable' : 'down' })
           }
-          running = null
-          settle({ state: isUnavailable(error) ? 'unavailable' : 'down' })
-          timer = window.setTimeout(read, RETRY_MS)
         })
     }
 
     function readAgain() {
       if (latest.current.state === 'down' || latest.current.state === 'unavailable') {
-        read()
+        read(true)
       }
     }
 
@@ -151,7 +171,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
      * Follow a sign-in or sign-out in another tab. A new check replaces one that
      * still runs; no answer in time changes nothing.
      */
-    function verify() {
+    function verify(byItself: boolean) {
       const before = latest.current
       if (!mayFollow(before)) {
         return
@@ -160,7 +180,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       window.clearTimeout(limit)
       const controller = new AbortController()
       verifying = controller
-      limit = window.setTimeout(() => controller.abort(), VERIFY_MS)
+      if (byItself) {
+        markAutomatic(controller.signal)
+      }
+      limit = window.setTimeout(() => controller.abort(), LIMIT_MS)
       getJson<AuthSession>('/api/auth/session', controller.signal)
         .then((body) => {
           if (controller.signal.aborted || latest.current !== before || !mayFollow(before)) {
@@ -188,10 +211,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
     function onFocus() {
       readAgain()
-      verify()
+      verify(false)
     }
 
-    const stopAdminRefused = onAdminRefused(verify)
+    let checkedAt = Date.now()
+    hubAnswered.current = () => {
+      // The size of the gap only: a clock that was set back must not stop this.
+      if (latest.current.state === 'signed-in' && Math.abs(Date.now() - checkedAt) >= VERIFY_MS) {
+        checkedAt = Date.now()
+        verify(true)
+      }
+    }
+
+    const stopAdminRefused = onAdminRefused(() => verify(true))
     const unsubscribe = onSessionEnded(() => {
       if (latest.current.state === 'signed-in') {
         sessionChanged()
@@ -202,11 +234,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
     })
     window.addEventListener('focus', onFocus)
-    read()
+    read(false)
     return () => {
+      hubAnswered.current = () => undefined
       running?.abort()
       verifying?.abort()
       window.clearTimeout(timer)
+      window.clearTimeout(giveUp)
       window.clearTimeout(limit)
       window.removeEventListener('focus', onFocus)
       unsubscribe()
@@ -238,9 +272,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     formInUse.current = inUse
   }, [])
 
+  const onHubUp = useCallback(() => hubAnswered.current(), [])
+
   const value = useMemo(
-    () => ({ session, recoveries, signIn, signOut, setFormInUse }),
-    [session, recoveries, signIn, signOut, setFormInUse],
+    () => ({ session, recoveries, signIn, signOut, setFormInUse, onHubUp }),
+    [session, recoveries, signIn, signOut, setFormInUse, onHubUp],
   )
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }

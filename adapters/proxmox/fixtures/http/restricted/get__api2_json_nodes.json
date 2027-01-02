@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "path": "/api2/json/nodes",
+  "query": {},
+  "status": 200,
+  "body": {
+    "data": [
+      {
+        "node": "pve-closed",
+        "status": "online",
+        "type": "node",
+        "id": "node/pve-closed"
+      }
+    ]
+  }
+}

@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { ApiError, getJson } from '../api/client'
 import type { ServiceDependency, ServiceDetail } from '../api/types'
+import { RetryButton } from '../app/LoadError'
+import { OldData } from '../app/OldData'
+import { useLive } from '../data/useLive'
 import { HealthBadge } from './HealthBadge'
 import { ServiceHistory } from './ServiceHistory'
 import { isOpenable } from './ServiceCard'
@@ -13,12 +16,6 @@ export const FIRST_PROBLEM_TEXT = 'first problem in the chain'
 
 /** Shown when the hub answers 404 for the selected service. */
 export const NOT_IN_INVENTORY_TEXT = 'This service is no longer in the inventory'
-
-type LoadState =
-  | { state: 'loading' }
-  | { state: 'error'; message: string }
-  | { state: 'not-found' }
-  | { state: 'ready'; service: ServiceDetail }
 
 interface ServiceDetailPanelProps {
   serviceId: string
@@ -34,46 +31,26 @@ export function firstProblemIndex(dependencies: ServiceDependency[]): number {
 }
 
 /**
- * One service's detail, loaded with `GET /api/services/{id}`: the service
+ * One service's detail, read with `GET /api/services/{id}` and kept up to date: the service
  * fields and health, then "Depends on" in API order with the first broken
  * dependency marked. Loading, error with Retry and 404 states are handled here.
  * API text is rendered as plain text; only the service's own http(s) url links.
  */
 export function ServiceDetailPanel({ serviceId, onClose }: ServiceDetailPanelProps) {
-  const [reloadKey, setReloadKey] = useState(0)
-  const [load, setLoad] = useState<LoadState>({ state: 'loading' })
+  const [retries, setRetries] = useState(0)
+  const load = useCallback(
+    (signal: AbortSignal) =>
+      getJson<ServiceDetail>(`/api/services/${encodeURIComponent(serviceId)}`, signal),
+    [serviceId],
+  )
+  const { data: service, error, old, refresh } = useLive(load)
   const panel = useRef<HTMLElement>(null)
 
   // The panel can be far from the card that opened it: below the whole list on
   // a phone. The focus scrolls it into view and lets the keyboard go on there.
   useEffect(() => {
     panel.current?.focus()
-  }, [serviceId, reloadKey])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    setLoad({ state: 'loading' })
-    getJson<ServiceDetail>(`/api/services/${encodeURIComponent(serviceId)}`, controller.signal)
-      .then((service) => {
-        if (!controller.signal.aborted) {
-          setLoad({ state: 'ready', service })
-        }
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) {
-          return
-        }
-        if (error instanceof ApiError && error.status === 404) {
-          setLoad({ state: 'not-found' })
-        } else {
-          const message = error instanceof Error ? error.message : String(error)
-          setLoad({ state: 'error', message })
-        }
-      })
-    return () => {
-      controller.abort()
-    }
-  }, [serviceId, reloadKey])
+  }, [serviceId, retries])
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -93,7 +70,10 @@ export function ServiceDetailPanel({ serviceId, onClose }: ServiceDetailPanelPro
     </button>
   )
 
-  if (load.state === 'loading') {
+  // Also when it was there before: it is gone from the inventory, not just unreadable.
+  const gone = error instanceof ApiError && error.status === 404
+
+  if (service === null && error === null) {
     return (
       <aside ref={panel} tabIndex={-1} className="service-detail" aria-label="Service details">
         <div className="service-detail-bar">{closeButton}</div>
@@ -102,7 +82,7 @@ export function ServiceDetailPanel({ serviceId, onClose }: ServiceDetailPanelPro
     )
   }
 
-  if (load.state === 'not-found') {
+  if (gone) {
     return (
       <aside ref={panel} tabIndex={-1} className="service-detail" aria-label="Service details">
         <div className="service-detail-bar">{closeButton}</div>
@@ -111,7 +91,7 @@ export function ServiceDetailPanel({ serviceId, onClose }: ServiceDetailPanelPro
     )
   }
 
-  if (load.state === 'error') {
+  if (service === null) {
     return (
       <aside
         ref={panel}
@@ -121,20 +101,16 @@ export function ServiceDetailPanel({ serviceId, onClose }: ServiceDetailPanelPro
       >
         <div className="service-detail-bar">{closeButton}</div>
         <p className="service-detail-state" role="alert">
-          Could not load service: {load.message}
+          Could not load service: {error?.message}
         </p>
-        <button
-          type="button"
-          className="service-detail-retry"
-          onClick={() => setReloadKey((key) => key + 1)}
-        >
-          Retry
-        </button>
+        <RetryButton className="service-detail-retry" onRetry={() => {
+            setRetries((count) => count + 1)
+            refresh()
+          }} />
       </aside>
     )
   }
 
-  const { service } = load
   const health = service.health
   const problemIndex = firstProblemIndex(service.dependencies)
 
@@ -147,6 +123,7 @@ export function ServiceDetailPanel({ serviceId, onClose }: ServiceDetailPanelPro
           {closeButton}
         </div>
       </header>
+      <OldData of={[old]} />
       <dl className="service-detail-meta">
         <div className="service-detail-field">
           <dt>Host</dt>
@@ -193,10 +170,7 @@ export function ServiceDetailPanel({ serviceId, onClose }: ServiceDetailPanelPro
           </ul>
         )}
       </section>
-      {/* Only for the detail's own service: on a service change this unmounts
-          the old section (aborting its request) instead of starting one for
-          the new id while the previous service is still on screen. */}
-      {service.id === serviceId && <ServiceHistory serviceId={serviceId} />}
+      <ServiceHistory serviceId={serviceId} />
     </aside>
   )
 }

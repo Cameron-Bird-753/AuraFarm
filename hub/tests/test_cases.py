@@ -129,7 +129,7 @@ def test_migrates_an_existing_version_one_database(tmp_path: Path) -> None:
 
     store = Store.open(path)
     try:
-        assert store.schema_version() == 3
+        assert store.schema_version() == 4
         assert store.list_cases("", None, 10) == []
         assert store.latest_health("demo:a") is not None
     finally:

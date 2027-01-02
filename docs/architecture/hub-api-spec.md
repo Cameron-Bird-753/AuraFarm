@@ -1,6 +1,6 @@
 # Hub API: instances, resources, cases and checks
 
-The endpoints added after `hub-foundation-spec.md` section 5. The same endpoints serve demo and live mode. JSON field names are snake_case. Every endpoint except `GET /api/health` needs a session: 401 `{"detail": "sign in"}` without one (`auth-spec.md` section 4). No answer carries config values, `base_url`, secret names, secrets or raw exception messages; failures are named by an error code only. Text that came from a service is untrusted and the UI renders it as plain text.
+The endpoints added after `hub-foundation-spec.md` section 5. The same endpoints serve demo and live mode. JSON field names are snake_case. Every endpoint except `GET /api/health` and `GET /api/status` (`auth-spec.md` section 8) needs a session: 401 `{"detail": "sign in"}` without one (`auth-spec.md` section 4). No answer carries config values, `base_url`, secret names, secrets or raw exception messages; failures are named by an error code only. Text that came from a service is untrusted and the UI renders it as plain text.
 
 `GET /api/services` and `GET /api/services/{id}` also return `ports` (the service's listed ports, possibly empty).
 
@@ -12,7 +12,7 @@ One row per configured adapter instance, sorted by `key`.
   "version": "0.1.0", "category": ["hypervisor"], "capabilities": ["health", "discover", "state", "metrics"],
   "health": {"status": "up", "reason": null, "checked_at": "2026-12-25T10:00:00Z"}}]
 ```
-`health` is the registry's cached result (no `detail`).
+`health` is the registry's cached result (no `detail`). This endpoint and `GET /api/resources` ask at most 4 instances at the same time. An instance without an answer after 20 s is reported as `timeout`, here and in every route that asks several instances; one that answers something else than the contract says counts as failed, alone.
 
 ## 2. `GET /api/resources`
 Built from `metrics()` of every instance whose manifest declares `metrics`.
@@ -63,9 +63,18 @@ Then it needs a signed-in admin: 401 without a session, 403 `{"detail": "admin o
 - `dns`: resolve the URL's host name, else the host's name. `warn` when the answer has none of the host's inventory addresses.
 - `port`: TCP connect. `warn` when slower than 1 s.
 - `http`: one `GET`, redirects not followed, body never read, credentials in the URL not sent, certificate not verified (that is the `tls` check). The URL is the service's `url`, or `http(s)://<address>:<port>` when it has none or a `port` is given (`https` for 443, 8006, 8443, 8971). 2xx `pass`, 3xx and 4xx `warn`, 5xx `fail`.
-- `tls`: expiry date, issuer and whether the certificate verifies. Expired or no handshake is `fail`; unverified or under 14 days left is `warn`.
+- `tls`: expiry date, issuer and whether the certificate verifies. The target is an `https` `url`, else the first listed port that usually has TLS (443, 8006, 8443, 8971), else the first one that is not 80. A service whose `url` is plain `http` has no certificate: 422, and the Console does not offer the check. Expired or no handshake is `fail`; unverified or under 14 days left is `warn`. A certificate that does not name the host of the service's https address is `fail`, with "It is for another name".
 - Each check has 5 seconds in total; at most 4 run at once.
 - In demo mode nothing leaves the machine: the result is a fixed function of kind, service and port.
 
 ## 6. Login and users
 `/api/auth/session`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/password` and `/api/users`: `auth-spec.md` section 5.
+
+## 7. Backups and changes
+`GET /api/backups` and `GET /api/changes`: `backups-spec.md` sections 5 and 6.
+
+## 8. Runbooks
+`/api/runbooks`, `/api/runbooks/{id}` and `/api/runbooks/{id}/run`: `runbooks-spec.md` section 5. A run uses the checks of section 5 and their limit.
+
+## 9. Logs
+`/api/logs`, `/api/logs/groups` and `/api/logs/status`, for admins only: `logs-spec.md` section 7.

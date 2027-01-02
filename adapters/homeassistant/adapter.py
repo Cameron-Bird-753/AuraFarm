@@ -112,6 +112,7 @@ class HomeAssistantAdapter:
     """Contract v1 adapter for one Home Assistant instance."""
 
     adapter_id = "homeassistant"
+    instance_entity = "core"
 
     def __init__(
         self,
@@ -125,6 +126,11 @@ class HomeAssistantAdapter:
         self._config = HaConfig.from_config(config)
         self._secrets = secrets
         self._transport = transport
+        self._seen: dict[str, Health] = {}
+
+    def entity_health(self, entity_id: str) -> Health | None:
+        """Whether Home Assistant could reach the device at the last answer; asks nothing."""
+        return self._seen.get(parse_id(entity_id)[2])
 
     def _headers(self) -> dict[str, str]:
         """Read the token now (never stored) and return the Authorization header."""
@@ -152,6 +158,7 @@ class HomeAssistantAdapter:
                     return _health(HealthStatus.DEGRADED, ErrorCode.DEGRADED, "unexpected response")
                 core = await _get(client, "/api/config")
         except AdapterHttpError as err:
+            self._seen = {}
             return health_from_error(err)
         if not isinstance(core, dict):
             return _health(HealthStatus.DEGRADED, ErrorCode.DEGRADED, "unexpected response")
@@ -179,6 +186,7 @@ class HomeAssistantAdapter:
         body = await _get(client, "/api/states")
         if not isinstance(body, list):
             raise AdapterHttpError(ErrorCode.DEGRADED, "unexpected response")
+        self._seen = _entity_healths(body)
         domains = set(self._config.domains)
         matching: list[dict[str, Any]] = []
         for item in body:
@@ -313,6 +321,24 @@ def _number(value: Any) -> float | None:
 
 def _health(status: HealthStatus, reason: ErrorCode | None, detail: str) -> Health:
     return Health(status=status, reason=reason, detail=detail, checked_at=datetime.now(UTC))
+
+
+def _entity_healths(states: list[Any]) -> dict[str, Health]:
+    """Reachable or not, never the value itself; ``unknown`` and no state are left out."""
+    seen: dict[str, Health] = {}
+    for item in states:
+        if not isinstance(item, dict) or not isinstance(item.get("entity_id"), str):
+            continue
+        state = item.get("state")
+        if state == "unavailable":
+            detail = "unavailable in Home Assistant"
+            health = _health(HealthStatus.DOWN, ErrorCode.DEGRADED, detail)
+        elif isinstance(state, str) and state not in ("", "unknown"):
+            health = _health(HealthStatus.UP, None, "available in Home Assistant")
+        else:
+            continue
+        seen.setdefault(item["entity_id"], health)
+    return seen
 
 
 def _year(version: Any) -> int | None:

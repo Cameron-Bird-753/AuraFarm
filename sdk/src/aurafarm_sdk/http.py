@@ -63,10 +63,17 @@ class HttpConfig(BaseModel):
 
 
 def ssl_context(cfg: HttpConfig) -> ssl.SSLContext:
-    """Return the TLS context for ``cfg``: its CA bundle or the system store."""
+    """Return the TLS context for ``cfg``: its CA bundle or the system store.
+
+    Python 3.13 refuses, by form alone, the CA certificates that Proxmox and older tools
+    make. A CA that the person names is trusted as it is; the chain, the dates and the
+    name of the server are checked as always.
+    """
     if cfg.ca_bundle is None:
         return ssl.create_default_context()
-    return ssl.create_default_context(cafile=str(cfg.ca_bundle))
+    context = ssl.create_default_context(cafile=str(cfg.ca_bundle))
+    context.verify_flags &= ~ssl.VERIFY_X509_STRICT
+    return context
 
 
 def make_client(
@@ -75,7 +82,10 @@ def make_client(
     headers: Mapping[str, str] | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> httpx.AsyncClient:
-    """Return an async client for ``cfg``, with TLS verification always on."""
+    """Return an async client for ``cfg``, with TLS verification always on.
+
+    A proxy from the system's settings is ignored: a token goes straight to its service.
+    """
     return httpx.AsyncClient(
         base_url=cfg.base_url,
         timeout=cfg.timeout,
@@ -83,6 +93,7 @@ def make_client(
         follow_redirects=False,
         verify=ssl_context(cfg),
         transport=transport,
+        trust_env=False,
     )
 
 

@@ -1,0 +1,30 @@
+{
+  "method": "GET",
+  "path": "/api2/json/cluster/backup",
+  "query": {},
+  "status": 200,
+  "clock": 1798700400,
+  "body": {
+    "data": [
+      {
+        "id": "backup-nightly",
+        "type": "vzdump",
+        "enabled": 1,
+        "schedule": "02:00",
+        "storage": "local",
+        "vmid": "100,101",
+        "mode": "snapshot",
+        "next-run": 1798768800
+      },
+      {
+        "id": "backup-media",
+        "type": "vzdump",
+        "enabled": 0,
+        "schedule": "sun 04:00",
+        "storage": "local",
+        "vmid": "105",
+        "mode": "stop"
+      }
+    ]
+  }
+}

@@ -6,19 +6,18 @@ health status are returned: never config values, addresses or secret names.
 
 from __future__ import annotations
 
-import asyncio
 from typing import Any
 
+from aurafarm_sdk.models import Health
 from fastapi import APIRouter, Request
 
-from aurafarm_hub.registry import Registry
+from aurafarm_hub.registry import Registry, ask_each, timed_out
 
 router = APIRouter()
 
 
-async def _row(registry: Registry, key: str) -> dict[str, Any]:
+def _row(registry: Registry, key: str, health: Health) -> dict[str, Any]:
     manifest = registry.manifest(key)
-    health = await registry.health(key)
     adapter_id, _, instance = key.partition(":")
     return {
         "key": key,
@@ -36,4 +35,5 @@ async def _row(registry: Registry, key: str) -> dict[str, Any]:
 async def list_instances(request: Request) -> list[dict[str, Any]]:
     """Return one row per adapter instance, sorted by key."""
     registry: Registry = request.app.state.registry
-    return list(await asyncio.gather(*(_row(registry, key) for key in sorted(registry.instances))))
+    healths = await ask_each(registry.health, sorted(registry.instances), timed_out)
+    return [_row(registry, key, health) for key, health in healths.items()]

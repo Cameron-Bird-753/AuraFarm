@@ -1,11 +1,10 @@
 import { act, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { LIMIT_MS, PAGE_MS } from '../api/refresh'
 import { App } from '../app/App'
-import services from '../test/fixtures/services.json'
 import { goTo, liveHub, never } from '../test/hub'
 import { answer } from '../test/session'
-import { REFRESH_MS } from '../status/StatusPage'
 
 beforeEach(() => goTo('#/'))
 afterEach(() => {
@@ -31,12 +30,12 @@ describe('Requests of a page that was left', () => {
 })
 
 describe('The status page on a wall', () => {
-  const demo = { status: 'ok', version: '0.1.0', mode: 'demo', contract: 1 }
+  const published = { services: [{ name: 'Name lookups', status: 'up' }] }
 
   function show(reply: () => Response | Promise<Response>) {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const calls = vi.fn(reply)
-    liveHub({ '/api/health': demo, '/api/services': calls })
+    liveHub({ '/api/status': calls })
     goTo('#/status')
     render(<App />)
     return calls
@@ -54,22 +53,22 @@ describe('The status page on a wall', () => {
 
   it('gives up a request that never ends, says so, and goes on asking', async () => {
     let hangs = false
-    const calls = show(() => (hangs ? never() : answer(services)))
+    const calls = show(() => (hangs ? never() : answer(published)))
     await screen.findByText('Name lookups')
     hangs = true
-    await act(() => vi.advanceTimersByTimeAsync(REFRESH_MS + 31_000))
+    await act(() => vi.advanceTimersByTimeAsync(PAGE_MS + LIMIT_MS + 1_000))
     expect(screen.getByText('Status is unavailable right now')).toBeDefined()
     expect(calls).toHaveBeenCalledTimes(2)
     hangs = false
-    await act(() => vi.advanceTimersByTimeAsync(REFRESH_MS))
+    await act(() => vi.advanceTimersByTimeAsync(PAGE_MS))
     expect(await screen.findByText('Name lookups')).toBeDefined()
   })
 
   it('asks nothing in a hidden tab, and at once when it is shown again', async () => {
-    const calls = show(() => answer(services))
+    const calls = show(() => answer(published))
     await screen.findByText('Name lookups')
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
-    await act(() => vi.advanceTimersByTimeAsync(3 * REFRESH_MS))
+    await act(() => vi.advanceTimersByTimeAsync(3 * PAGE_MS))
     expect(calls).toHaveBeenCalledTimes(1)
     hidden.mockReturnValue(false)
     await act(async () => {

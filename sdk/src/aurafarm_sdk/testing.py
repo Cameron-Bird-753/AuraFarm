@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .activity import Activity
 from .adapter import Adapter
 from .ids import parse_id
 from .manifest import Capability, Manifest
@@ -16,6 +17,7 @@ _CAPABILITY_METHODS: dict[Capability, str] = {
     Capability.STATE: "state",
     Capability.METRICS: "metrics",
     Capability.CHECKS: "checks",
+    Capability.ACTIVITY: "activity",
 }
 
 
@@ -104,5 +106,16 @@ async def contract_problems(adapter: object, manifest: Manifest) -> list[str]:
                 )
             elif state.entity_id != entity_id:
                 problems.append(f"state({entity_id!r}) returned state for {state.entity_id!r}")
+
+    if Capability.ACTIVITY in manifest.capabilities and callable(
+        getattr(adapter, "activity", None)
+    ):
+        try:
+            activity = await adapter.activity()
+        except Exception as exc:
+            problems.append(f"activity() raised {type(exc).__name__}: {exc}")
+        else:
+            if not isinstance(activity, Activity):
+                problems.append(f"activity() returned {type(activity).__name__}, expected Activity")
 
     return problems

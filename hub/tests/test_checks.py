@@ -48,8 +48,9 @@ def test_demo_results_are_fixed_and_nothing_is_probed(demo: TestClient, monkeypa
 
     assert first["port"] == 8096
     assert (first["outcome"], first["detail"]) == (second["outcome"], second["detail"])
-    for kind in ("dns", "http", "tls"):
-        assert _run(demo, kind, "media")["outcome"] in {"pass", "warn", "fail"}
+    # Media is plain http, so it has no certificate to check; Docs has one.
+    for kind, service in (("dns", "media"), ("http", "media"), ("tls", "docs")):
+        assert _run(demo, kind, service)["outcome"] in {"pass", "warn", "fail"}
 
 
 @pytest.mark.parametrize(
@@ -193,6 +194,9 @@ def _inventory(url: str | None, ports: list[int]) -> Inventory:
         ("http", "https://s.lab/x", [80], 80, ("", 80, "http://10.0.0.5:80/")),
         ("tls", "https://s.lab:9000", [443], None, ("s.lab", 9000, "")),
         ("tls", None, [443], None, ("10.0.0.5", 443, "")),
+        ("tls", None, [80, 8443], None, ("10.0.0.5", 8443, "")),
+        ("tls", None, [80, 9443], None, ("10.0.0.5", 9443, "")),
+        ("tls", "http://s.lab", [80, 443], 443, ("10.0.0.5", 443, "")),
         ("dns", "http://10.0.0.5", [], None, ("box", None, "")),
         ("dns", "http://s.lab", [], None, ("s.lab", None, "")),
     ],
@@ -203,6 +207,13 @@ def test_targets_come_from_the_inventory(kind, url, ports, port, expected) -> No
     target = checks.resolve_target(inventory, inventory.services[0], kind, port)
 
     assert (target.address, target.port, target.url) == expected
+
+
+def test_a_plain_http_service_has_no_certificate_to_check() -> None:
+    inventory = _inventory("http://s.lab:3000", [3000])
+
+    with pytest.raises(checks.TargetError, match="plain http"):
+        checks.resolve_target(inventory, inventory.services[0], "tls", None)
 
 
 def test_decodes_and_judges_a_certificate() -> None:
@@ -338,3 +349,46 @@ def test_issuer_text_cannot_disguise_the_verdict() -> None:
     detail = checks.evaluate_certificate(cert, False, 0)[1]
 
     assert detail.endswith("does not verify, issuer Evil Co")
+
+
+@pytest.mark.parametrize(
+    ("name", "names", "expected"),
+    [
+        ("media.lab", ["media.lab"], True),
+        ("Media.lab", ["*.lab"], True),
+        ("a.media.lab", ["*.lab"], False),
+        ("media.lab", ["other.lab"], False),
+        ("media.lab", [], False),
+    ],
+)
+def test_the_names_of_a_certificate(name: str, names: list[str], expected: bool) -> None:
+    cert = {"subjectAltName": tuple(("DNS", item) for item in names)}
+
+    assert checks.certificate_names(cert, name) is expected
+
+
+async def test_a_certificate_for_another_name_is_reported_as_such(monkeypatch) -> None:
+    async def fetch(target: checks.Target) -> tuple[dict, bool]:
+        names = (("DNS", "other.lab"), ("IP Address", "10.0.0.5"))
+        return {"notAfter": "Jan  1 00:00:00 2030 GMT", "subjectAltName": names}, False
+
+    monkeypatch.setattr(checks, "fetch_certificate", fetch)
+    by_url = checks.Target("tls", port=443, server_name="media.lab", must_name=True)
+    by_number = checks.Target("tls", port=443, server_name="10.0.0.5", must_name=True)
+    guessed = checks.Target("tls", port=443, server_name="10.0.0.9")
+
+    outcome, detail = await checks.probe(by_url, 0)
+
+    assert outcome == "fail"
+    assert detail.startswith("It is for another name, not for media.lab.")
+    assert (await checks.probe(by_number, 0))[0] == "warn"
+    assert (await checks.probe(guessed, 0))[0] == "warn"
+
+
+async def test_a_refused_tls_connection_is_not_a_failed_handshake(monkeypatch) -> None:
+    async def fetch(target: checks.Target) -> tuple[dict, bool]:
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr(checks, "fetch_certificate", fetch)
+
+    assert await checks.probe(checks.Target("tls", port=1), 0) == ("fail", "Connection refused")

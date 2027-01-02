@@ -32,6 +32,8 @@ class ErrorCode(StrEnum):
     RATE_LIMITED = "rate_limited"
     UNSUPPORTED_VERSION = "unsupported_version"
     DEGRADED = "degraded"
+    #: Only for one entity (``Adapter.entity_health``): somebody turned it off.
+    SWITCHED_OFF = "switched_off"
 
 
 class Tier(StrEnum):

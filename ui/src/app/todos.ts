@@ -44,31 +44,10 @@ export const TODOS: readonly Todo[] = [
     roadmap: 'Phase 2: UI (Chat panel)',
   },
   {
-    id: 'runbooks-list',
-    page: 'Runbooks',
-    text: 'Runbook library',
-    needs: '/api/runbooks',
-    roadmap: 'Phase 2: UI (Guided runbooks)',
-  },
-  {
-    id: 'logs-feed',
-    page: 'Logs',
-    text: 'Log search across all sources',
-    needs: '/api/logs (roadmap Phase 3)',
-    roadmap: 'Phase 3: Log intelligence and monitoring',
-  },
-  {
     id: 'users-rbac',
     page: 'Users and roles',
     text: 'MFA, SSO and the planned roles',
     needs: 'a tier on each hub route',
     roadmap: 'Users, roles and privileges',
-  },
-  {
-    id: 'status-public',
-    page: 'Status page',
-    text: 'Choose which services show on the public status page',
-    needs: 'public tiles setting',
-    roadmap: 'Phase 2: UI (Views, Guest)',
   },
 ]

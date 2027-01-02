@@ -5,10 +5,9 @@
 // TodoBadge.
 
 import { getJson, send, sendJson } from '../api/client'
-import type { AdapterInstance, HubResources, HubUser, UserRole } from '../api/types'
+import type { AdapterInstance, HubResources, HubUser, PublicService, UserRole } from '../api/types'
 
-import { SAMPLE_LOGS } from '../sample/logs'
-import { SAMPLE_CHAT, SAMPLE_RUNBOOKS, SAMPLE_STATUS_TILES } from '../sample/misc'
+import { SAMPLE_CHAT } from '../sample/misc'
 import type {
   CaseFields,
   CaseQuery,
@@ -18,10 +17,8 @@ import type {
   CheckResult,
   DataResult,
   HubMode,
-  LogLine,
   Resources,
-  Runbook,
-  StatusTile,
+  RunbookRun,
 } from './types'
 
 function sample<T>(mode: HubMode, data: T, empty: T): DataResult<T> {
@@ -94,15 +91,16 @@ export async function runCheck(
   }
 }
 
-/** Log lines, newest first. Will call `GET /api/logs` (roadmap Phase 3). */
-export async function getLogs(mode: HubMode): Promise<DataResult<LogLine[]>> {
-  const newestFirst = [...SAMPLE_LOGS].sort((a, b) => b.time.localeCompare(a.time))
-  return sample(mode, newestFirst, [])
-}
-
-/** Runbook list (without the built-in one). Will call `GET /api/runbooks`. */
-export async function getRunbooks(mode: HubMode): Promise<DataResult<Runbook[]>> {
-  return sample(mode, [...SAMPLE_RUNBOOKS], [])
+/**
+ * Run a runbook for an inventory service with `POST /api/runbooks/{id}/run`:
+ * all of it, from one step on (`start`), or one step only (`step`).
+ */
+export function runRunbook(
+  id: string,
+  body: { service: string; start?: string; step?: string },
+  signal?: AbortSignal,
+): Promise<RunbookRun> {
+  return sendJson<RunbookRun>('POST', `/api/runbooks/${encodeURIComponent(id)}/run`, body, signal)
 }
 
 /** Cases, newest first, from `GET /api/cases`. */
@@ -118,6 +116,11 @@ export async function getCases(
     params.set('status', query.status)
   }
   return { source: 'hub', data: await getJson<CaseRecord[]>(`/api/cases?${params}`, signal) }
+}
+
+/** One case as it is now, from `GET /api/cases/{id}`. */
+export function getCase(id: number): Promise<CaseRecord> {
+  return getJson<CaseRecord>(`/api/cases/${id}`)
 }
 
 /** Open a case with `POST /api/cases`. */
@@ -152,9 +155,9 @@ export async function updateUser(
   await send('PATCH', `/api/users/${id}`, changes)
 }
 
-/** Public status tiles: which services are public. Needs the public tiles setting. */
-export async function getStatusTiles(mode: HubMode): Promise<DataResult<StatusTile[]>> {
-  return sample(mode, [...SAMPLE_STATUS_TILES], [])
+/** The services an admin made public, from `GET /api/status` (no login needed). */
+export async function getPublicStatus(signal?: AbortSignal): Promise<PublicService[]> {
+  return (await getJson<{ services: PublicService[] }>('/api/status', signal)).services
 }
 
 /** The example chat exchange. Needs an LLM provider and hub MCP. */

@@ -70,3 +70,35 @@ checks:
   - id: node-reachable
     name: Node responds
     description: The node answers its management API.
+
+# Backups and recent tasks. `<field>_hours_ago` becomes a time when it is read.
+activity:
+  guests:
+    - native_id: vm/102
+      name: docs-1
+      kind: vm
+      node: pve2
+      job: "yes"
+      complete: true
+      history_from_hours_ago: 1440
+      last_good: {ok: true, started_at_hours_ago: 31, ended_at_hours_ago: 30.9, size_bytes: 9663676416}
+      last_failed: {ok: false, started_at_hours_ago: 7, ended_at_hours_ago: 6.9, reason: "unable to create archive: No space left on device"}
+    - native_id: vm/105
+      name: media-2
+      kind: vm
+      node: pve2
+      job: none
+      complete: true
+      history_from_hours_ago: 1440
+  jobs:
+    - {id: backup-docs, enabled: true, schedule: "02:00", storage: local, covers: "102", next_run_hours_ago: -17}
+  storages:
+    - {name: local, node: pve2, used_bytes: 104152956928, total_bytes: 107374182400}
+  changes_from_hours_ago: 1440
+  changes:
+    - {id: pve2-1, kind: backup, task: vzdump, node: pve2, native_id: vm/102, guest: docs-1, started_at_hours_ago: 7, ended_at_hours_ago: 6.9, result: failed, detail: "unable to create archive: No space left on device"}
+    - {id: pve2-2, kind: backup, task: vzdump, node: pve2, native_id: vm/102, guest: docs-1, started_at_hours_ago: 31, ended_at_hours_ago: 30.9, result: ok}
+    - {id: pve2-3, kind: migrate, task: qmigrate, node: pve2, native_id: vm/105, guest: media-2, started_at_hours_ago: 80, ended_at_hours_ago: 79.9, result: warning, detail: "WARNINGS: 1"}
+    - {id: pve2-4, kind: start, task: qmstart, node: pve2, native_id: vm/105, guest: media-2, started_at_hours_ago: 200, ended_at_hours_ago: 199.99, result: failed, detail: "start failed: QEMU exited with code 1"}
+  gaps:
+    - {area: files, where: local, reason: not_allowed}

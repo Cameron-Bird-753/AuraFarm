@@ -1,0 +1,46 @@
+{
+  "method": "GET",
+  "path": "/api2/json/nodes/pve-sample/tasks/UPID:pve-sample:00001003:00020003:6AFFEFF0:vzdump:105:root@pam:/log",
+  "query": {
+    "limit": "10000"
+  },
+  "status": 200,
+  "clock": 1798700400,
+  "body": {
+    "total": 8,
+    "data": [
+      {
+        "n": 1,
+        "t": "INFO: starting new backup job: vzdump 105 --storage local --mode snapshot"
+      },
+      {
+        "n": 2,
+        "t": "INFO: Starting Backup of VM 105 (qemu)"
+      },
+      {
+        "n": 3,
+        "t": "INFO: Backup started at 2026-11-20 08:00:00"
+      },
+      {
+        "n": 4,
+        "t": "INFO: creating vzdump archive '/var/lib/vz/dump/vzdump-qemu-105.zst'"
+      },
+      {
+        "n": 5,
+        "t": "INFO: archive file size: 38.60GB"
+      },
+      {
+        "n": 6,
+        "t": "INFO: Finished Backup of VM 105 (00:20:58)"
+      },
+      {
+        "n": 7,
+        "t": "INFO: Backup job finished successfully"
+      },
+      {
+        "n": 8,
+        "t": "TASK OK"
+      }
+    ]
+  }
+}

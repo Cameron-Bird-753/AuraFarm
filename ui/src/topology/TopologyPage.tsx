@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 
-import { getJson } from '../api/client'
+import { PAGE_MS } from '../api/refresh'
 import type { Topology } from '../api/types'
+import { useApi } from '../api/useApi'
+import { LabSetup } from '../app/LabSetup'
 import { LoadError } from '../app/LoadError'
+import { OldData } from '../app/OldData'
 import {
   NODE_HEIGHT,
   NODE_WIDTH,
@@ -11,11 +13,6 @@ import {
   type TopologyLayout,
 } from './layout'
 import './topology.css'
-
-type LoadState =
-  | { state: 'loading' }
-  | { state: 'error'; message: string }
-  | { state: 'ready'; topology: Topology }
 
 /** About as many characters as a box is wide; the full name is in the title and on the service. */
 const LABEL_CHARS = 20
@@ -56,35 +53,14 @@ function attentionNodes(layout: TopologyLayout) {
 }
 
 /**
- * The topology screen: load `GET /api/topology` once on mount (abort on
- * unmount) and draw the inventory as a plain inline svg. Health is shown as
+ * The topology screen: load `GET /api/topology`, keep it up to date,
+ * and draw the inventory as a plain inline svg. Health is shown as
  * the node's fill colour and as text, and nodes needing attention are also
  * listed under the picture. Service nodes are buttons; host and VLAN nodes
  * are only focusable.
  */
 export function TopologyPage() {
-  const [reloadKey, setReloadKey] = useState(0)
-  const [load, setLoad] = useState<LoadState>({ state: 'loading' })
-
-  useEffect(() => {
-    const controller = new AbortController()
-    setLoad({ state: 'loading' })
-    getJson<Topology>('/api/topology', controller.signal)
-      .then((topology) => {
-        if (!controller.signal.aborted) {
-          setLoad({ state: 'ready', topology })
-        }
-      })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) {
-          const message = error instanceof Error ? error.message : String(error)
-          setLoad({ state: 'error', message })
-        }
-      })
-    return () => {
-      controller.abort()
-    }
-  }, [reloadKey])
+  const load = useApi<Topology>('/api/topology', PAGE_MS)
 
   if (load.state === 'loading') {
     return <p className="topology-state">Loading topology…</p>
@@ -95,21 +71,27 @@ export function TopologyPage() {
       <LoadError
         what="topology"
         message={load.message}
-        onRetry={() => setReloadKey((key) => key + 1)}
+        onRetry={load.retry}
       />
     )
   }
 
-  if (load.topology.nodes.length === 0) {
-    return <p className="topology-state">No topology in the inventory</p>
+  if (load.data.nodes.length === 0) {
+    return (
+      <>
+        <p className="topology-state">No topology in the inventory</p>
+        <LabSetup empty />
+      </>
+    )
   }
 
-  const layout = layoutTopology(load.topology)
+  const layout = layoutTopology(load.data)
   const nodesById = new Map(layout.nodes.map((node) => [node.id, node]))
   const attention = attentionNodes(layout)
 
   return (
     <div className="topology-page">
+      <OldData of={[load.old]} />
       <div className="topology-map">
         <svg
           className="topology-svg"

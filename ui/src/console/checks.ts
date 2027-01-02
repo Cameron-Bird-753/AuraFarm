@@ -1,7 +1,29 @@
+import type { ServiceSummary } from '../api/types'
 import type { CheckKind, CheckResult } from '../data/types'
 
-/** Kinds the hub cannot run: they need raw sockets or a subprocess. */
-export const NOT_BUILT: readonly CheckKind[] = ['ping', 'traceroute']
+/** The port of plain http; any other may speak TLS, and the hub picks the likeliest. */
+const HTTP_PORT = 80
+
+/** Whether the inventory has what a check of `kind` needs for `service`. */
+export function canRun(kind: CheckKind, service: Pick<ServiceSummary, 'url' | 'ports'>): boolean {
+  const scheme = /^(https?):\/\//i.exec(service.url ?? '')?.[1].toLowerCase()
+  switch (kind) {
+    case 'ping':
+    case 'traceroute':
+      return false
+    case 'dns':
+      return true
+    case 'port':
+      return service.ports.length > 0
+    case 'http':
+      return scheme !== undefined || service.ports.length > 0
+    case 'tls':
+      // A service with a plain http address has no certificate, whatever its port.
+      return scheme === undefined
+        ? service.ports.some((port) => port !== HTTP_PORT)
+        : scheme === 'https'
+  }
+}
 
 export const CHECK_BUTTONS: readonly { kind: CheckKind; label: string }[] = [
   { kind: 'ping', label: 'Ping' },

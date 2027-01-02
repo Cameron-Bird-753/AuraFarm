@@ -1,8 +1,8 @@
 """Service endpoints: inventory services joined with adapter health.
 
 See ``docs/architecture/hub-foundation-spec.md`` section 5. A service's health
-is the health of the adapter instance that owns ``service.entity``; a service
-without an entity has ``health: null``.
+is that of ``service.entity``, or of the adapter instance that owns it when the adapter
+cannot tell them apart; without an entity or a known state it is ``health: null``.
 """
 
 from __future__ import annotations
@@ -104,7 +104,7 @@ async def get_service_history(
     request: Request,
     limit: int = Query(50, ge=1, le=500),
 ) -> dict[str, Any]:
-    """Return the recorded health history of the instance that owns the service."""
+    """Return the recorded health of the service's entity, or else of its instance."""
     inventory: Inventory = request.app.state.inventory
     registry: Registry = request.app.state.registry
     try:
@@ -119,8 +119,8 @@ async def get_service_history(
     if service.entity is not None:
         adapter, name, _ = parse_id(service.entity)
         instance = instance_key(adapter, name)
+        source = service.entity if registry.has_own_health(service.entity) else instance
         events = [
-            _event_payload(event, registry.redact)
-            for event in store.health_history(instance, limit)
+            _event_payload(event, registry.redact) for event in store.health_history(source, limit)
         ]
     return {"service": service.id, "instance": instance, "events": events}

@@ -1,0 +1,183 @@
+{
+  "method": "GET",
+  "path": "/api2/json/nodes/pve-sample/tasks",
+  "query": {
+    "source": "all",
+    "limit": "300"
+  },
+  "status": 200,
+  "clock": 1798700400,
+  "body": {
+    "total": 14,
+    "data": [
+      {
+        "upid": "UPID:pve-sample:0000100D:0002000D:6B35EF60:vncproxy:100:root@pam:",
+        "node": "pve-sample",
+        "pid": 4109,
+        "pstart": 131085,
+        "starttime": 1798696800,
+        "type": "vncproxy",
+        "id": "100",
+        "user": "root@pam",
+        "endtime": 1798697100,
+        "status": "OK"
+      },
+      {
+        "upid": "UPID:pve-sample:00001001:00020001:6B35B720:vzdump::root@pam:",
+        "node": "pve-sample",
+        "pid": 4097,
+        "pstart": 131073,
+        "starttime": 1798682400,
+        "type": "vzdump",
+        "id": "",
+        "user": "root@pam",
+        "endtime": 1798682940,
+        "status": "job errors"
+      },
+      {
+        "upid": "UPID:pve-sample:0000100C:0002000C:6B34ABF0:aptupdate::root@pam:",
+        "node": "pve-sample",
+        "pid": 4108,
+        "pstart": 131084,
+        "starttime": 1798614000,
+        "type": "aptupdate",
+        "id": "",
+        "user": "root@pam",
+        "endtime": 1798614020,
+        "status": "OK"
+      },
+      {
+        "upid": "UPID:pve-sample:00001002:00020002:6B3465A0:vzdump::root@pam:",
+        "node": "pve-sample",
+        "pid": 4098,
+        "pstart": 131074,
+        "starttime": 1798596000,
+        "type": "vzdump",
+        "id": "",
+        "user": "root@pam",
+        "endtime": 1798596530,
+        "status": "OK"
+      },
+      {
+        "upid": "UPID:pve-sample:00001004:00020004:6B335A70:vzstart:101:root@pam:",
+        "node": "pve-sample",
+        "pid": 4100,
+        "pstart": 131076,
+        "starttime": 1798527600,
+        "type": "vzstart",
+        "id": "101",
+        "user": "root@pam",
+        "endtime": 1798527603,
+        "status": "OK"
+      },
+      {
+        "upid": "UPID:pve-sample:00001005:00020005:6B335A34:vzstop:101:root@pam:",
+        "node": "pve-sample",
+        "pid": 4101,
+        "pstart": 131077,
+        "starttime": 1798527540,
+        "type": "vzstop",
+        "id": "101",
+        "user": "root@pam",
+        "endtime": 1798527548,
+        "status": "OK"
+      },
+      {
+        "upid": "UPID:pve-sample:00001006:00020006:6B3208F0:qmsnapshot:100:root@pam:",
+        "node": "pve-sample",
+        "pid": 4102,
+        "pstart": 131078,
+        "starttime": 1798441200,
+        "type": "qmsnapshot",
+        "id": "100",
+        "user": "root@pam",
+        "endtime": 1798441212,
+        "status": "OK"
+      },
+      {
+        "upid": "UPID:pve-sample:00001008:00020008:6B309B50:qmstart:105:root@pam:",
+        "node": "pve-sample",
+        "pid": 4104,
+        "pstart": 131080,
+        "starttime": 1798347600,
+        "type": "qmstart",
+        "id": "105",
+        "user": "root@pam",
+        "endtime": 1798347604,
+        "status": "start failed: QEMU exited with code 1"
+      },
+      {
+        "upid": "UPID:pve-sample:00001007:00020007:6B2F65F0:qmstop:105:root@pam:",
+        "node": "pve-sample",
+        "pid": 4103,
+        "pstart": 131079,
+        "starttime": 1798268400,
+        "type": "qmstop",
+        "id": "105",
+        "user": "root@pam",
+        "endtime": 1798268402,
+        "status": "OK"
+      },
+      {
+        "upid": "UPID:pve-sample:00001009:00020009:6B2A1FF0:qmigrate:100:root@pam:",
+        "node": "pve-sample",
+        "pid": 4105,
+        "pstart": 131081,
+        "starttime": 1797922800,
+        "type": "qmigrate",
+        "id": "100",
+        "user": "root@pam",
+        "endtime": 1797922895,
+        "status": "WARNINGS: 1"
+      },
+      {
+        "upid": "UPID:pve-sample:0000100B:0002000B:6B1CF0F0:qmdestroy:104:root@pam:",
+        "node": "pve-sample",
+        "pid": 4107,
+        "pstart": 131083,
+        "starttime": 1797058800,
+        "type": "qmdestroy",
+        "id": "104",
+        "user": "root@pam",
+        "endtime": 1797058806,
+        "status": "OK"
+      },
+      {
+        "upid": "UPID:pve-sample:0000100A:0002000A:6B1B9F70:qmstart:104:root@pam:",
+        "node": "pve-sample",
+        "pid": 4106,
+        "pstart": 131082,
+        "starttime": 1796972400,
+        "type": "qmstart",
+        "id": "104",
+        "user": "root@pam",
+        "endtime": 1796972404,
+        "status": "OK"
+      },
+      {
+        "upid": "UPID:pve-sample:00001003:00020003:6AFFEFF0:vzdump:105:root@pam:",
+        "node": "pve-sample",
+        "pid": 4099,
+        "pstart": 131075,
+        "starttime": 1795158000,
+        "type": "vzdump",
+        "id": "105",
+        "user": "root@pam",
+        "endtime": 1795159260,
+        "status": "OK"
+      },
+      {
+        "upid": "UPID:pve-sample:0000100E:0002000E:6AE44070:qmreboot:100:root@pam:",
+        "node": "pve-sample",
+        "pid": 4110,
+        "pstart": 131086,
+        "starttime": 1793343600,
+        "type": "qmreboot",
+        "id": "100",
+        "user": "root@pam",
+        "endtime": 1793343621,
+        "status": "OK"
+      }
+    ]
+  }
+}
