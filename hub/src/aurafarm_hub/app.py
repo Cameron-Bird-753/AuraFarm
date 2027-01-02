@@ -37,6 +37,7 @@ from aurafarm_hub.inventory import Inventory, load_inventory
 from aurafarm_hub.poller import Poller
 from aurafarm_hub.registry import INSTANCES_FILE, Registry, instance_key
 from aurafarm_hub.store import Store, StoreError
+from aurafarm_hub.ui import UiRoute
 
 _logger = logging.getLogger("aurafarm_hub.app")
 
@@ -173,4 +174,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(cases.router)
     app.include_router(checks.router)
     app.include_router(users.router)
+    # Last, and never for /api: the built UI needs no login, the login page is part of it.
+    app.router.routes.append(UiRoute(settings.ui_dir))
     return app

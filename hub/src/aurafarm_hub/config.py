@@ -1,4 +1,4 @@
-"""Hub settings, loaded from environment variables."""
+"""Hub settings, loaded from a settings file and environment variables."""
 
 from __future__ import annotations
 
@@ -6,8 +6,17 @@ import os
 import re
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+import yaml
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 #: Environment variable names for each settings field.
 ENV_VARS: dict[str, str] = {
@@ -23,7 +32,18 @@ ENV_VARS: dict[str, str] = {
     "poll_seconds": "AURAFARM_POLL_SECONDS",
     "auth": "AURAFARM_AUTH",
     "public_origin": "AURAFARM_PUBLIC_ORIGIN",
+    "ui_dir": "AURAFARM_UI",
 }
+
+#: Names the settings file (docs/architecture/first-run-spec.md section 2).
+CONFIG_VAR = "AURAFARM_CONFIG"
+#: The settings file that setup writes into the private folder.
+CONFIG_FILE = "aurafarm.yaml"
+#: Fields a settings file may not set.
+_ENV_ONLY = frozenset({"repo_root", "auth"})
+_PATH_FIELDS = frozenset(
+    {"inventory_dir", "adapters_dir", "data_dir", "secrets_dir", "db_path", "ui_dir"}
+)
 
 #: Names that always mean this machine, as a bind address or a ``Host``.
 LOOPBACK_NAMES = frozenset({"127.0.0.1", "localhost", "::1"})
@@ -54,6 +74,7 @@ class Settings(BaseModel):
     poll_seconds: int = Field(default=60, ge=0)
     auth: str = "on"
     public_origin: str | None = None
+    ui_dir: Path = Field(default_factory=lambda: _default_repo_root() / "ui" / "dist")
 
     @field_validator("mode")
     @classmethod
@@ -113,19 +134,83 @@ class Settings(BaseModel):
         values.setdefault("data_dir", root / "data")
         values.setdefault("secrets_dir", Path(values["data_dir"]) / "secrets")
         values.setdefault("db_path", Path(values["data_dir"]) / "aurafarm.db")
+        values.setdefault("ui_dir", root / "ui" / "dist")
         return values
 
 
-def load_settings(env: Mapping[str, str] | None = None) -> Settings:
-    """Build settings from environment variables.
+def saved_config_pointer(repo_root: Path | None = None) -> Path:
+    """The file in which setup remembers where this clone's settings file is."""
+    return (repo_root or _default_repo_root()) / "data" / "private-folder.txt"
 
-    ``env`` defaults to ``os.environ``. Only variables that are present are
-    passed through, so the model defaults still apply. Nothing is created on
-    disk (in particular ``data_dir`` is not created here).
+
+def saved_config(repo_root: Path | None = None) -> Path | None:
+    """The settings file that setup remembered, whether or not it still exists."""
+    try:
+        text = saved_config_pointer(repo_root).read_text(encoding="utf-8").strip()
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    return Path(text) if text else None
+
+
+def with_saved_config(env: Mapping[str, str], repo_root: Path | None = None) -> Mapping[str, str]:
+    """Add the remembered settings file to ``env``, unless ``env`` configures the hub by hand."""
+    if any(name in env for name in (CONFIG_VAR, "AURAFARM_MODE", "AURAFARM_INVENTORY")):
+        return env
+    path = saved_config(repo_root)
+    return env if path is None else {**env, CONFIG_VAR: str(path)}
+
+
+def _read_config(path: Path) -> dict[str, Any]:
+    """Read a settings file; its relative paths count from its own folder."""
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        raise ValueError(f"{path}: this settings file does not exist; run setup again") from None
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ValueError(f"{path}: cannot read it: {type(exc).__name__}") from None
+    except yaml.YAMLError as exc:
+        mark = getattr(exc, "problem_mark", None)
+        where = "" if mark is None else f" in line {mark.line + 1}"
+        raise ValueError(f"{path}: not valid YAML{where}") from None
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: expected lines like 'port: 8470'")
+    allowed = ENV_VARS.keys() - _ENV_ONLY
+    for key, value in data.items():
+        if key not in allowed:
+            raise ValueError(
+                f"{path}: unknown setting {key!r}; known: {', '.join(sorted(allowed))}"
+            )
+        if key in _PATH_FIELDS:
+            if not isinstance(value, str) or not value:
+                raise ValueError(f"{path}: {key} must be a path")
+            data[key] = path.parent / value
+    return data
+
+
+def load_settings(env: Mapping[str, str] | None = None) -> Settings:
+    """Build settings from environment variables and the file ``AURAFARM_CONFIG`` names.
+
+    ``env`` defaults to ``os.environ``. A variable wins over the file. Only values that
+    are present are passed through, so the model defaults still apply. Nothing is created
+    on disk (in particular ``data_dir`` is not created here).
     """
     source = os.environ if env is None else env
-    values = {field: source[name] for field, name in ENV_VARS.items() if name in source}
+    config = source.get(CONFIG_VAR)
+    values = _read_config(Path(config)) if config else {}
+    values |= {field: source[name] for field, name in ENV_VARS.items() if name in source}
     settings = Settings(**values)
-    if settings.mode == "live" and "AURAFARM_INVENTORY" not in source:
+    if settings.mode == "live" and "inventory_dir" not in values:
         raise ValueError("live mode needs AURAFARM_INVENTORY")
     return settings
+
+
+def problem_text(exc: ValueError) -> str:
+    """One line for a bad setting, without the value that was given."""
+    if isinstance(exc, ValidationError):
+        return "; ".join(
+            f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}".removeprefix(": ")
+            for error in exc.errors()
+        )
+    return str(exc)

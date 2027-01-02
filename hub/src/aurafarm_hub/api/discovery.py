@@ -23,7 +23,7 @@ from aurafarm_hub.store import Store
 router = APIRouter()
 
 
-def _inventory_entities(inventory: Inventory) -> list[tuple[str, str]]:
+def inventory_entities(inventory: Inventory) -> list[tuple[str, str]]:
     """Return ``(item, entity)`` for every host and service that names one."""
     items: list[tuple[str, str]] = []
     for host in inventory.hosts:
@@ -68,7 +68,7 @@ def _missing_items(
 ) -> list[dict[str, str]]:
     """Return inventory entities an answering instance did not report, sorted by item."""
     missing: list[dict[str, str]] = []
-    for item, entity in _inventory_entities(inventory):
+    for item, entity in inventory_entities(inventory):
         adapter, name, _ = parse_id(entity)
         key = instance_key(adapter, name)
         if key not in registry.instances or key not in answered or entity in reported:
@@ -113,12 +113,12 @@ async def discovery(request: Request) -> dict[str, Any]:
             instances[entity.id] = key
             entities.append(entity)
 
-    inventory_entities = _inventory_entities(inventory)
-    inventory_ids = {entity for _, entity in inventory_entities}
+    named = inventory_entities(inventory)
+    inventory_ids = {entity for _, entity in named}
     return {
         "new": _new_proposals(entities, inventory_ids, instances),
         "missing": _missing_items(inventory, registry, answered, reported),
-        "matched": sum(1 for _, entity in inventory_entities if entity in reported),
+        "matched": sum(1 for _, entity in named if entity in reported),
         "errors": sorted(errors, key=lambda item: item["instance"]),
         "checked_at": checked_at.isoformat(),
     }
