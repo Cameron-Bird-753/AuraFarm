@@ -310,16 +310,17 @@ describe('A session that ends while the page updates itself', () => {
 
 describe('A case that somebody else changes', () => {
   function caseHub() {
-    const hub = { item: { ...CASE }, sent: [] as unknown[], hold: null as null | Promise<void> }
+    const hub = { item: { ...CASE }, sent: [] as unknown[], hold: null as null | Promise<void>, save: null as null | Promise<void> }
     stoppable({
       '/api/cases?limit=200': async () => {
         const body = [hub.item]
         await hub.hold
         return answer(body)
       },
-      '/api/cases/3': (init?: RequestInit) => {
+      '/api/cases/3': async (init?: RequestInit) => {
         const changes = JSON.parse(String(init?.body)) as object
         hub.sent.push(changes)
+        await hub.save
         hub.item = { ...hub.item, ...changes }
         return answer(hub.item)
       },
@@ -374,6 +375,22 @@ describe('A case that somebody else changes', () => {
     await wait(0)
     expect(screen.getByRole('button', { name: 'Reopen' })).toBeDefined()
     expect(screen.getByRole('button', { name: /Docs are gone/ }).textContent).toContain('resolved')
+  })
+
+  it('shows the saved case when an older list came during the save', async () => {
+    const hub = caseHub()
+    await wait(0)
+    click(/Docs are gone/)
+    let release: () => void = () => undefined
+    hub.save = new Promise((resolve) => (release = resolve))
+    click('Resolve')
+    await wait(PAGE_MS)
+    // The list that is read after the save is slow: what is on screen must be right without it.
+    hub.hold = new Promise(() => undefined)
+    hub.save = null
+    release()
+    await wait(0)
+    expect(screen.getByRole('button', { name: 'Reopen' })).toBeDefined()
   })
 
   it('says when the open case is not in the list, which is what keeps it up to date', async () => {
