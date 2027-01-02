@@ -38,11 +38,16 @@
 .status-tile {
   display: flex;
   justify-content: space-between;
+  gap: var(--space-2);
   padding: var(--space-3);
   background: var(--bg-raised);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   box-shadow: var(--card-shadow);
+}
+
+.status-tile-state {
+  flex: none;
 }
 
 .status-tile[data-health='up'] .status-tile-state {
