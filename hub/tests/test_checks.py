@@ -338,3 +338,46 @@ def test_issuer_text_cannot_disguise_the_verdict() -> None:
     detail = checks.evaluate_certificate(cert, False, 0)[1]
 
     assert detail.endswith("does not verify, issuer Evil Co")
+
+
+@pytest.mark.parametrize(
+    ("name", "names", "expected"),
+    [
+        ("media.lab", ["media.lab"], True),
+        ("Media.lab", ["*.lab"], True),
+        ("a.media.lab", ["*.lab"], False),
+        ("media.lab", ["other.lab"], False),
+        ("media.lab", [], False),
+    ],
+)
+def test_the_names_of_a_certificate(name: str, names: list[str], expected: bool) -> None:
+    cert = {"subjectAltName": tuple(("DNS", item) for item in names)}
+
+    assert checks.certificate_names(cert, name) is expected
+
+
+async def test_a_certificate_for_another_name_is_reported_as_such(monkeypatch) -> None:
+    async def fetch(target: checks.Target) -> tuple[dict, bool]:
+        names = (("DNS", "other.lab"), ("IP Address", "10.0.0.5"))
+        return {"notAfter": "Jan  1 00:00:00 2030 GMT", "subjectAltName": names}, False
+
+    monkeypatch.setattr(checks, "fetch_certificate", fetch)
+    by_url = checks.Target("tls", port=443, server_name="media.lab", must_name=True)
+    by_number = checks.Target("tls", port=443, server_name="10.0.0.5", must_name=True)
+    guessed = checks.Target("tls", port=443, server_name="10.0.0.9")
+
+    outcome, detail = await checks.probe(by_url, 0)
+
+    assert outcome == "fail"
+    assert detail.startswith("It is for another name, not for media.lab.")
+    assert (await checks.probe(by_number, 0))[0] == "warn"
+    assert (await checks.probe(guessed, 0))[0] == "warn"
+
+
+async def test_a_refused_tls_connection_is_not_a_failed_handshake(monkeypatch) -> None:
+    async def fetch(target: checks.Target) -> tuple[dict, bool]:
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr(checks, "fetch_certificate", fetch)
+
+    assert await checks.probe(checks.Target("tls", port=1), 0) == ("fail", "Connection refused")
