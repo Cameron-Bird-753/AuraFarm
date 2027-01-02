@@ -12,7 +12,7 @@ One row per configured adapter instance, sorted by `key`.
   "version": "0.1.0", "category": ["hypervisor"], "capabilities": ["health", "discover", "state", "metrics"],
   "health": {"status": "up", "reason": null, "checked_at": "2026-12-25T10:00:00Z"}}]
 ```
-`health` is the registry's cached result (no `detail`).
+`health` is the registry's cached result (no `detail`). This endpoint and `GET /api/resources` ask at most 4 instances at the same time.
 
 ## 2. `GET /api/resources`
 Built from `metrics()` of every instance whose manifest declares `metrics`.
