@@ -179,17 +179,24 @@ def _certificate(error: ssl.SSLCertVerificationError, host: str) -> Problem:
     if error.verify_code in (62, 64):
         return Problem(
             "certificate_name",
-            f"The certificate is not for the name {host}.",
+            f"The certificate is not for the name {urlsplit('//' + host).hostname}.",
             "Use the exact name the certificate was made for, not the IP address or a short name.",
         )
-    if error.verify_code in (18, 19, 20, 21):
+    if error.verify_code in (18, 19):
         return Problem(
             "certificate_unknown",
-            f"This PC does not trust the certificate of {host}.",
-            "If the service made its own certificate, save that (or its CA) as a .pem file and "
-            "choose c. If it is from Let's Encrypt, Windows may not have fetched its root "
-            f"yet: run  Invoke-WebRequest https://{host} -UseBasicParsing  in PowerShell once, "
-            "then try again. Also check that the proxy sends the full chain.",
+            f"{host} uses a certificate that it made itself, and this PC does not trust it.",
+            "Use the address of your proxy if it has a public certificate. Or save the service's "
+            "certificate (or its CA) as a .pem file and choose c.",
+        )
+    if error.verify_code in (20, 21):
+        return Problem(
+            "certificate_unknown",
+            f"This PC does not know who signed the certificate of {host}.",
+            "If it is from Let's Encrypt, Windows may not have fetched its root yet: run  "
+            f"Invoke-WebRequest https://{host} -UseBasicParsing  in PowerShell once, then try "
+            "again. Also check that the proxy sends the full chain. If it is from your own CA, "
+            "save the CA's certificate as a .pem file and choose c.",
         )
     return Problem(
         "certificate",
@@ -246,7 +253,7 @@ def _slow(url: str) -> Problem:
 
 _SIGN_IN_FIX = (
     "A proxy login (Authelia, Authentik, Cloudflare Access and the like) stands before {title}. "
-    "AuraFarm cannot fill in that page: let this name, or its /api paths, through without it. "
+    "AuraFarm cannot fill in that page: let this name, or its paths that start with /api, through without it. "
     "{title} still checks the token or password itself."
 )
 

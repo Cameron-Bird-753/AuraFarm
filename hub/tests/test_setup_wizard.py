@@ -419,7 +419,7 @@ def _nodes_only(request: httpx.Request) -> httpx.Response:
         (_failed(ExceptionGroup("x", [ConnectionRefusedError()])), "Nothing answers"),
         (_failed(_certificate(10)), "has expired"),
         (_failed(_certificate(62)), "not for the name pve.test"),
-        (_failed(_certificate(18)), "does not trust the certificate"),
+        (_failed(_certificate(18)), "certificate that it made itself"),
         (_failed(_certificate(20)), "Let's Encrypt"),
         (_failed(ssl.SSLError(1, "[SSL: WRONG_VERSION_NUMBER]")), "secure (https) connection"),
         (lambda request: httpx.Response(401, text="no"), "does not accept the token"),
