@@ -253,7 +253,8 @@ def _slow(url: str) -> Problem:
 
 _SIGN_IN_FIX = (
     "A proxy login (Authelia, Authentik, Cloudflare Access and the like) stands before {title}. "
-    "AuraFarm cannot fill in that page: let this name, or its paths that start with /api, through without it. "
+    "AuraFarm cannot fill in that page: let this name, or its paths that start with /api, "
+    "through without it. "
     "{title} still checks the token or password itself."
 )
 

@@ -438,7 +438,8 @@ class Wizard:
                 notes.append("left out before")
             self.talk.say(f" {mark}{index + 1:>3}  {plain(item.name, 40)}  ({', '.join(notes)})")
         self.talk.say("Which ones do you want to see as services?")
-        question = f"Enter = the {len(default)} marked with *, or numbers (1,3,5-7), all, none: "
+        marked = f"the {len(default)} marked with *" if default else "none of them"
+        question = f"Enter = {marked}, or numbers (1,3,5-7), all, none: "
         while True:
             answer = self.talk.ask(question).lower()
             if answer in ("", "all", "none"):

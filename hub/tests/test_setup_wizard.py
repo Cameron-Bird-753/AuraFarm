@@ -226,7 +226,7 @@ def test_a_second_run_changes_nothing(home: Home) -> None:
     first_run(home)
     before = home.files()
 
-    talk = Script(KEEP, ("Add another", ""), KEEP, KEEP, ("Enter = the 0", ""))
+    talk = Script(KEEP, ("Add another", ""), KEEP, KEEP, ("Enter = none", ""))
     assert home.setup(talk) == 0, talk.text
     assert "Nothing new" in talk.text
     assert home.files() == before
@@ -249,9 +249,7 @@ def test_a_second_run_keeps_edits_and_only_adds(home: Home) -> None:
     )
     edited_hosts = hosts.read_bytes()
 
-    talk = Script(
-        KEEP, ("Add another", ""), KEEP, KEEP, ("Enter = the 0", "1"), ("Write this?", "")
-    )
+    talk = Script(KEEP, ("Add another", ""), KEEP, KEEP, ("Enter = none", "1"), ("Write this?", ""))
     assert home.setup(talk) == 0, talk.text
 
     new = services.read_text(encoding="utf-8")
@@ -373,6 +371,20 @@ def test_a_broken_inventory_is_named_and_left_alone(
     assert home.setup(Script()) == 1
     assert "services.yaml" in capsys.readouterr().err
     assert home.files() == before
+
+
+def test_another_private_folder_runs_setup_again(home: Home) -> None:
+    first_run(home)
+    other = home.private.parent / "other"
+    args = argparse.Namespace(private_folder=other, if_needed=True)
+    talk = Script(
+        *((f"Connect {name}?", "n") for name in ("Proxmox VE", "Home Assistant", "Frigate")),
+        ("Write this?", ""),
+    )
+    assert wizard.run(args, {}, talk=talk, repo_root=home.repo) == 0
+    assert "starts empty" in talk.text
+    assert saved_config(home.repo) == other / "aurafarm.yaml"
+    assert load_inventory(other / "inventory").services == []
 
 
 def test_if_needed(home: Home, capsys: pytest.CaptureFixture[str]) -> None:
