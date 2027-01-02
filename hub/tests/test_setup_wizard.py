@@ -616,28 +616,38 @@ def test_old_and_new_secret_keep_the_permissions(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("error", [KeyboardInterrupt(), PermissionError(13, "denied", "x.yaml")])
+@pytest.mark.parametrize("at", ["services.yaml", "setup-memory.yaml"])
 def test_a_stop_while_writing_says_so_and_setup_can_go_on(
     home: Home,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     error: BaseException,
+    at: str,
 ) -> None:
     home.save_secrets()
+    before = home.files()
     write = files.write_private
 
     def broken(path: Path, text: str) -> None:
-        if path.name == "services.yaml":
+        if path.name == at:
             raise error
         write(path, text)
 
     monkeypatch.setattr(files, "write_private", broken)
-    assert home.setup(Script(*connect_all(), ("Enter =", ""), ("Write this?", ""))) == 1
+    end = [("Enter =", ""), ("Write this?", "")]
+    assert home.setup(Script(*connect_all(), *end)) == 1
     said = capsys.readouterr().err
-    assert "Nothing was written" not in said
-    assert "partly written" in said.lower()
+    if at == "services.yaml":  # the inventory is written whole or not at all
+        assert "Nothing was written" in said
+        assert home.files() == before
+        answers = [*connect_all(), *end]
+    else:
+        assert "Nothing was written" not in said
+        assert "partly written" in said
+        answers = [KEEP, ("Add another", ""), KEEP, KEEP, ("Enter =", "")]
 
     monkeypatch.setattr(files, "write_private", write)
-    talk = Script(*connect_all(), ("Enter =", ""), ("Write this?", ""))
+    talk = Script(*answers)
     assert home.setup(talk) == 0, talk.text
     assert len(load_inventory(home.inventory).services) == 6
     assert saved_config(home.repo) is not None

@@ -42,7 +42,7 @@ Packages: `hub/src/aurafarm_hub/` (`__init__.py` with `__version__ = "0.1.0"`), 
 | `runbooks_dir` | `AURAFARM_RUNBOOKS` | `<repo_root>/runbooks` |
 | `data_dir` | `AURAFARM_DATA` | `<repo_root>/data` (not created at import time) |
 
-`aurafarm_hub.app.create_app(settings: Settings | None = None) -> FastAPI`; routes live in `aurafarm_hub/api/` modules added with `include_router`. `GET /api/health` returns `{"status": "ok", "version": "0.1.0", "mode": "demo", "contract": 1}`.
+`aurafarm_hub.app.create_app(settings: Settings | None = None) -> FastAPI`; routes live in `aurafarm_hub/api/` modules added with `include_router`. `GET /api/health` returns `{"status": "ok", "version": "0.1.0", "mode": "demo", "contract": 1, "run": "<random id of this run>"}`.
 `python -m aurafarm_hub` (`__main__.py`) runs uvicorn with `settings.host` and `settings.port`; it refuses a host other than `127.0.0.1`/`localhost`/`::1` unless `AURAFARM_ALLOW_REMOTE=1`.
 
 ## 2. Adapter contract v1 (af-1001)

@@ -585,16 +585,30 @@ class Wizard:
         if texts and any(directory.glob("*.yaml")):
             backup = files.back_up(directory, self.private, datetime.now())
             self.talk.say(f"  Your old inventory files were copied to {backup}")
+        # All inventory files or none: half of them would hide what is still to add.
+        old = {name: files.read_text(directory / name) for name in texts}
+        new = [name for name in texts if not (directory / name).exists()]
+        try:
+            for name, text in texts.items():
+                files.write_private(directory / name, text)
+        except BaseException:
+            self.writing = True
+            for name, text in old.items():
+                if name in new:
+                    (directory / name).unlink(missing_ok=True)
+                elif files.read_text(directory / name) != text:
+                    files.write_private(directory / name, text)
+            self.writing = False
+            raise
         self.writing = True
-        for name, text in texts.items():
-            files.write_private(directory / name, text)
         # After the addresses: a stop in between must not leave a new secret with an old address.
         for name, value in self.typed.values.items():
             if self.saved.get(name) == value:
                 continue
-            old = files.replace_secret(self.settings.secrets_dir / name, value)
-            if old is not None:
-                self.talk.say(f"  The old secret was kept as {old.name}; delete it when all works.")
+            kept = files.replace_secret(self.settings.secrets_dir / name, value)
+            if kept is not None:
+                text = f"  The old secret was kept as {kept.name}; delete it when all works."
+                self.talk.say(text)
         files.write_private(self.private / files.MEMORY_FILE, files.memory_text(memory))
         config = self.private / CONFIG_FILE
         if not config.exists():
